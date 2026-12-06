@@ -727,7 +727,8 @@ func collectIdents(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte
 			return false
 		}
 		switch t {
-		case "identifier", "type_identifier", "property_identifier", "shorthand_property_identifier":
+		case "identifier", "type_identifier", "property_identifier", "shorthand_property_identifier",
+			"true", "false", "null", "undefined":
 			idents = append(idents, c.Text(src))
 		}
 		return true
