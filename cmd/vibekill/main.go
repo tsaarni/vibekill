@@ -27,34 +27,19 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/tsaarni/vibekill"
+	"github.com/tsaarni/vibekill/api"
+	"github.com/tsaarni/vibekill/comments"
+	"github.com/tsaarni/vibekill/lang/golang"
+	"github.com/tsaarni/vibekill/patterns"
+	"github.com/tsaarni/vibekill/reuse"
 )
 
 //go:embed default.yaml
 var defaultConfig []byte
 
-type settingsConfig struct {
-	Doc struct {
-		Complexity    int `yaml:"complexity"`
-		Lines         int `yaml:"lines"`
-		ExportedLines int `yaml:"exported-lines"`
-	} `yaml:"doc"`
-	Length struct {
-		Doc        int `yaml:"doc"`
-		ComplexDoc int `yaml:"complex-doc"`
-		PackageDoc int `yaml:"package-doc"`
-		Body       int `yaml:"body"`
-	} `yaml:"comment-length"`
-	Density struct {
-		Func         float64 `yaml:"func"`
-		File         float64 `yaml:"file"`
-		FreeLines    int     `yaml:"free-lines"`
-		FileMinLines int     `yaml:"file-min-lines"`
-	} `yaml:"comment-density"`
-}
-
 type config struct {
 	Checks   map[string]string `yaml:"checks"`
-	Settings settingsConfig    `yaml:"settings"`
+	Settings comments.Config   `yaml:"settings"`
 }
 
 func main() {
@@ -116,11 +101,11 @@ func main() {
 }
 
 func allChecks(cfg *config) []vibekill.Check {
-	return nil
+	return slices.Concat(comments.Checks(cfg.Settings), patterns.Checks(), reuse.Checks(), api.Checks())
 }
 
 func allLangs() []vibekill.Language {
-	return nil
+	return []vibekill.Language{golang.New()}
 }
 
 func selectLangs(available []vibekill.Language, filter string) ([]vibekill.Language, error) {

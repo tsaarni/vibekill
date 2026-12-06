@@ -1,0 +1,183 @@
+package patterns
+
+import (
+	"maps"
+	"path/filepath"
+	"slices"
+
+	"github.com/tsaarni/vibekill"
+)
+
+const maxInlineStmts = 2
+
+func getter(p *vibekill.Pass) {
+	for _, f := range code(p.Files) {
+		for _, fn := range f.Funcs {
+			if fn.GetterField != "" {
+				p.Report(fn.NameSpan, "getter %s only returns a field: name it %s", fn.Name, fn.GetterField)
+			}
+		}
+	}
+}
+
+func passThrough(p *vibekill.Pass) {
+	for _, f := range code(p.Files) {
+		for _, fn := range f.Funcs {
+			if fn.PassThrough {
+				p.Report(fn.NameSpan, "%s only passes its parameters on to another function", fn.Name)
+			}
+		}
+	}
+}
+
+func singleUseFunc(p *vibekill.Pass) {
+	fileScoped := p.Lang.Caps().FileScopedUnexported
+	for _, f := range code(p.Files) {
+		idents := p.Idents
+		if fileScoped {
+			idents = f.Idents
+		}
+		for _, fn := range f.Funcs {
+			if fn.IsMethod || fn.Exported || fn.Name == "main" || fn.Name == "init" || !fn.HasBody {
+				continue
+			}
+			if fn.StmtCount <= maxInlineStmts && idents[fn.Name] == 2 {
+				p.Report(fn.NameSpan, "%s is short and called from one place only: inline it", fn.Name)
+			}
+		}
+	}
+}
+
+func oneImplInterface(p *vibekill.Pass) {
+	if p.Lang.Caps().RepoScopedInterfaces {
+		checkInterfaces(p, code(p.Files), "in the repository")
+		return
+	}
+	byDir := map[string][]*vibekill.File{}
+	for _, f := range code(p.Files) {
+		dir := filepath.Dir(f.Path)
+		byDir[dir] = append(byDir[dir], f)
+	}
+	for _, dir := range slices.Sorted(maps.Keys(byDir)) {
+		checkInterfaces(p, byDir[dir], "in the package")
+	}
+}
+
+func checkInterfaces(p *vibekill.Pass, files []*vibekill.File, scope string) {
+	methods, explicit := typeMethodsAndImpls(files)
+	for _, f := range files {
+		for _, t := range f.Types {
+			if t.Kind != "interface" || len(t.Methods) == 0 {
+				continue
+			}
+			implSet := map[string]bool{}
+			for typ, ifaces := range explicit {
+				if ifaces[t.Name] {
+					implSet[typ] = true
+				}
+			}
+			for typ, have := range methods {
+				if typ != t.Name && hasAll(have, t.Methods) {
+					implSet[typ] = true
+				}
+			}
+			if len(implSet) == 1 {
+				for impl := range implSet {
+					p.Report(t.NameSpan, "interface %s has one implementation %s, %s", t.Name, scope, impl)
+				}
+			}
+		}
+	}
+}
+
+func emptyTypeMethods(p *vibekill.Pass) {
+	files := code(p.Files)
+	methods, _ := typeMethodsAndImpls(files)
+	for _, f := range files {
+		for _, t := range f.Types {
+			if (t.Kind == "struct" || t.Kind == "class") && t.FieldCount == 0 && len(methods[t.Name]) > 0 {
+				p.Report(t.NameSpan, "%s is an empty %s with methods: plain functions may do", t.Name, t.Kind)
+			}
+		}
+	}
+}
+
+func literalConstructor(p *vibekill.Pass) {
+	for _, f := range code(p.Files) {
+		for _, fn := range f.Funcs {
+			if fn.ReturnsLiteral {
+				p.Report(fn.NameSpan, "%s only returns a struct literal", fn.Name)
+			}
+		}
+	}
+}
+
+func utilPackage(p *vibekill.Pass) {
+	reported := map[string]bool{}
+	for _, f := range code(p.Files) {
+		switch name := f.PackageName; name {
+		case "util", "utils", "helper", "helpers", "common", "misc":
+			if p.Lang.Caps().HasPackageDoc {
+				if reported[name] {
+					continue
+				}
+				reported[name] = true
+				p.Report(f.Span, "package name %s says nothing about its contents", name)
+			} else {
+				p.Report(f.Span, "module name %s says nothing about its contents", name)
+			}
+		}
+	}
+}
+
+func code(files []*vibekill.File) []*vibekill.File {
+	var out []*vibekill.File
+	for _, f := range files {
+		if !f.Test {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func typeMethodsAndImpls(files []*vibekill.File) (map[string]map[string]bool, map[string]map[string]bool) {
+	methods := map[string]map[string]bool{}
+	explicit := map[string]map[string]bool{}
+	addMethod := func(typ, m string) {
+		if methods[typ] == nil {
+			methods[typ] = map[string]bool{}
+		}
+		methods[typ][m] = true
+	}
+	for _, f := range files {
+		for _, fn := range f.Funcs {
+			if fn.IsMethod && fn.Receiver != "" {
+				addMethod(fn.Receiver, fn.Name)
+			}
+		}
+		for _, t := range f.Types {
+			if t.Kind == "interface" {
+				continue
+			}
+			for _, m := range t.Methods {
+				addMethod(t.Name, m)
+			}
+			for _, iface := range t.Implements {
+				if explicit[t.Name] == nil {
+					explicit[t.Name] = map[string]bool{}
+				}
+				explicit[t.Name][iface] = true
+			}
+		}
+	}
+	return methods, explicit
+}
+
+func hasAll(have map[string]bool, want []string) bool {
+	for _, m := range want {
+		if !have[m] {
+			return false
+		}
+	}
+	return true
+}

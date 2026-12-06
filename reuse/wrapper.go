@@ -1,0 +1,49 @@
+package reuse
+
+import (
+	"strings"
+
+	"github.com/tsaarni/vibekill"
+)
+
+const (
+	maxWrapperStmts = 5
+	minWrapperUses  = 5
+	minWrapperRatio = 5
+)
+
+func wrapperBypass(p *vibekill.Pass, ix *index) {
+	callCounts := map[string]int{}
+	for _, x := range ix.fns {
+		for k, sites := range x.calls {
+			callCounts[k] += len(sites)
+		}
+	}
+	for _, w := range ix.fns {
+		if w.ir.IsMethod || w.ir.StmtCount > maxWrapperStmts || callCounts[w.key] < minWrapperUses {
+			continue
+		}
+		for c := range w.calls {
+			if strings.HasPrefix(c, ".") || c == w.key {
+				continue
+			}
+			direct := callCounts[c] - len(w.calls[c])
+			if direct == 0 || callCounts[w.key] < minWrapperRatio*direct {
+				continue
+			}
+			for _, x := range ix.fns {
+				if x == w || x.pkg != w.pkg && !w.ir.Exported {
+					continue
+				}
+				name := w.ir.Name
+				if x.pkg != w.pkg {
+					name = short(w.key)
+				}
+				for _, span := range x.calls[c] {
+					p.Report(span, "direct call to %s, which the repository calls through %s (%d against %d direct): use %s unless this case differs",
+						short(c), name, callCounts[w.key], direct, name)
+				}
+			}
+		}
+	}
+}

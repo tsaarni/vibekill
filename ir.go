@@ -84,9 +84,8 @@ type ExportRef struct {
 
 // Call is a call expression inside a function body.
 type Call struct {
-	CalleeKey  string
-	Span       Span
-	IsExternal bool
+	CalleeKey string
+	Span      Span
 }
 
 // StmtUses holds the external callee keys referenced by one statement.

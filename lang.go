@@ -99,6 +99,16 @@ func StripCommentText(raw string) (string, bool) {
 	return raw, false
 }
 
+// IsStandaloneComment reports whether cg begins on a line with only whitespace
+// before it, so trailing inline comments are not treated as doc comments.
+func IsStandaloneComment(src []byte, cg *CommentGroup) bool {
+	if cg == nil || cg.Span.Start.Offset < 0 || cg.Span.Start.Offset > len(src) {
+		return false
+	}
+	lineStart := bytes.LastIndexByte(src[:cg.Span.Start.Offset], '\n') + 1
+	return len(bytes.TrimSpace(src[lineStart:cg.Span.Start.Offset])) == 0
+}
+
 // GroupComments merges consecutive line comments separated only by whitespace
 // on adjacent lines into groups, keeping each block comment as its own group.
 func GroupComments(src []byte, comments []Comment) []*CommentGroup {
