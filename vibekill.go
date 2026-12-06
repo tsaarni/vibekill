@@ -1,0 +1,272 @@
+package vibekill
+
+import (
+	"cmp"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// Check inspects the files of one directory or of one language across the run.
+// Name tags its findings and Doc is the one-line description that -checks lists.
+type Check struct {
+	Name string
+	Doc  string
+	Run  func(*Pass)
+	Repo bool // run once per language with all files of that language
+}
+
+// Finding is one problem reported by a check. It spans from Pos to End inside
+// top-level declaration Decl.
+type Finding struct {
+	Pos   Pos
+	End   Pos
+	Check string
+	Msg   string
+	Decl  string // such as Dial or T.Get, "" outside declarations
+}
+
+// String formats Finding as file:line:col: message (check).
+func (f Finding) String() string {
+	return fmt.Sprintf("%s: %s (%s)", f.Pos, f.Msg, f.Check)
+}
+
+// Pass holds the parsed files of one directory (or one language for Repo checks).
+type Pass struct {
+	Lang    Language
+	Files   []*File
+	Idents  map[string]int
+	Changed *Changed
+
+	base     map[string][]*File
+	check    string
+	findings []Finding
+}
+
+// Base returns the files of dir as they were at the revision of Changed.
+// Without Changed it returns nil.
+func (p *Pass) Base(dir string) []*File {
+	return p.base[dir]
+}
+
+// Report adds a finding at s. With Changed, a finding is kept only if the span
+// of s has a changed line.
+func (p *Pass) Report(s Span, format string, args ...any) {
+	p.findings = append(p.findings, Finding{
+		Pos:   s.Start,
+		End:   s.End,
+		Check: p.check,
+		Msg:   fmt.Sprintf(format, args...),
+		Decl:  p.declName(s),
+	})
+}
+
+func (p *Pass) declName(s Span) string {
+	for _, f := range p.Files {
+		if f.Path != s.Start.File {
+			continue
+		}
+		for _, d := range f.Decls {
+			if d.Span.Contains(s) {
+				return d.Name
+			}
+		}
+	}
+	return ""
+}
+
+func (p *Pass) run(checks []Check, repo bool) []Finding {
+	for _, c := range checks {
+		if c.Repo == repo {
+			p.check = c.Name
+			c.Run(p)
+		}
+	}
+	return p.findings
+}
+
+// Result holds the findings of Run, sorted by position, and the count of
+// non-test functions checked.
+type Result struct {
+	Findings []Finding
+	Funcs    int
+
+	funcs []lineSpan
+}
+
+type lineSpan struct {
+	file       string
+	start, end int
+}
+
+func (r *Result) filter(keep func(file string, line int) bool) {
+	touched := func(s lineSpan) bool {
+		for line := s.start; line <= s.end; line++ {
+			if keep(s.file, line) {
+				return true
+			}
+		}
+		return false
+	}
+	r.Findings = slices.DeleteFunc(r.Findings, func(f Finding) bool {
+		return !touched(lineSpan{f.Pos.File, f.Pos.Line, f.End.Line})
+	})
+	r.funcs = slices.DeleteFunc(r.funcs, func(s lineSpan) bool { return !touched(s) })
+	r.Funcs = len(r.funcs)
+}
+
+// Run walks each root and runs checks on every directory with files matching
+// langs, skipping hidden directories, language-ignored directories and
+// generated files. With changed, only findings on changed lines are kept.
+func Run(roots []string, langs []Language, checks []Check, changed *Changed) (*Result, error) {
+	if len(langs) == 0 {
+		return nil, fmt.Errorf("no languages enabled")
+	}
+	byLang := map[string]map[string][]string{}
+	langByName := map[string]Language{}
+	for _, l := range langs {
+		langByName[l.Name()] = l
+		byLang[l.Name()] = map[string][]string{}
+	}
+
+	for _, root := range roots {
+		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() {
+				name := d.Name()
+				if path != root && strings.HasPrefix(name, ".") {
+					return filepath.SkipDir
+				}
+				if path != root && anySkipDir(langs, name) {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			for _, l := range langs {
+				if l.MatchFile(path) {
+					dir := filepath.Dir(path)
+					byLang[l.Name()][dir] = append(byLang[l.Name()][dir], path)
+					break
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	totalDirs := 0
+	for _, dirs := range byLang {
+		totalDirs += len(dirs)
+	}
+	if totalDirs == 0 {
+		return nil, fmt.Errorf("no supported source files in %s", strings.Join(roots, ", "))
+	}
+
+	r := &Result{}
+	for _, langName := range slices.Sorted(maps.Keys(byLang)) {
+		dirs := byLang[langName]
+		if len(dirs) == 0 {
+			continue
+		}
+		lang := langByName[langName]
+		ctx := &ParseContext{Data: map[string]any{}}
+		var base map[string][]*File
+		if changed != nil {
+			base = map[string][]*File{}
+		}
+		repo := &Pass{Lang: lang, Idents: map[string]int{}, Changed: changed, base: base}
+		for _, dir := range slices.Sorted(maps.Keys(dirs)) {
+			paths := dirs[dir]
+			slices.Sort(paths)
+			p := &Pass{Lang: lang, Idents: map[string]int{}, Changed: changed, base: base}
+			for _, path := range paths {
+				src, err := os.ReadFile(path)
+				if err != nil {
+					return nil, err
+				}
+				if IsGenerated(src) {
+					continue
+				}
+				file, err := lang.Parse(path, src, ctx)
+				if err != nil {
+					return nil, err
+				}
+				p.Files = append(p.Files, file)
+				if !file.Test {
+					for _, fn := range file.Funcs {
+						r.funcs = append(r.funcs, lineSpan{path, fn.Span.Start.Line, fn.Span.End.Line})
+					}
+					r.Funcs = len(r.funcs)
+				}
+				for name, count := range file.Idents {
+					p.Idents[name] += count
+					repo.Idents[name] += count
+				}
+			}
+			if changed != nil {
+				files, err := loadBaseFiles(lang, ctx, changed, dir, p.Files)
+				if err != nil {
+					return nil, err
+				}
+				base[dir] = files
+			}
+			repo.Files = append(repo.Files, p.Files...)
+			if len(p.Files) > 0 {
+				r.Findings = append(r.Findings, p.run(checks, false)...)
+			}
+		}
+		if len(repo.Files) > 0 {
+			r.Findings = append(r.Findings, repo.run(checks, true)...)
+		}
+	}
+
+	if changed != nil {
+		r.filter(changed.Has)
+	}
+	slices.SortFunc(r.Findings, func(a, b Finding) int {
+		return cmp.Or(
+			cmp.Compare(a.Pos.File, b.Pos.File),
+			cmp.Compare(a.Pos.Line, b.Pos.Line),
+			cmp.Compare(a.Pos.Column, b.Pos.Column),
+			cmp.Compare(a.Check, b.Check),
+			cmp.Compare(a.Msg, b.Msg),
+		)
+	})
+	return r, nil
+}
+
+func anySkipDir(langs []Language, name string) bool {
+	for _, l := range langs {
+		if l.SkipDir(name) {
+			return true
+		}
+	}
+	return false
+}
+
+func loadBaseFiles(lang Language, ctx *ParseContext, changed *Changed, dir string, files []*File) ([]*File, error) {
+	srcs, ok, err := changed.baseFiles(dir, lang.MatchFile)
+	if !ok || err != nil {
+		return files, err
+	}
+	var base []*File
+	for _, name := range slices.Sorted(maps.Keys(srcs)) {
+		src := srcs[name]
+		if IsGenerated(src) {
+			continue
+		}
+		path := filepath.Join(dir, name)
+		if f, err := lang.Parse(path, src, ctx); err == nil {
+			base = append(base, f)
+		}
+	}
+	return base, nil
+}

@@ -1,0 +1,60 @@
+# vibekill configuration. Put changes in .vibekill.yaml, or a file given
+# with -config; it overrides these defaults entry by entry.
+#
+# Each check is one of:
+#   error   any finding fails
+#   hint    findings are shown with -diff or -v, never fail; with -diff each
+#           hint is shown once, until -all
+#   off     does not run
+
+checks:
+  # Comments.
+  package-doc: error
+  doc: error
+  comment-length: error
+  comment-density: error
+  restate: error
+  separator: error
+
+  # Code patterns that agents overuse. Declarations are reported only when
+  # added or when their signature changed.
+  getter: hint
+  pass-through: hint
+  single-use-func: hint
+  one-impl-interface: hint
+  empty-type-methods: hint
+  literal-constructor: hint
+  util-package: hint
+
+  # Errors, silenced linters and skipped tests.
+  log-and-return: hint
+  failed-to: hint
+  blank-err: hint
+  empty-catch: hint
+  nolint: hint
+  skip-test: hint
+  recover: hint
+
+  # Repeated code, compared across the whole run.
+  similar-func: hint
+  wrapper-bypass: hint
+
+  # Exported API, compared with the code before the change. Only with -diff.
+  api-new: hint
+
+# Tuning, by check name.
+settings:
+  doc:                    # a function needs a doc comment if it has at least
+    complexity: 20        #   this cyclomatic complexity,
+    lines: 80             #   this many lines,
+    exported-lines: 8     #   or this many lines and is exported
+  comment-length:         # max words
+    doc: 30
+    complex-doc: 60       # doc comment of a function that needs one (see doc)
+    package-doc: 80
+    body: 25              # comment inside a function
+  comment-density:        # max comment lines per code line inside functions
+    func: 0.25
+    file: 0.10
+    free-lines: 2         # a function may have this many regardless
+    file-min-lines: 40    # smaller files skip the file ratio
