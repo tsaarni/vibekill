@@ -1,0 +1,332 @@
+package typescript_test
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/tsaarni/vibekill"
+	"github.com/tsaarni/vibekill/api"
+	"github.com/tsaarni/vibekill/comments"
+	"github.com/tsaarni/vibekill/lang/typescript"
+	"github.com/tsaarni/vibekill/patterns"
+	"github.com/tsaarni/vibekill/reuse"
+)
+
+func writeFiles(t *testing.T, dir string, files map[string]string) {
+	t.Helper()
+	for name, src := range files {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestCommentsTS(t *testing.T) {
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{
+		"sample.ts": `// === Helpers ===
+
+/**
+ * Computes the invoice total including regional tax rules.
+ */
+export function computeTotal(items: number[], rate: number): number {
+	// return items
+	return items.reduce((a, b) => a + b, 0) * (1 + rate);
+}
+
+export interface Store {
+	get(id: string): string;
+}
+
+/**
+ * Gets the user name.
+ */
+export function getUserName(user: string): string {
+	return user;
+}
+
+export const bigArrow = (a: number, b: number): number => {
+	const c = a + b;
+	const d = c * 2;
+	const e = d - 1;
+	const f = e + a;
+	const g = f + b;
+	const h = g * 3;
+	return h;
+};
+`,
+	})
+
+	cfg := comments.Default()
+	cfg.Doc.ExportedLines = 5
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{typescript.New()}, comments.Checks(cfg), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range r.Findings {
+		got = append(got, strings.TrimPrefix(f.String(), dir+"/"))
+	}
+	want := []string{
+		`sample.ts:1:1: comment draws a separator line: let the code structure show the sections (separator)`,
+		`sample.ts:7:2: comment repeats the code on the next line (restate)`,
+		`sample.ts:11:18: exported type Store has no doc comment: say what it is for (doc)`,
+		`sample.ts:15:1: doc comment repeats the names in the declaration: say what it is for (restate)`,
+		`sample.ts:22:1: exported bigArrow has no doc comment: say what it does for the caller (doc)`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestPatternsTS(t *testing.T) {
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{
+		"iface.ts": `export interface Repo {
+	save(id: string): void;
+}
+`,
+		"impl.ts": `import { Repo } from "./iface";
+
+export class SqlRepo implements Repo {
+	constructor(private db: string) {}
+	save(id: string): void {
+		console.log(this.db, id);
+	}
+}
+
+export class NamespaceOnly {
+	run(): void {
+		console.log("hi");
+	}
+}
+
+export const forward = (a: string, b: number) => target(a, b);
+
+function target(a: string, b: number): string {
+	return a + b;
+}
+
+function tinyHelper(x: number): number {
+	return x + 1;
+}
+
+export function caller(x: number): number {
+	return tinyHelper(x) * 2;
+}
+
+export function errors(): void {
+	try {
+		target("a", 1);
+	} catch (e) {
+		console.error(e);
+		throw e;
+	}
+	try {
+		target("b", 2);
+	} catch (e) {}
+	// @ts-ignore
+	throw new Error("failed to load config");
+}
+`,
+		"other.ts": `// Same local name tinyHelper in another file must stay file-scoped.
+function tinyHelper(x: number): number {
+	return x + 2;
+}
+export function useTwice(x: number): number {
+	return tinyHelper(x) + tinyHelper(x);
+}
+`,
+		"utils.ts": `export function parse(s: string): number {
+	return Number(s.trim());
+}
+`,
+		"impl.test.ts": `describe("impl", () => {
+	it.skip("broken", () => {});
+	xit("also skipped", () => {});
+});
+`,
+	})
+
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{typescript.New()}, patterns.Checks(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range r.Findings {
+		got = append(got, strings.TrimPrefix(f.String(), dir+"/"))
+	}
+	want := []string{
+		`iface.ts:1:18: interface Repo has one implementation in the repository, SqlRepo (one-impl-interface)`,
+		`impl.test.ts:2:2: test is skipped (skip-test)`,
+		`impl.test.ts:3:2: test is skipped (skip-test)`,
+		`impl.ts:10:14: NamespaceOnly is an empty class with methods: plain functions may do (empty-type-methods)`,
+		`impl.ts:16:14: forward only passes its parameters on to another function (pass-through)`,
+		`impl.ts:22:10: tinyHelper is short and called from one place only: inline it (single-use-func)`,
+		`impl.ts:33:4: error is both logged and rethrown (log-and-return)`,
+		`impl.ts:39:4: catch block swallows error without handling it (empty-catch)`,
+		`impl.ts:40:2: linter is silenced: // @ts-ignore (nolint)`,
+		`impl.ts:41:8: error message starts with "failed to" (failed-to)`,
+		`utils.ts:1:1: module name utils says nothing about its contents (util-package)`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestReuseTS(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("import * as ext from 'ext-lib';\nimport * as http from 'http-lib';\n\n")
+	for i := range 60 {
+		fmt.Fprintf(&b, "export function filler%d(): void {\n\text.f%d();\n", i, i)
+		if i < 5 {
+			b.WriteString("\tsendErr('boom');\n")
+		}
+		b.WriteString("}\n\n")
+	}
+	b.WriteString(`export function sendErr(msg: string): void {
+	http.writeError(500, msg);
+}
+
+export function load(): void {
+	ext.open();
+	ext.parse();
+	ext.check();
+	ext.close();
+}
+
+export function reload(): void {
+	ext.open();
+	ext.parse();
+	ext.check();
+	ext.close();
+	ext.notify();
+}
+
+export function handle(): void {
+	http.writeError(400, "bad");
+}
+`)
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{"api.ts": b.String()})
+
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{typescript.New()}, reuse.Checks(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range r.Findings {
+		got = append(got, fmt.Sprintf("%s: %s", f.Check, f.Msg))
+	}
+	hasSimilar := false
+	hasWrapper := false
+	for _, line := range got {
+		if strings.HasPrefix(line, "similar-func: load looks like reload") {
+			hasSimilar = true
+		}
+		if strings.HasPrefix(line, "wrapper-bypass: direct call to http-lib.writeError") {
+			hasWrapper = true
+		}
+	}
+	if !hasSimilar || !hasWrapper {
+		t.Fatalf("expected similar-func and wrapper-bypass findings, got:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+func TestAPINewTS(t *testing.T) {
+	dir := t.TempDir()
+	git := func(args ...string) {
+		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@t"}, args...)...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+		}
+	}
+	writeFiles(t, dir, map[string]string{
+		"tsconfig.json": `{
+			// JSONC with comments and trailing commas
+			"compilerOptions": {
+				"baseUrl": ".",
+				"paths": {
+					"@/*": ["src/*",],
+				},
+			},
+		}`,
+		"src/net.ts":    "export function oldFn(): void {}\n",
+		"src/def.ts":    "export default function mainHandler(): void {}\n",
+		"src/sub.ts":    "export function existing(): void {}\n",
+		"src/barrel.ts": "export * from './sub';\n",
+		"src/app.ts":    "import { oldFn } from '@/net';\nimport mainHandler from './def';\noldFn();\nmainHandler();\n",
+	})
+	git("init", "-q")
+	git("add", "-A")
+	git("commit", "-qm", "base")
+
+	writeFiles(t, dir, map[string]string{
+		"src/net.ts": `export function oldFn(): void {}
+export function usedFn(): void {}
+export function unusedNew(): void {}
+`,
+		"src/sub.ts": `export function existing(): void {}
+export function reexported(): void {}
+`,
+		"src/app.ts": `import { oldFn, usedFn } from '@/net';
+import mainHandler from './def';
+oldFn();
+usedFn();
+mainHandler();
+`,
+	})
+
+	wd, _ := os.Getwd()
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(wd)
+
+	changed, err := vibekill.ChangedSince("HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := vibekill.Run([]string{"."}, []vibekill.Language{typescript.New()}, api.Checks(), changed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range r.Findings {
+		got = append(got, f.String())
+	}
+	want := []string{
+		`src/net.ts:3:17: unusedNew is new API that no other package uses: unexport it unless it is meant as API (api-new)`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestTSXAndSyntaxError(t *testing.T) {
+	lang := typescript.New()
+	tsxSrc := `export function Button({ label }: { label: string }) {
+	return <button>{label}</button>;
+}
+`
+	f, err := lang.Parse("Button.tsx", []byte(tsxSrc), &vibekill.ParseContext{Data: map[string]any{}})
+	if err != nil {
+		t.Fatalf("TSX parse failed: %v", err)
+	}
+	if len(f.Funcs) != 1 || f.Funcs[0].Name != "Button" {
+		t.Fatalf("Funcs = %+v, want Button", f.Funcs)
+	}
+	if _, err := lang.Parse("bad.ts", []byte("export function (\n"), &vibekill.ParseContext{Data: map[string]any{}}); err == nil {
+		t.Fatal("expected syntax error for invalid TS")
+	}
+}

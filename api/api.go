@@ -52,7 +52,7 @@ func apiNew(p *vibekill.Pass) {
 			}
 			old := oldByMod[f.ModulePath]
 			for _, ex := range f.Exports {
-				if !old[ex.Name] && !used[f.ModulePath+"."+ex.Name] {
+				if !old[ex.Name] && !used[f.ModulePath+"."+ex.Name] && !used[f.ModulePath+".*"] {
 					p.Report(ex.Span, "%s is new API that no other package uses: unexport it unless it is meant as API", ex.Name)
 				}
 			}

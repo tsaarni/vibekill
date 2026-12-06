@@ -30,6 +30,7 @@ import (
 	"github.com/tsaarni/vibekill/api"
 	"github.com/tsaarni/vibekill/comments"
 	"github.com/tsaarni/vibekill/lang/golang"
+	"github.com/tsaarni/vibekill/lang/typescript"
 	"github.com/tsaarni/vibekill/patterns"
 	"github.com/tsaarni/vibekill/reuse"
 )
@@ -105,7 +106,7 @@ func allChecks(cfg *config) []vibekill.Check {
 }
 
 func allLangs() []vibekill.Language {
-	return []vibekill.Language{golang.New()}
+	return []vibekill.Language{golang.New(), typescript.New()}
 }
 
 func selectLangs(available []vibekill.Language, filter string) ([]vibekill.Language, error) {
