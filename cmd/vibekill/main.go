@@ -96,7 +96,7 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-	if !report(r, checks, cfg.Checks, *verbose || *diff != "", seen, inRun(dirs, checks), *all) {
+	if !report(r, checks, cfg.Checks, *verbose || *diff != "", seen, inRun(dirs, langs, checks), *all) {
 		os.Exit(1)
 	}
 }
@@ -207,9 +207,12 @@ func enabled(checks []vibekill.Check, limits map[string]string) ([]vibekill.Chec
 	return out, nil
 }
 
-func inRun(dirs []string, checks []vibekill.Check) func(check, file string) bool {
+func inRun(dirs []string, langs []vibekill.Language, checks []vibekill.Check) func(check, file string) bool {
 	return func(check, file string) bool {
 		if !slices.ContainsFunc(checks, func(c vibekill.Check) bool { return c.Name == check }) {
+			return false
+		}
+		if !slices.ContainsFunc(langs, func(l vibekill.Language) bool { return l.MatchFile(file) }) {
 			return false
 		}
 		return slices.ContainsFunc(dirs, func(dir string) bool {
