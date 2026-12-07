@@ -1,6 +1,6 @@
 # vibekill
 
-`vibekill` checks Go, TypeScript and Java code written by coding agents using pure-Go Tree-sitter (`gotreesitter`, no CGo required). It finds code that is overcommented, comments that are missing, too long or only repeat the code, silenced linters and skipped tests, swallowed errors, code that repeats a function the repository already has, and names exported without need.
+`vibekill` checks Go, TypeScript and Java code written by coding agents using Tree-sitter ([`gotreesitter`](https://github.com/odvcencio/gotreesitter)). It finds code that is overcommented, comments that are missing, too long or only repeat the code, silenced linters and skipped tests, swallowed errors, code that repeats a function the repository already has, and names exported without need.
 
 Run it on what changed since the last commit, such as after each turn of a coding agent:
 
@@ -27,11 +27,8 @@ Mixed Go, TypeScript, and Java repositories are checked in one run automatically
 ## Usage & Configuration
 
 - Errors make the exit code `1`. Hints never fail; they point at something worth a look.
-- With `-diff HEAD` (or `-diff main` for a whole branch), only findings on changed lines are reported, and each hint is shown once (`-all` shows repeated hints again). Without `-diff`, the whole tree is checked and hints are hidden unless `-v` is passed.
+- With `-diff HEAD` (or `-diff main` for a whole branch), only findings on changed lines are reported. Shown hints are recorded per worktree in `.git/vibekill-seen` (keyed by check, file, declaration, and message) so consecutive runs only show new hints; `-all` shows repeated hints again. Without `-diff`, the whole tree is checked and hints are hidden unless `-v` is passed.
 - Each check is `error`, `hint` or `off`, configured in `.vibekill.yaml` (or `-config path`).
 - `vibekill -checks` lists every check with its setting and description; `vibekill -defaults` prints the full default configuration (also in [default.yaml](cmd/vibekill/default.yaml)).
 - Use `-disable name1,name2` to skip specific checks on a run.
 
-## Architecture
-
-`vibekill` is also a Go library: language adapters (`lang/golang`, `lang/typescript`, `lang/java`) parse source files with pure-Go Tree-sitter into a normalized syntax IR (`File`, `Func`, `Type`, `CommentGroup`, `Import`, `Export`, `Call`), and shared check packages (`check/comments`, `check/patterns`, `check/reuse`, `check/api`) run over that IR. See [DESIGN.md](DESIGN.md) for the full design.
