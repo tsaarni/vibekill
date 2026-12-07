@@ -32,3 +32,8 @@ Mixed Go, TypeScript, and Java repositories are checked in one run automatically
 - `vibekill -checks` lists every check with its setting and description; `vibekill -defaults` prints the full default configuration (also in [default.yaml](cmd/vibekill/default.yaml)).
 - Use `-disable name1,name2` to skip specific checks on a run.
 
+## Architecture
+
+![vibekill architecture overview](assets/overview-light.png#gh-light-mode-only)
+![vibekill architecture overview](assets/overview-dark.png#gh-dark-mode-only)
+
