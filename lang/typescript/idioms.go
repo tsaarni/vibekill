@@ -6,6 +6,7 @@ import (
 	"github.com/odvcencio/gotreesitter"
 
 	"github.com/tsaarni/vibekill"
+	"github.com/tsaarni/vibekill/lang/internal/ts"
 )
 
 func collectIdioms(root *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, f *vibekill.File) {
@@ -22,7 +23,7 @@ func collectIdioms(root *gotreesitter.Node, lang *gotreesitter.Language, filePat
 		}
 	}
 
-	walk(root, func(n *gotreesitter.Node) bool {
+	ts.Walk(root, func(n *gotreesitter.Node) bool {
 		switch n.Type(lang) {
 		case "catch_clause":
 			if !f.Test {
@@ -62,7 +63,7 @@ func checkCatchClause(clause *gotreesitter.Node, lang *gotreesitter.Language, fi
 	if len(stmts) == 0 {
 		f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
 			Check: "empty-catch",
-			Span:  nodeSpan(filePath, clause),
+			Span:  ts.Span(filePath, clause),
 			Msg:   "catch block swallows error without handling it",
 		})
 		return
@@ -81,7 +82,7 @@ func checkCatchClause(clause *gotreesitter.Node, lang *gotreesitter.Language, fi
 	if logged && rethrown {
 		f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
 			Check: "log-and-return",
-			Span:  nodeSpan(filePath, clause),
+			Span:  ts.Span(filePath, clause),
 			Msg:   "error is both logged and rethrown",
 		})
 	}
@@ -128,7 +129,7 @@ func checkFailedTo(expr *gotreesitter.Node, lang *gotreesitter.Language, filePat
 			if strings.HasPrefix(unquoteString(c.Text(src)), "failed to") {
 				f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
 					Check: "failed-to",
-					Span:  nodeSpan(filePath, expr),
+					Span:  ts.Span(filePath, expr),
 					Msg:   `error message starts with "failed to"`,
 				})
 			}
@@ -148,7 +149,7 @@ func checkSkipTest(call *gotreesitter.Node, lang *gotreesitter.Language, filePat
 		case "xit", "xtest", "xdescribe":
 			f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
 				Check: "skip-test",
-				Span:  nodeSpan(filePath, call),
+				Span:  ts.Span(filePath, call),
 				Msg:   "test is skipped",
 			})
 		}
@@ -163,7 +164,7 @@ func checkSkipTest(call *gotreesitter.Node, lang *gotreesitter.Language, filePat
 			if prop.Text(src) == "skip" || prop.Text(src) == "todo" {
 				f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
 					Check: "skip-test",
-					Span:  nodeSpan(filePath, call),
+					Span:  ts.Span(filePath, call),
 					Msg:   "test is skipped",
 				})
 			}

@@ -1,5 +1,5 @@
-// Vibekill checks Go and TypeScript code for comments that are missing, too
-// long or only repeat the code, and for code patterns that agents overuse.
+// Vibekill checks Go, TypeScript and Java code for comments that are missing,
+// too long or only repeat the code, and for code patterns that agents overuse.
 //
 // Usage:
 //
@@ -11,37 +11,23 @@
 package main
 
 import (
-	"bytes"
 	"cmp"
-	_ "embed"
-	"errors"
 	"flag"
 	"fmt"
-	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
-	"go.yaml.in/yaml/v3"
-
 	"github.com/tsaarni/vibekill"
-	"github.com/tsaarni/vibekill/api"
-	"github.com/tsaarni/vibekill/comments"
+	"github.com/tsaarni/vibekill/check/api"
+	"github.com/tsaarni/vibekill/check/comments"
+	"github.com/tsaarni/vibekill/check/patterns"
+	"github.com/tsaarni/vibekill/check/reuse"
 	"github.com/tsaarni/vibekill/lang/golang"
+	"github.com/tsaarni/vibekill/lang/java"
 	"github.com/tsaarni/vibekill/lang/typescript"
-	"github.com/tsaarni/vibekill/patterns"
-	"github.com/tsaarni/vibekill/reuse"
 )
-
-//go:embed default.yaml
-var defaultConfig []byte
-
-type config struct {
-	Checks   map[string]string `yaml:"checks"`
-	Settings comments.Config   `yaml:"settings"`
-}
 
 func main() {
 	configPath := flag.String("config", "", "YAML file with checks and settings (default .vibekill.yaml if it exists)")
@@ -106,7 +92,7 @@ func allChecks(cfg *config) []vibekill.Check {
 }
 
 func allLangs() []vibekill.Language {
-	return []vibekill.Language{golang.New(), typescript.New()}
+	return []vibekill.Language{golang.New(), typescript.New(), java.New()}
 }
 
 func selectLangs(available []vibekill.Language, filter string) ([]vibekill.Language, error) {
@@ -115,36 +101,28 @@ func selectLangs(available []vibekill.Language, filter string) ([]vibekill.Langu
 	}
 	byName := map[string]vibekill.Language{}
 	for _, l := range available {
-		byName[l.Name()] = l
+		byName[strings.ToLower(l.Name())] = l
+		for _, alias := range l.Aliases() {
+			byName[strings.ToLower(alias)] = l
+		}
 	}
 	var out []vibekill.Language
 	seen := map[string]bool{}
 	for _, raw := range strings.Split(filter, ",") {
-		name := normalizeLangName(raw)
-		if name == "" {
+		key := strings.ToLower(strings.TrimSpace(raw))
+		if key == "" {
 			continue
 		}
-		l, ok := byName[name]
+		l, ok := byName[key]
 		if !ok {
 			return nil, fmt.Errorf("unknown language %q", strings.TrimSpace(raw))
 		}
-		if !seen[name] {
-			seen[name] = true
+		if !seen[l.Name()] {
+			seen[l.Name()] = true
 			out = append(out, l)
 		}
 	}
 	return out, nil
-}
-
-func normalizeLangName(s string) string {
-	switch strings.ToLower(strings.TrimSpace(s)) {
-	case "ts", "tsx", "typescript":
-		return "typescript"
-	case "go", "golang":
-		return "go"
-	default:
-		return strings.ToLower(strings.TrimSpace(s))
-	}
 }
 
 func roots(args []string) []string {
@@ -156,55 +134,6 @@ func roots(args []string) []string {
 		dirs[i] = cmp.Or(strings.TrimSuffix(strings.TrimSuffix(a, "..."), "/"), ".")
 	}
 	return dirs
-}
-
-func fail(err error) {
-	fmt.Fprintln(os.Stderr, err)
-	os.Exit(2)
-}
-
-func load(path string) (*config, error) {
-	cfg := &config{}
-	if err := yaml.Unmarshal(defaultConfig, cfg); err != nil {
-		return nil, err
-	}
-	name := path
-	if name == "" {
-		name = ".vibekill.yaml"
-	}
-	data, err := os.ReadFile(name)
-	if path == "" && errors.Is(err, fs.ErrNotExist) {
-		return cfg, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
-	if err := dec.Decode(cfg); err != nil && !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("%s: %w", name, err)
-	}
-	return cfg, nil
-}
-
-func enabled(checks []vibekill.Check, limits map[string]string) ([]vibekill.Check, error) {
-	known := map[string]bool{}
-	var out []vibekill.Check
-	for _, c := range checks {
-		known[c.Name] = true
-		if limits[c.Name] != "off" {
-			out = append(out, c)
-		}
-	}
-	for name, limit := range limits {
-		if !known[name] {
-			return nil, fmt.Errorf("unknown check %q", name)
-		}
-		if limit != "error" && limit != "hint" && limit != "off" {
-			return nil, fmt.Errorf("check %s: %q is not error, hint or off", name, limit)
-		}
-	}
-	return out, nil
 }
 
 func inRun(dirs []string, langs []vibekill.Language, checks []vibekill.Check) func(check, file string) bool {
@@ -223,73 +152,7 @@ func inRun(dirs []string, langs []vibekill.Language, checks []vibekill.Check) fu
 	}
 }
 
-func report(r *vibekill.Result, checks []vibekill.Check, limits map[string]string, hints bool, seen *seenHints, inRun func(check, file string) bool, all bool) bool {
-	counts := map[string]int{}
-	var errs, hinted []vibekill.Finding
-	for _, f := range r.Findings {
-		counts[f.Check]++
-		switch {
-		case limits[f.Check] == "error":
-			errs = append(errs, f)
-		case hints:
-			hinted = append(hinted, f)
-		}
-	}
-	repeated := 0
-	if seen != nil {
-		fresh, err := seen.update(hinted, inRun)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-		}
-		if !all {
-			repeated = len(hinted) - len(fresh)
-			hinted = fresh
-		}
-	}
-
-	for _, f := range errs {
-		fmt.Printf("%s: error: %s (%s)\n", f.Pos, f.Msg, f.Check)
-	}
-	if len(hinted) > 0 {
-		if len(errs) > 0 {
-			fmt.Println()
-		}
-		fmt.Println("Hints may be false positives. Judge each one and change the code only where it makes the code better.")
-		for _, f := range hinted {
-			fmt.Printf("%s: hint: %s (%s)\n", f.Pos, f.Msg, f.Check)
-		}
-	}
-	if repeated > 0 {
-		fmt.Printf("%d %s shown by earlier runs not repeated; -all shows them.\n", repeated, plural(repeated, "hint"))
-	}
-
-	checked := fmt.Sprintf("Checked %d %s, not counting tests", r.Funcs, plural(r.Funcs, "function"))
-	if seen != nil {
-		checked = fmt.Sprintf("Checked %d changed %s, not counting tests", r.Funcs, plural(r.Funcs, "function"))
-	}
-	if len(counts) == 0 {
-		fmt.Println(checked + ": no findings.")
-		return true
-	}
-	fmt.Printf("\n%s.\n", checked)
-	fmt.Printf("  %-22s %8s  %s\n", "check", "findings", "setting")
-	for _, c := range checks {
-		if counts[c.Name] == 0 {
-			continue
-		}
-		result := ""
-		if limits[c.Name] == "error" {
-			result = "  FAILED"
-		}
-		line := fmt.Sprintf("  %-22s %8d  %-7s%s", c.Name, counts[c.Name], limits[c.Name], result)
-		fmt.Println(strings.TrimRight(line, " "))
-	}
-	return len(errs) == 0
-}
-
-func plural(n int, word string) string {
-	if n == 1 {
-		return word
-	}
-	return word + "s"
+func fail(err error) {
+	fmt.Fprintln(os.Stderr, err)
+	os.Exit(2)
 }

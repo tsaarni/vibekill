@@ -1,6 +1,6 @@
 # vibekill Architecture & Tree-sitter Conversion Plan
 
-`vibekill` converts `govibekill` from Go's `go/parser` + `go/ast` to pure-Go Tree-sitter (`github.com/odvcencio/gotreesitter`) and adds first-class support for both **Go** and **TypeScript** (`.ts` / `.tsx`).
+`vibekill` converts `govibekill` from Go's `go/parser` + `go/ast` to pure-Go Tree-sitter (`github.com/odvcencio/gotreesitter`) and adds first-class support for **Go**, **TypeScript** (`.ts` / `.tsx`), and **Java** (`.java`).
 
 ## 1. Key Design Decisions
 
@@ -9,6 +9,7 @@
   - `github.com/odvcencio/gotreesitter/grammars/go` (`golang.Language()`)
   - `github.com/odvcencio/gotreesitter/grammars/typescript` (`typescript.Language()`)
   - `github.com/odvcencio/gotreesitter/grammars/tsx` (`tsx.Language()`)
+  - `github.com/odvcencio/gotreesitter/grammars/java` (`java.Language()`)
 - **Why:** Zero CGo, no manual `.Close()` memory management, fast cross-compilation, `go 1.23` compatibility, and `go run github.com/tsaarni/vibekill/cmd/vibekill@latest` works out of the box without a C compiler or embedding 200+ unused grammars.
 - **Syntax error handling:** Unlike `go/parser`, Tree-sitter recovers and returns a tree with `RootNode().HasError() == true`. Policy:
   - In `Run`, return a parse error (with file and first error node position) when `RootNode().HasError()` is true, matching `govibekill`.
@@ -19,8 +20,8 @@
 ### Normalized IR + Minimal Language Adapters
 Because `govibekill` never used `go/types` or `go/packages`, almost every check can run on a small, normalized syntax IR computed once per file by a language adapter:
 - **Core (`vibekill`)**: Defines the IR (`File`, `Func`, `Type`, `DeclSpan`, `CommentGroup`, `Import`, `Export`, `Call`, `StmtInfo`, `Span`), the `Language` interface, the `Pass`/`Check`/`Result` runner, and git `Changed` diffing.
-- **Shared Check Packages (`comments`, `patterns`, `reuse`, `api`)**: Run against the IR without importing any language-specific parser.
-- **Language Adapters (`lang/golang`, `lang/typescript`)**: Parse source files with `gotreesitter`, populate the IR, resolve module/import paths, track lightweight lexical scopes (replacing `ast.Ident.Obj`), provide builtins/generic-stdlib tables, and emit language-specific syntactic diagnostics (`nolint`, `skip-test`, `failed-to`, `log-and-return`, `blank-err`, `recover`, `empty-catch`).
+- **Shared Check Packages (`check/comments`, `check/patterns`, `check/reuse`, `check/api`)**: Run against the IR without importing any language-specific parser.
+- **Language Adapters (`lang/golang`, `lang/typescript`, `lang/java`)**: Parse source files with `gotreesitter`, populate the IR, resolve module/import paths, track lightweight lexical scopes (replacing `ast.Ident.Obj`), provide builtins/generic-stdlib tables, and emit language-specific syntactic diagnostics (`nolint`, `skip-test`, `failed-to`, `log-and-return`, `blank-err`, `recover`, `empty-catch`).
 
 ### Multi-Language Repo Execution
 A single repository may contain both Go and TypeScript files.
@@ -36,16 +37,19 @@ github.com/tsaarni/vibekill
 ├── ir.go                # Pos, Span, File, Func, Type, DeclSpan, CommentGroup, Call, StmtInfo
 ├── lang.go              # Language interface, Capabilities, GroupComments, IsGenerated helpers
 ├── diff.go              # Git diff & baseFiles (parameterized by language extensions)
-├── comments/            # package-doc, doc, comment-length, comment-density, restate, separator
-├── patterns/            # pass-through, single-use-func, one-impl-interface, empty-type-methods,
-│                        # util-package, getter, literal-constructor, log-and-return, failed-to,
-│                        # blank-err, empty-catch, nolint, skip-test, recover
-├── reuse/               # similar-func, wrapper-bypass (TF-IDF over external callees + stmt runs)
-├── api/                 # api-new (new exported names unused by other modules/packages)
+├── check/
+│   ├── comments/        # package-doc, doc, comment-length, comment-density, restate, separator
+│   ├── patterns/        # pass-through, single-use-func, one-impl-interface, empty-type-methods,
+│   │                    # util-package, getter, literal-constructor, log-and-return, failed-to,
+│   │                    # blank-err, empty-catch, nolint, skip-test, recover
+│   ├── reuse/           # similar-func, wrapper-bypass (TF-IDF over external callees + stmt runs)
+│   └── api/             # api-new (new exported names unused by other modules/packages)
 ├── lang/
+│   ├── internal/ts/     # Shared gotreesitter traversal, span, comment & scope helpers
 │   ├── golang/          # Go tree-sitter adapter + go.mod import path resolver
-│   └── typescript/      # TS/TSX tree-sitter adapter + relative/index/barrel/tsconfig resolver
-└── cmd/vibekill/        # CLI, default.yaml, seen.go (.vibekill.yaml, vibekill-seen)
+│   ├── typescript/      # TS/TSX tree-sitter adapter + relative/index/barrel/tsconfig resolver
+│   └── java/            # Java tree-sitter adapter + package/import resolver
+└── cmd/vibekill/        # CLI (main.go, config.go, report.go, seen.go, default.yaml)
 ```
 
 ## 3. Normalized IR Summary
@@ -78,33 +82,33 @@ github.com/tsaarni/vibekill
   - `FieldCount int` (for TS classes, includes constructor parameter properties like `constructor(private x: number)`), `Methods []string`, `Implements []string`
 - **Lexical scope tracking in adapters:** Both Go and TS adapters maintain a lightweight lexical scope stack over parameters and local variable declarations inside function bodies to replace `ast.Ident.Obj` for `reuse` (skipping local function variables and shadowed imports) and `api-new` (skipping selectors on local variables).
 
-## 4. Check Matrix (Go & TypeScript)
+## 4. Check Matrix (Go, TypeScript & Java)
 
-| Check | Default | Go | TypeScript | Notes |
-|---|---|---|---|---|
-| `package-doc` | error | Yes | Skip | Go-only package comment convention |
-| `doc` | error | Yes | Yes | Go checks `Name` prefix + `interfaceMethods`; TS checks JSDoc presence on complex/long/exported functions & types without name-prefix requirement |
-| `comment-length` | error | Yes | Yes | Shared |
-| `comment-density` | error | Yes | Yes | Shared |
-| `restate` | error | Yes | Yes | Shared matcher; per-language `DeclIdents` & `StmtInfo` |
-| `separator` | error | Yes | Yes | Shared |
-| `getter` | hint | Yes | Skip | Go-only (`GetX` → `X`) |
-| `pass-through` | hint | Yes | Yes | Shared |
-| `single-use-func` | hint | Yes | Yes | Go: package/dir-scoped (`Pass.Idents`); TS: file-scoped (`File.Idents`) |
-| `one-impl-interface` | hint | Yes | Yes | `Repo: true`: Go groups by directory/package (structural method-set match); TS checks across the repo (`implements` or structural match) |
-| `empty-type-methods` | hint | Yes | Yes | Go: empty `struct` with methods; TS: `class` with no fields (including parameter properties) and only methods |
-| `literal-constructor` | hint | Yes | Skip | Go-only (`newX` returning composite literal) |
-| `util-package` | hint | Yes | Yes | Go: package name; TS: dir or file stem (`utils.ts`, `helpers.ts`, `common.ts`, `misc.ts`) |
-| `log-and-return` | hint | Yes | Yes | Go: `if err != nil { log; return err }`; TS: `catch (e) { console.error/warn/log or logger; throw e }` |
-| `failed-to` | hint | Yes | Yes | Go: `Errorf`/`New("failed to...")`; TS: `new Error("failed to...")` |
-| `blank-err` | hint | Yes | Skip | Go-only (`_ = err`) |
-| `empty-catch` | hint | Skip | Yes | TS equivalent of swallowing errors (`catch {}`) |
-| `nolint` | hint | Yes | Yes | Go: `//nolint`, `//lint:ignore`; TS: `eslint-disable`, `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck`, `biome-ignore` |
-| `skip-test` | hint | Yes | Yes | Go: `t.Skip*`; TS: `it.skip`, `test.skip`, `describe.skip`, `xit`, `xtest`, `test.todo` |
-| `recover` | hint | Yes | Skip | Go-only (`recover()`) |
-| `similar-func` | hint | Yes | Yes | Shared TF-IDF over external callees + stmt runs |
-| `wrapper-bypass` | hint | Yes | Yes | Shared call-ratio check |
-| `api-new` | hint | Yes | Yes | Shared diff vs `Base`; Go module = dir import path, TS module = per-file path (+ barrel `index.ts` re-exports) |
+| Check | Default | Go | TypeScript | Java | Notes |
+|---|---|---|---|---|---|
+| `package-doc` | error | Yes | Skip | Skip | Go-only package comment convention |
+| `doc` | error | Yes | Yes | Yes | Go checks `Name` prefix + `interfaceMethods`; TS & Java check JSDoc/Javadoc on complex/long/exported functions & types without name-prefix requirement; Java skips `@Override` and `Object` methods for exported-doc |
+| `comment-length` | error | Yes | Yes | Yes | Shared |
+| `comment-density` | error | Yes | Yes | Yes | Shared |
+| `restate` | error | Yes | Yes | Yes | Shared matcher; per-language `DeclIdents` & `StmtInfo` |
+| `separator` | error | Yes | Yes | Yes | Shared |
+| `getter` | hint | Yes | Skip | Skip | Go-only (`GetX` → `X`) |
+| `pass-through` | hint | Yes | Yes | Yes | Shared |
+| `single-use-func` | hint | Yes | Yes | Yes | Go: package-scoped (`Pass.Idents`); TS: file-scoped (`File.Idents`); Java: file-scoped `private` methods |
+| `one-impl-interface` | hint | Yes | Yes | Yes | `Repo: true`: Go groups by directory/package; TS & Java check across the repo (`implements` or structural match) |
+| `empty-type-methods` | hint | Yes | Yes | Yes | Go: empty `struct` with methods; TS & Java: standalone `class` with no fields, no superclass/interfaces, and methods |
+| `literal-constructor` | hint | Yes | Skip | Skip | Go-only (`newX` returning composite literal) |
+| `util-package` | hint | Yes | Yes | Yes | Go & Java: package name (deduped per package); TS: dir or file stem |
+| `log-and-return` | hint | Yes | Yes | Yes | Go: `if err != nil { log; return err }`; TS: `catch` with console/logger + throw; Java: `catch` with logger/`System.err`/`printStackTrace` + throw |
+| `failed-to` | hint | Yes | Yes | Yes | Go: `Errorf`/`New("failed to...")`; TS: `new Error("failed to...")`; Java: `new *Exception`/`*Error("failed to...")` |
+| `blank-err` | hint | Yes | Skip | Skip | Go-only (`_ = err`) |
+| `empty-catch` | hint | Skip | Yes | Yes | TS & Java empty `catch {}` |
+| `nolint` | hint | Yes | Yes | Yes | Go: `//nolint`, `//lint:ignore`; TS: `eslint-disable`, `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck`, `biome-ignore`; Java: `@SuppressWarnings`, `CHECKSTYLE:OFF`, `NOPMD`, `NOSONAR`, `noinspection` |
+| `skip-test` | hint | Yes | Yes | Yes | Go: `t.Skip*`; TS: `it.skip`, `test.skip`, `describe.skip`, `xit`, `xtest`, `test.todo`; Java: `@Disabled`, `@Ignore`, `@Test(enabled = false)` |
+| `recover` | hint | Yes | Skip | Skip | Go-only (`recover()`) |
+| `similar-func` | hint | Yes | Yes | Yes | Shared TF-IDF over external callees + stmt runs |
+| `wrapper-bypass` | hint | Yes | Yes | Skip | Shared call-ratio check (skipped for Java methods since all methods have `IsMethod: true`) |
+| `api-new` | hint | Yes | Yes | Yes | Shared diff vs `Base`; Go module = dir import path, TS module = per-file path (+ barrel re-exports), Java module = declared package (`public` top-level types) |
 
 ## 5. TypeScript Adapter Specifics
 

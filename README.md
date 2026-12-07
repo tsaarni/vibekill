@@ -1,6 +1,6 @@
 # vibekill
 
-`vibekill` checks Go and TypeScript code written by coding agents using pure-Go Tree-sitter (`gotreesitter`, no CGo required). It finds code that is overcommented, comments that are missing, too long or only repeat the code, silenced linters and skipped tests, swallowed errors, code that repeats a function the repository already has, and names exported without need.
+`vibekill` checks Go, TypeScript and Java code written by coding agents using pure-Go Tree-sitter (`gotreesitter`, no CGo required). It finds code that is overcommented, comments that are missing, too long or only repeat the code, silenced linters and skipped tests, swallowed errors, code that repeats a function the repository already has, and names exported without need.
 
 Run it on what changed since the last commit, such as after each turn of a coding agent:
 
@@ -20,8 +20,9 @@ web/app.ts:14:4: hint: catch block swallows error without handling it (empty-cat
 
 - **Go** (`.go`)
 - **TypeScript & TSX** (`.ts`, `.tsx`, excluding `.d.ts`)
+- **Java** (`.java`)
 
-Mixed Go + TypeScript repositories are checked in one run automatically, with passes isolated per language. Use `-lang go` or `-lang ts` to restrict a run to specific languages.
+Mixed Go, TypeScript, and Java repositories are checked in one run automatically, with passes isolated per language. Use `-lang go`, `-lang ts`, or `-lang java` to restrict a run to specific languages.
 
 ## Usage & Configuration
 
@@ -33,4 +34,4 @@ Mixed Go + TypeScript repositories are checked in one run automatically, with pa
 
 ## Architecture
 
-`vibekill` is also a Go library: language adapters (`lang/golang`, `lang/typescript`) parse source files with pure-Go Tree-sitter into a normalized syntax IR (`File`, `Func`, `Type`, `CommentGroup`, `Import`, `Export`, `Call`), and shared check packages (`comments`, `patterns`, `reuse`, `api`) run over that IR. See [DESIGN.md](DESIGN.md) for the full design.
+`vibekill` is also a Go library: language adapters (`lang/golang`, `lang/typescript`, `lang/java`) parse source files with pure-Go Tree-sitter into a normalized syntax IR (`File`, `Func`, `Type`, `CommentGroup`, `Import`, `Export`, `Call`), and shared check packages (`check/comments`, `check/patterns`, `check/reuse`, `check/api`) run over that IR. See [DESIGN.md](DESIGN.md) for the full design.

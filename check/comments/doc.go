@@ -18,7 +18,7 @@ func (c Config) doc(p *vibekill.Pass) {
 				}
 			case c.complex(f, fn):
 				p.Report(fn.SigSpan, "%s has complexity %d and %d lines: add a doc comment that explains what is not obvious", name, fn.Complexity, fn.Lines)
-			case fn.Exported && (!fn.IsMethod || !caps.InterfaceMethods[name]) && (!fn.HasBody || fn.Lines >= c.Doc.ExportedLines):
+			case fn.Exported && !fn.SkipExportedDoc && (!fn.IsMethod || !caps.InterfaceMethods[name]) && (!fn.HasBody || fn.Lines >= c.Doc.ExportedLines):
 				p.Report(fn.SigSpan, "exported %s has no doc comment: say what it does for the caller", name)
 			}
 		}

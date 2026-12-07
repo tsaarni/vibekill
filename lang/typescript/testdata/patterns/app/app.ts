@@ -72,3 +72,19 @@ function longHelper(): number {
 export function useLong(): number {
 	return longHelper() * 2;
 }
+
+export class MathHelpers {
+	add(a: number, b: number): number {
+		return a + b;
+	}
+}
+
+export class BaseService {
+	protected id = 1;
+}
+
+export class DerivedService extends BaseService {
+	ping(): number {
+		return this.id;
+	}
+}

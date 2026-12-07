@@ -48,6 +48,18 @@ export function run(): void {
 }
 function work(): void {}
 `,
+		"jvm/App.java": `package com.example.jvm;
+
+// === Section ===
+public class App {
+	public void run() {
+		try {
+			work();
+		} catch (Exception e) {}
+	}
+	private void work() {}
+}
+`,
 	}
 	for name, src := range files {
 		p := filepath.Join(dir, name)
@@ -76,7 +88,11 @@ function work(): void {}
 		got = append(got, f.Check+":"+filepath.Base(f.Pos.File))
 	}
 	joined := strings.Join(got, ",")
-	for _, want := range []string{"package-doc:srv.go", "separator:srv.go", "blank-err:srv.go", "separator:app.ts", "empty-catch:app.ts"} {
+	for _, want := range []string{
+		"package-doc:srv.go", "separator:srv.go", "blank-err:srv.go",
+		"separator:app.ts", "empty-catch:app.ts",
+		"separator:App.java", "empty-catch:App.java",
+	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("missing %q in findings: %v", want, got)
 		}
@@ -92,8 +108,26 @@ function work(): void {}
 		t.Fatal(err)
 	}
 	for _, f := range rTS.Findings {
-		if strings.HasSuffix(f.Pos.File, ".go") {
-			t.Errorf("unexpected Go finding with -lang ts: %v", f)
+		if strings.HasSuffix(f.Pos.File, ".go") || strings.HasSuffix(f.Pos.File, ".java") {
+			t.Errorf("unexpected non-TS finding with -lang ts: %v", f)
+		}
+	}
+
+	// -lang java should only report Java files.
+	javaOnly, err := selectLangs(allLangs(), "java")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rJava, err := vibekill.Run([]string{dir}, javaOnly, checks, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rJava.Findings) == 0 {
+		t.Fatal("expected Java findings with -lang java")
+	}
+	for _, f := range rJava.Findings {
+		if !strings.HasSuffix(f.Pos.File, ".java") {
+			t.Errorf("unexpected non-Java finding with -lang java: %v", f)
 		}
 	}
 
@@ -117,16 +151,53 @@ func TestEnabledRejectsUnknown(t *testing.T) {
 	}
 }
 
-func TestNormalizeLangName(t *testing.T) {
+func TestSelectLangsAliases(t *testing.T) {
 	for in, want := range map[string]string{
 		"go":         "go",
 		"golang":     "go",
 		"ts":         "typescript",
 		"tsx":        "typescript",
 		"TypeScript": "typescript",
+		"java":       "java",
+		"Java":       "java",
 	} {
-		if got := normalizeLangName(in); got != want {
-			t.Errorf("normalizeLangName(%q) = %q, want %q", in, got, want)
+		got, err := selectLangs(allLangs(), in)
+		if err != nil {
+			t.Fatalf("selectLangs(%q): %v", in, err)
 		}
+		if len(got) != 1 || got[0].Name() != want {
+			t.Errorf("selectLangs(%q) = %v, want [%s]", in, got, want)
+		}
+	}
+	if _, err := selectLangs(allLangs(), "rust"); err == nil {
+		t.Fatal("expected error for unknown language")
+	}
+}
+
+func TestSelf(t *testing.T) {
+	cfg, err := load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	langs, err := selectLangs(allLangs(), "go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var errChecks []vibekill.Check
+	for _, c := range allChecks(cfg) {
+		if cfg.Checks[c.Name] == "error" {
+			errChecks = append(errChecks, c)
+		}
+	}
+	r, err := vibekill.Run([]string{"../.."}, langs, errChecks, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Findings) > 0 {
+		var lines []string
+		for _, f := range r.Findings {
+			lines = append(lines, f.String())
+		}
+		t.Errorf("vibekill fails its own error checks:\n%s", strings.Join(lines, "\n"))
 	}
 }

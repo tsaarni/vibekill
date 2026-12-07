@@ -7,12 +7,14 @@ import (
 
 // Capabilities describes language conventions that shared checks adapt to.
 type Capabilities struct {
-	HasPackageDoc         bool
-	DocRequiresNamePrefix bool
-	FileScopedUnexported  bool
-	RepoScopedInterfaces  bool
-	InterfaceMethods      map[string]bool
-	GenericPackages       map[string]bool
+	HasPackageDoc           bool
+	PackageScoped           bool
+	DocRequiresNamePrefix   bool
+	FileScopedUnexported    bool
+	SingleUsePrivateMethods bool
+	RepoScopedInterfaces    bool
+	InterfaceMethods        map[string]bool
+	GenericPackages         map[string]bool
 }
 
 // ParseContext caches per-run discovery data such as module roots or tsconfig
@@ -25,6 +27,7 @@ type ParseContext struct {
 // normalized IR.
 type Language interface {
 	Name() string
+	Aliases() []string
 	MatchFile(path string) bool
 	SkipDir(name string) bool
 	Parse(path string, src []byte, ctx *ParseContext) (*File, error)

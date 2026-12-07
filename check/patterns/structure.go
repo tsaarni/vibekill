@@ -31,14 +31,17 @@ func passThrough(p *vibekill.Pass) {
 }
 
 func singleUseFunc(p *vibekill.Pass) {
-	fileScoped := p.Lang.Caps().FileScopedUnexported
+	caps := p.Lang.Caps()
 	for _, f := range code(p.Files) {
 		idents := p.Idents
-		if fileScoped {
+		if caps.FileScopedUnexported {
 			idents = f.Idents
 		}
 		for _, fn := range f.Funcs {
-			if fn.IsMethod || fn.Exported || fn.Name == "main" || fn.Name == "init" || !fn.HasBody {
+			if fn.Exported || fn.Name == "main" || fn.Name == "init" || !fn.HasBody {
+				continue
+			}
+			if fn.IsMethod && !(caps.SingleUsePrivateMethods && fn.Private) {
 				continue
 			}
 			if fn.StmtCount <= maxInlineStmts && idents[fn.Name] == 2 {
@@ -95,7 +98,7 @@ func emptyTypeMethods(p *vibekill.Pass) {
 	methods, _ := typeMethodsAndImpls(files)
 	for _, f := range files {
 		for _, t := range f.Types {
-			if (t.Kind == "struct" || t.Kind == "class") && t.FieldCount == 0 && len(methods[t.Name]) > 0 {
+			if (t.Kind == "struct" || t.Kind == "class") && t.FieldCount == 0 && !t.HasSuperclass && len(t.Implements) == 0 && len(methods[t.Name]) > 0 {
 				p.Report(t.NameSpan, "%s is an empty %s with methods: plain functions may do", t.Name, t.Kind)
 			}
 		}
@@ -117,7 +120,7 @@ func utilPackage(p *vibekill.Pass) {
 	for _, f := range code(p.Files) {
 		switch name := f.PackageName; name {
 		case "util", "utils", "helper", "helpers", "common", "misc":
-			if p.Lang.Caps().HasPackageDoc {
+			if p.Lang.Caps().PackageScoped {
 				if reported[name] {
 					continue
 				}

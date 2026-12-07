@@ -7,6 +7,7 @@ import (
 	"github.com/odvcencio/gotreesitter"
 
 	"github.com/tsaarni/vibekill"
+	"github.com/tsaarni/vibekill/lang/internal/ts"
 )
 
 func collectIdioms(root *gotreesitter.Node, lang *gotreesitter.Language, path string, src []byte, f *vibekill.File) {
@@ -23,7 +24,7 @@ func collectIdioms(root *gotreesitter.Node, lang *gotreesitter.Language, path st
 		}
 	}
 
-	walk(root, func(n *gotreesitter.Node) bool {
+	ts.Walk(root, func(n *gotreesitter.Node) bool {
 		switch n.Type(lang) {
 		case "if_statement":
 			if !f.Test && isErrCheck(n.ChildByFieldName("condition", lang), lang, src) {
@@ -61,7 +62,7 @@ func checkLogAndReturn(ifs, body *gotreesitter.Node, lang *gotreesitter.Language
 	if logged && returned {
 		f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
 			Check: "log-and-return",
-			Span:  nodeSpan(path, ifs),
+			Span:  ts.Span(path, ifs),
 			Msg:   "error is both logged and returned",
 		})
 	}
@@ -95,7 +96,7 @@ func isErrCheck(cond *gotreesitter.Node, lang *gotreesitter.Language, src []byte
 
 func mentionsIdent(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte, target string) bool {
 	found := false
-	walk(n, func(c *gotreesitter.Node) bool {
+	ts.Walk(n, func(c *gotreesitter.Node) bool {
 		if found {
 			return false
 		}
@@ -128,7 +129,7 @@ func checkCallIdioms(call *gotreesitter.Node, lang *gotreesitter.Language, path 
 	if fn.Type(lang) == "identifier" && fn.Text(src) == "recover" && len(args) == 0 {
 		f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
 			Check: "recover",
-			Span:  nodeSpan(path, call),
+			Span:  ts.Span(path, call),
 			Msg:   "panic is recovered",
 		})
 		return
@@ -149,7 +150,7 @@ func checkCallIdioms(call *gotreesitter.Node, lang *gotreesitter.Language, path 
 		case "Skip", "Skipf", "SkipNow":
 			f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
 				Check: "skip-test",
-				Span:  nodeSpan(path, call),
+				Span:  ts.Span(path, call),
 				Msg:   "test is skipped",
 			})
 		}
@@ -162,7 +163,7 @@ func checkCallIdioms(call *gotreesitter.Node, lang *gotreesitter.Language, path 
 			if s, err := strconv.Unquote(args[0].Text(src)); err == nil && strings.HasPrefix(s, "failed to") {
 				f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
 					Check: "failed-to",
-					Span:  nodeSpan(path, call),
+					Span:  ts.Span(path, call),
 					Msg:   `error message starts with "failed to"`,
 				})
 			}
@@ -183,7 +184,7 @@ func checkBlankErr(assign *gotreesitter.Node, lang *gotreesitter.Language, path 
 		rExprs[0].Type(lang) == "identifier" && rExprs[0].Text(src) == "err" {
 		f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
 			Check: "blank-err",
-			Span:  nodeSpan(path, assign),
+			Span:  ts.Span(path, assign),
 			Msg:   "error is discarded with _ = err",
 		})
 	}

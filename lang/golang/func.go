@@ -1,51 +1,23 @@
 package golang
 
 import (
-	"sort"
 	"strings"
 
 	"github.com/odvcencio/gotreesitter"
 
 	"github.com/tsaarni/vibekill"
+	"github.com/tsaarni/vibekill/lang/internal/ts"
 )
-
-type scope struct {
-	parent *scope
-	vars   map[string]bool
-}
-
-func (s *scope) push() *scope {
-	return &scope{parent: s, vars: map[string]bool{}}
-}
-
-func (s *scope) add(name string) {
-	if name == "" || name == "_" {
-		return
-	}
-	if s.vars == nil {
-		s.vars = map[string]bool{}
-	}
-	s.vars[name] = true
-}
-
-func (s *scope) has(name string) bool {
-	for cur := s; cur != nil; cur = cur.parent {
-		if cur.vars[name] {
-			return true
-		}
-	}
-	return false
-}
 
 // extractFunc normalizes a function or method declaration into a Func,
 // computing complexity, body comments, code lines, calls, blocks and body shapes.
 func extractFunc(d *gotreesitter.Node, lang *gotreesitter.Language, path string, src []byte, f *vibekill.File, importNames map[string]string, doc *vibekill.CommentGroup, public bool) *vibekill.Func {
 	nameNode := d.ChildByFieldName("name", lang)
 	name := ""
-	nameSpan := nodeSpan(path, d)
+	nameSpan := ts.Span(path, d)
 	if nameNode != nil {
 		name = nameNode.Text(src)
-		nameSpan = nodeSpan(path, nameNode)
+		nameSpan = ts.Span(path, nameNode)
 	}
 	isMethod := d.Type(lang) == "method_declaration"
 	recv := ""
@@ -56,11 +28,11 @@ func extractFunc(d *gotreesitter.Node, lang *gotreesitter.Language, path string,
 	if recv != "" {
 		declName = recv + "." + name
 	}
-	span := nodeSpan(path, d)
+	span := ts.Span(path, d)
 	body := d.ChildByFieldName("body", lang)
 	sigSpan := span
 	if body != nil {
-		sigSpan.End = nodeSpan(path, body).Start
+		sigSpan.End = ts.Span(path, body).Start
 	}
 
 	fn := &vibekill.Func{
@@ -89,27 +61,11 @@ func extractFunc(d *gotreesitter.Node, lang *gotreesitter.Language, path string,
 	fn.StmtCount = len(stmts)
 	fn.Complexity = calcComplexity(body, lang, src)
 
-	// Attach comments strictly inside body.
-	bodySpan := nodeSpan(path, body)
-	i := sort.Search(len(f.Comments), func(i int) bool { return f.Comments[i].Span.Start.Offset > bodySpan.Start.Offset })
-	for ; i < len(f.Comments) && f.Comments[i].Span.End.Offset < bodySpan.End.Offset; i++ {
-		fn.Comments = append(fn.Comments, f.Comments[i])
-	}
-
-	// Mark code lines from non-comment AST nodes inside body statements.
-	for _, st := range stmts {
-		walk(st, func(n *gotreesitter.Node) bool {
-			if n.Type(lang) == "comment" {
-				return false
-			}
-			fn.CodeLines[int(n.StartPoint().Row)+1] = true
-			fn.CodeLines[int(n.EndPoint().Row)+1] = true
-			return true
-		})
-	}
+	fn.Comments = ts.BodyComments(f.Comments, ts.Span(path, body))
+	ts.MarkCodeLines(stmts, lang, func(t string) bool { return t == "comment" }, fn.CodeLines)
 
 	// Build initial lexical scope from receiver and parameters.
-	sc := &scope{}
+	sc := &ts.Scope{}
 	addParamsToScope(d, lang, src, sc)
 
 	// Extract calls, blocks for reuse, and statement metadata for restate.
@@ -136,7 +92,7 @@ func recvTypeName(recv *gotreesitter.Node, lang *gotreesitter.Language, src []by
 		return ""
 	}
 	var typ *gotreesitter.Node
-	walk(recv, func(n *gotreesitter.Node) bool {
+	ts.Walk(recv, func(n *gotreesitter.Node) bool {
 		if n.Type(lang) == "parameter_declaration" {
 			typ = n.ChildByFieldName("type", lang)
 			return false
@@ -193,18 +149,18 @@ func funcSigIdents(d *gotreesitter.Node, lang *gotreesitter.Language, src []byte
 	return idents
 }
 
-func addParamsToScope(d *gotreesitter.Node, lang *gotreesitter.Language, src []byte, sc *scope) {
+func addParamsToScope(d *gotreesitter.Node, lang *gotreesitter.Language, src []byte, sc *ts.Scope) {
 	for _, field := range []string{"receiver", "parameters", "result"} {
 		p := d.ChildByFieldName(field, lang)
 		if p == nil {
 			continue
 		}
-		walk(p, func(n *gotreesitter.Node) bool {
+		ts.Walk(p, func(n *gotreesitter.Node) bool {
 			t := n.Type(lang)
 			if t == "parameter_declaration" || t == "variadic_parameter_declaration" {
 				for i := 0; i < n.ChildCount(); i++ {
 					if n.FieldNameForChild(i, lang) == "name" {
-						sc.add(n.Child(i).Text(src))
+						sc.Add(n.Child(i).Text(src))
 					}
 				}
 				return false
@@ -214,13 +170,13 @@ func addParamsToScope(d *gotreesitter.Node, lang *gotreesitter.Language, src []b
 	}
 }
 
-func addLHSIdents(lhs *gotreesitter.Node, lang *gotreesitter.Language, src []byte, sc *scope) {
+func addLHSIdents(lhs *gotreesitter.Node, lang *gotreesitter.Language, src []byte, sc *ts.Scope) {
 	if lhs == nil {
 		return
 	}
-	walk(lhs, func(n *gotreesitter.Node) bool {
+	ts.Walk(lhs, func(n *gotreesitter.Node) bool {
 		if n.Type(lang) == "identifier" {
-			sc.add(n.Text(src))
+			sc.Add(n.Text(src))
 		}
 		return true
 	})
@@ -249,7 +205,7 @@ func blockStmts(block *gotreesitter.Node, lang *gotreesitter.Language) []*gotree
 
 func calcComplexity(body *gotreesitter.Node, lang *gotreesitter.Language, src []byte) int {
 	c := 1
-	walk(body, func(n *gotreesitter.Node) bool {
+	ts.Walk(body, func(n *gotreesitter.Node) bool {
 		switch n.Type(lang) {
 		case "if_statement", "for_statement", "expression_case", "type_case", "communication_case":
 			c++
@@ -267,18 +223,18 @@ func calcComplexity(body *gotreesitter.Node, lang *gotreesitter.Language, src []
 
 // walkScoped traverses n with lexical scope tracking, visiting RHS expressions
 // before binding LHS identifiers.
-func walkScoped(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte, sc *scope, fn func(*gotreesitter.Node, *scope)) {
+func walkScoped(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte, sc *ts.Scope, fn func(*gotreesitter.Node, *ts.Scope)) {
 	if n == nil {
 		return
 	}
 	t := n.Type(lang)
 	switch t {
 	case "function_declaration", "method_declaration", "func_literal":
-		sc = sc.push()
+		sc = sc.Push()
 		addParamsToScope(n, lang, src, sc)
 	case "block", "if_statement", "for_statement", "expression_switch_statement", "type_switch_statement",
 		"expression_case", "default_case", "type_case", "communication_case":
-		sc = sc.push()
+		sc = sc.Push()
 	case "short_var_declaration":
 		fn(n, sc)
 		walkScoped(n.ChildByFieldName("right", lang), lang, src, sc, fn)
@@ -289,7 +245,7 @@ func walkScoped(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte, s
 		walkScoped(n.ChildByFieldName("value", lang), lang, src, sc, fn)
 		for i := 0; i < n.ChildCount(); i++ {
 			if n.FieldNameForChild(i, lang) == "name" {
-				sc.add(n.Child(i).Text(src))
+				sc.Add(n.Child(i).Text(src))
 			}
 		}
 		return
@@ -305,39 +261,39 @@ func walkScoped(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte, s
 	}
 }
 
-func collectCalls(root *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, pkg string, imports map[string]string, base *scope) []vibekill.Call {
+func collectCalls(root *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, pkg string, imports map[string]string, base *ts.Scope) []vibekill.Call {
 	var calls []vibekill.Call
-	walkScoped(root, lang, src, base, func(n *gotreesitter.Node, sc *scope) {
+	walkScoped(root, lang, src, base, func(n *gotreesitter.Node, sc *ts.Scope) {
 		if n.Type(lang) == "call_expression" {
 			if k := calleeKey(n, lang, src, pkg, imports, sc); k != "" {
-				calls = append(calls, vibekill.Call{CalleeKey: k, Span: nodeSpan(filePath, n)})
+				calls = append(calls, vibekill.Call{CalleeKey: k, Span: ts.Span(filePath, n)})
 			}
 		}
 	})
 	return calls
 }
 
-func collectBlocks(body *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, pkg string, imports map[string]string, base *scope) []vibekill.Block {
+func collectBlocks(body *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, pkg string, imports map[string]string, base *ts.Scope) []vibekill.Block {
 	var blocks []vibekill.Block
-	walkScoped(body, lang, src, base, func(n *gotreesitter.Node, sc *scope) {
+	walkScoped(body, lang, src, base, func(n *gotreesitter.Node, sc *ts.Scope) {
 		switch n.Type(lang) {
 		case "block", "expression_case", "default_case", "type_case", "communication_case":
 			stmts := blockStmts(n, lang)
 			if len(stmts) == 0 {
 				return
 			}
-			b := vibekill.Block{Span: nodeSpan(filePath, n), IsBody: n == body}
-			stmtScope := sc.push()
+			b := vibekill.Block{Span: ts.Span(filePath, n), IsBody: n == body}
+			stmtScope := sc.Push()
 			for _, st := range stmts {
 				var uses []string
-				walkScoped(st, lang, src, stmtScope, func(c *gotreesitter.Node, inner *scope) {
+				walkScoped(st, lang, src, stmtScope, func(c *gotreesitter.Node, inner *ts.Scope) {
 					if c.Type(lang) == "call_expression" {
 						if k := calleeKey(c, lang, src, pkg, imports, inner); k != "" {
 							uses = append(uses, k)
 						}
 					}
 				})
-				b.Stmts = append(b.Stmts, vibekill.StmtUses{Span: nodeSpan(filePath, st), Uses: uses})
+				b.Stmts = append(b.Stmts, vibekill.StmtUses{Span: ts.Span(filePath, st), Uses: uses})
 			}
 			blocks = append(blocks, b)
 		}
@@ -345,7 +301,7 @@ func collectBlocks(body *gotreesitter.Node, lang *gotreesitter.Language, filePat
 	return blocks
 }
 
-func calleeKey(call *gotreesitter.Node, lang *gotreesitter.Language, src []byte, pkg string, imports map[string]string, sc *scope) string {
+func calleeKey(call *gotreesitter.Node, lang *gotreesitter.Language, src []byte, pkg string, imports map[string]string, sc *ts.Scope) string {
 	fn := call.ChildByFieldName("function", lang)
 	if fn == nil {
 		return ""
@@ -353,7 +309,7 @@ func calleeKey(call *gotreesitter.Node, lang *gotreesitter.Language, src []byte,
 	switch fn.Type(lang) {
 	case "identifier":
 		name := fn.Text(src)
-		if builtins[name] || sc.has(name) {
+		if builtins[name] || sc.Has(name) {
 			return ""
 		}
 		return pkg + "." + name
@@ -365,7 +321,7 @@ func calleeKey(call *gotreesitter.Node, lang *gotreesitter.Language, src []byte,
 		}
 		if op != nil && op.Type(lang) == "identifier" {
 			pkgName := op.Text(src)
-			if !sc.has(pkgName) {
+			if !sc.Has(pkgName) {
 				if p, ok := imports[pkgName]; ok {
 					return p + "." + field.Text(src)
 				}
@@ -387,7 +343,7 @@ var builtins = map[string]bool{
 }
 
 func collectStmts(body *gotreesitter.Node, lang *gotreesitter.Language, src []byte, out map[int]vibekill.StmtInfo) {
-	walk(body, func(n *gotreesitter.Node) bool {
+	ts.Walk(body, func(n *gotreesitter.Node) bool {
 		t := n.Type(lang)
 		if !isGoStmt(t) {
 			return true

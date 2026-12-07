@@ -10,11 +10,11 @@ import (
 	"testing"
 
 	"github.com/tsaarni/vibekill"
-	"github.com/tsaarni/vibekill/api"
-	"github.com/tsaarni/vibekill/comments"
+	"github.com/tsaarni/vibekill/check/api"
+	"github.com/tsaarni/vibekill/check/comments"
 	"github.com/tsaarni/vibekill/lang/typescript"
-	"github.com/tsaarni/vibekill/patterns"
-	"github.com/tsaarni/vibekill/reuse"
+	"github.com/tsaarni/vibekill/check/patterns"
+	"github.com/tsaarni/vibekill/check/reuse"
 )
 
 func writeFiles(t *testing.T, dir string, files map[string]string) {
@@ -328,5 +328,84 @@ func TestTSXAndSyntaxError(t *testing.T) {
 	}
 	if _, err := lang.Parse("bad.ts", []byte("export function (\n"), &vibekill.ParseContext{Data: map[string]any{}}); err == nil {
 		t.Fatal("expected syntax error for invalid TS")
+	}
+}
+
+func TestCommentsBadTSFixture(t *testing.T) {
+	cfg := comments.Default()
+	cfg.Doc.Complexity = 5
+	cfg.Doc.ExportedLines = 1
+	r, err := vibekill.Run([]string{"testdata/comments/bad"}, []vibekill.Language{typescript.New()}, comments.Checks(cfg), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range r.Findings {
+		got = append(got, strings.TrimPrefix(f.String(), "testdata/comments/bad/"))
+	}
+	want := []string{
+		`bad.ts:6:1: dial has 7 comment lines for 8 code lines (0.88), max 0.25: comment only what the code cannot say (comment-density)`,
+		`bad.ts:7:2: comment repeats the code on the next line (restate)`,
+		`bad.ts:9:2: comment repeats the code on the next line (restate)`,
+		`bad.ts:11:3: comment repeats the code on the next line (restate)`,
+		`bad.ts:14:2: comment has 35 words, max 25 (comment-length)`,
+		`bad.ts:19:2: comment repeats the code on the next line (restate)`,
+		`bad.ts:24:1: complicated has complexity 8 and 17 lines: add a doc comment that explains what is not obvious (doc)`,
+		`bad.ts:42:18: exported type Server has no doc comment: say what it is for (doc)`,
+		`bad.ts:46:1: doc comment repeats the names in the declaration: say what it is for (restate)`,
+		`bad.ts:53:1: comment has 35 words, max 30 (comment-length)`,
+		`bad.ts:63:1: exported send has no doc comment: say what it does for the caller (doc)`,
+		`bad.ts:67:1: narrated has 7 comment lines for 7 code lines (1.00), max 0.25: comment only what the code cannot say (comment-density)`,
+		`bad.ts:72:2: comment repeats the code on the next line (restate)`,
+		`bad.ts:84:1: comment draws a separator line: let the code structure show the sections (separator)`,
+		`bad.ts:86:1: comment draws a separator line: let the code structure show the sections (separator)`,
+		`bad.ts:90:1: comment draws a separator line: let the code structure show the sections (separator)`,
+		`bad.ts:92:1: comment draws a separator line: let the code structure show the sections (separator)`,
+		`bad.ts:94:1: comment draws a separator line: let the code structure show the sections (separator)`,
+		`bad.ts:109:1: comment draws a separator line: let the code structure show the sections (separator)`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestCommentsGoodTSFixture(t *testing.T) {
+	cfg := comments.Default()
+	cfg.Doc.Complexity = 5
+	r, err := vibekill.Run([]string{"testdata/comments/good"}, []vibekill.Language{typescript.New()}, comments.Checks(cfg), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Findings) > 0 {
+		t.Errorf("unexpected findings: %v", r.Findings)
+	}
+}
+
+func TestPatternsTSFixture(t *testing.T) {
+	r, err := vibekill.Run([]string{"testdata/patterns"}, []vibekill.Language{typescript.New()}, patterns.Checks(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range r.Findings {
+		got = append(got, strings.TrimPrefix(f.String(), "testdata/patterns/"))
+	}
+	want := []string{
+		`app/app.test.ts:2:2: test is skipped (skip-test)`,
+		`app/app.test.ts:3:2: test is skipped (skip-test)`,
+		`app/app.ts:1:17: open only passes its parameters on to another function (pass-through)`,
+		`app/app.ts:5:14: forward only passes its parameters on to another function (pass-through)`,
+		`app/app.ts:15:10: helper is short and called from one place only: inline it (single-use-func)`,
+		`app/app.ts:19:18: interface Store has one implementation in the repository, MemoryStore (one-impl-interface)`,
+		`app/app.ts:48:4: error is both logged and rethrown (log-and-return)`,
+		`app/app.ts:54:4: catch block swallows error without handling it (empty-catch)`,
+		`app/app.ts:55:8: error message starts with "failed to" (failed-to)`,
+		`app/app.ts:59:2: linter is silenced: // @ts-ignore (nolint)`,
+		`app/app.ts:61:2: linter is silenced: // eslint-disable-next-line no-console (nolint)`,
+		`app/app.ts:76:14: MathHelpers is an empty class with methods: plain functions may do (empty-type-methods)`,
+		`utils.ts:1:1: module name utils says nothing about its contents (util-package)`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }

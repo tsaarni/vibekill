@@ -1,10 +1,19 @@
 package golang_test
 
 import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/tsaarni/vibekill"
+	"github.com/tsaarni/vibekill/check/api"
+	"github.com/tsaarni/vibekill/check/comments"
+	"github.com/tsaarni/vibekill/check/patterns"
+	"github.com/tsaarni/vibekill/check/reuse"
 	"github.com/tsaarni/vibekill/lang/golang"
 )
 
@@ -69,5 +78,315 @@ func Foo() {}
 	}
 	if f.Funcs[0].Doc != nil {
 		t.Fatalf("Foo.Doc = %q, want nil for trailing comment on previous line", f.Funcs[0].Doc.Text)
+	}
+}
+
+func runComments(t *testing.T, dir string, cfg comments.Config) []string {
+	t.Helper()
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{golang.New()}, comments.Checks(cfg), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, f := range r.Findings {
+		out = append(out, strings.TrimPrefix(f.String(), dir+"/"))
+	}
+	return out
+}
+
+func TestCommentsBadGo(t *testing.T) {
+	cfg := comments.Default()
+	cfg.Doc.Complexity = 5
+	cfg.Doc.ExportedLines = 1
+	want := []string{
+		`bad.go:1:1: package bad has no package comment (package-doc)`,
+		`bad.go:8:1: Dial has 7 comment lines for 9 code lines (0.78), max 0.25: comment only what the code cannot say (comment-density)`,
+		`bad.go:9:2: comment repeats the code on the next line (restate)`,
+		`bad.go:11:2: comment repeats the code on the next line (restate)`,
+		`bad.go:13:3: comment repeats the code on the next line (restate)`,
+		`bad.go:16:2: comment has 35 words, max 25 (comment-length)`,
+		`bad.go:21:2: comment repeats the code on the next line (restate)`,
+		`bad.go:27:1: complicated has complexity 8 and 17 lines: add a doc comment that explains what is not obvious (doc)`,
+		`bad.go:45:6: exported type Server has no doc comment: say what it is for (doc)`,
+		`bad.go:49:1: doc comment repeats the names in the declaration: say what it is for (restate)`,
+		`bad.go:54:1: comment has 34 words, max 30 (comment-length)`,
+		`bad.go:54:1: doc comment of Serve should start with Serve (doc)`,
+		`bad.go:65:1: exported Send has no doc comment: say what it does for the caller (doc)`,
+		`bad.go:69:1: narrated has 7 comment lines for 7 code lines (1.00), max 0.25: comment only what the code cannot say (comment-density)`,
+		`bad.go:74:2: comment repeats the code on the next line (restate)`,
+		`bad.go:86:1: comment draws a separator line: let the code structure show the sections (separator)`,
+		`bad.go:88:1: comment draws a separator line: let the code structure show the sections (separator)`,
+		`bad.go:92:1: comment draws a separator line: let the code structure show the sections (separator)`,
+		`bad.go:94:1: comment draws a separator line: let the code structure show the sections (separator)`,
+		`bad.go:96:1: comment draws a separator line: let the code structure show the sections (separator)`,
+		`bad.go:111:1: comment draws a separator line: let the code structure show the sections (separator)`,
+		`bad.go:114:1: diagram has 5 comment lines for 0 code lines (+Inf), max 0.25: comment only what the code cannot say (comment-density)`,
+	}
+	got := runComments(t, "testdata/comments/bad", cfg)
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestCommentsGoodGo(t *testing.T) {
+	cfg := comments.Default()
+	cfg.Doc.Complexity = 5
+	if got := runComments(t, "testdata/comments/good", cfg); len(got) > 0 {
+		t.Errorf("unexpected findings:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+func TestPatternsGo(t *testing.T) {
+	r, err := vibekill.Run([]string{"testdata/patterns"}, []vibekill.Language{golang.New()}, patterns.Checks(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range r.Findings {
+		got = append(got, strings.TrimPrefix(f.String(), "testdata/patterns/"))
+	}
+	want := []string{
+		`p/p.go:11:13: getter GetName only returns a field: name it Name (getter)`,
+		`p/p.go:15:6: Open only passes its parameters on to another function (pass-through)`,
+		`p/p.go:23:6: helper is short and called from one place only: inline it (single-use-func)`,
+		`p/p.go:31:6: interface Store has one implementation in the package, store (one-impl-interface)`,
+		`p/p.go:33:6: store is an empty struct with methods: plain functions may do (empty-type-methods)`,
+		`p/p.go:48:6: newT only returns a struct literal (literal-constructor)`,
+		`p/p.go:58:2: error is both logged and returned (log-and-return)`,
+		`p/p.go:66:2: error is discarded with _ = err (blank-err)`,
+		`p/p.go:67:9: error message starts with "failed to" (failed-to)`,
+		`p/p.go:71:17: panic is recovered (recover)`,
+		`p/p.go:72:31: linter is silenced: //nolint:ineffassign (nolint)`,
+		`p/p_test.go:6:2: test is skipped (skip-test)`,
+		`utils/utils.go:1:1: package name utils says nothing about its contents (util-package)`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if r.Funcs != 20 {
+		t.Errorf("got %d functions, want 20", r.Funcs)
+	}
+}
+
+func TestReuseGo(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("package api\n\nimport (\n\t\"example.com/ext\"\n\t\"net/http\"\n)\n\n")
+	for i := range 60 {
+		fmt.Fprintf(&b, "func filler%d(w http.ResponseWriter) {\n\text.F%d()\n", i, i)
+		if i < 5 {
+			b.WriteString("\twriteErr(w, nil)\n")
+		}
+		b.WriteString("}\n\n")
+	}
+	b.WriteString(`func writeErr(w http.ResponseWriter, err error) {
+	http.Error(w, err.Error(), 500)
+}
+
+func load() {
+	ext.Open()
+	ext.Parse()
+	ext.Check()
+	ext.Close()
+}
+
+func reload() {
+	ext.Open()
+	ext.Parse()
+	ext.Check()
+	ext.Close()
+	ext.Notify()
+}
+
+func handle(w http.ResponseWriter) {
+	http.Error(w, "bad", 400)
+}
+
+func process(on bool) {
+	ext.A1()
+	ext.A2()
+	ext.A3()
+	ext.A4()
+	ext.A5()
+	ext.A6()
+	if on {
+		ext.Open()
+		ext.Parse()
+		ext.Check()
+		ext.Close()
+	}
+}
+`)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "api.go"), []byte(b.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{golang.New()}, reuse.Checks(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range r.Findings {
+		got = append(got, fmt.Sprintf("%d: %s (%s)", f.Pos.Line, f.Msg, f.Check))
+	}
+	want := []string{
+		"257: load looks like reload at " + filepath.Base(dir) + "/api.go:264 (0.86, both call ext.Check, ext.Close, ext.Open, ext.Parse): reuse it if it does the same (similar-func)",
+		"265: code in reload looks like load at " + filepath.Base(dir) + "/api.go:257 (1.00, both call ext.Check, ext.Close, ext.Open, ext.Parse): reuse it if it does the same (similar-func)",
+		"273: direct call to http.Error, which the repository calls through writeErr (5 against 1 direct): use writeErr unless this case differs (wrapper-bypass)",
+		"284: code in process looks like load at " + filepath.Base(dir) + "/api.go:257 (1.00, both call ext.Check, ext.Close, ext.Open, ext.Parse): reuse it if it does the same (similar-func)",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestReuseAcrossPackagesGo(t *testing.T) {
+	var apiSrc strings.Builder
+	apiSrc.WriteString("package api\n\nimport (\n\t\"example.com/ext\"\n\t\"net/http\"\n\t\"os\"\n)\n\n")
+	for i := range 60 {
+		fmt.Fprintf(&apiSrc, "func filler%d(w http.ResponseWriter) {\n\text.F%d()\n", i, i)
+		if i < 5 {
+			apiSrc.WriteString("\tWriteErr(w, nil)\n\twriteFile(nil)\n")
+		}
+		apiSrc.WriteString("}\n\n")
+	}
+	apiSrc.WriteString(`func WriteErr(w http.ResponseWriter, err error) {
+	http.Error(w, err.Error(), 500)
+}
+
+func writeFile(b []byte) {
+	os.WriteFile("x", b, 0)
+}
+
+func Load() {
+	ext.Open()
+	ext.Parse()
+	ext.Check()
+}
+`)
+	files := map[string]string{
+		"go.mod":     "module example.com/m\n",
+		"api/api.go": apiSrc.String(),
+		"cli/cli.go": `package cli
+
+import (
+	"cmp"
+	"net/http"
+	"os"
+	"slices"
+
+	"example.com/m/api"
+)
+
+func handle(w http.ResponseWriter) {
+	http.Error(w, "bad", 400)
+	os.WriteFile("y", nil, 0)
+}
+
+func reload() {
+	api.Load()
+}
+
+func up(x []int)   { slices.SortFunc(x, func(a, b int) int { return cmp.Or(cmp.Compare(a, b)) }) }
+func down(x []int) { slices.SortFunc(x, func(a, b int) int { return cmp.Or(cmp.Compare(b, a)) }) }
+`,
+	}
+	dir := t.TempDir()
+	for name, src := range files {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{golang.New()}, reuse.Checks(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range r.Findings {
+		got = append(got, fmt.Sprintf("%s:%d: %s (%s)", filepath.Base(f.Pos.File), f.Pos.Line, f.Msg, f.Check))
+	}
+	want := []string{
+		"cli.go:13: direct call to http.Error, which the repository calls through api.WriteErr (5 against 1 direct): use api.WriteErr unless this case differs (wrapper-bypass)",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestAPINewGo(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, src string) {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git := func(args ...string) {
+		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@t"}, args...)...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+		}
+	}
+	write("go.mod", "module m\n")
+	write("net/net.go", "package net\n\nfunc Old() {}\n\nfunc dial() {}\n")
+	write("lib/lib.go", "package lib\n\nfunc Old() {}\n")
+	write("lib/lib_test.go", "package lib_test\n\nimport (\n\t\"testing\"\n\n\t\"m/lib\"\n)\n\nfunc TestOld(t *testing.T) { lib.Old() }\n")
+	write("main.go", "package main\n\nimport \"m/net\"\n\nfunc main() { net.Old() }\n")
+	git("init", "-q")
+	git("add", "-A")
+	git("commit", "-qm", "base")
+
+	write("net/net.go", `package net
+
+func Old() {}
+
+func Dial() {} // was dial, now exported but used only here
+
+func Used() {}
+
+type Flow struct{}
+
+const Max = 1
+
+func (Flow) Method() {} // methods are left out
+
+func helper() { Dial() }
+`)
+	write("net/new.go", "package net\n\nvar Moved = 1\n")
+	write("lib/lib.go", "package lib\n\nfunc Old() {}\n\nfunc API() {}\n")
+	write("main.go", "package main\n\nimport \"m/net\"\n\nfunc main() { net.Old(); net.Used(); _ = net.Max }\n")
+
+	wd, _ := os.Getwd()
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(wd)
+	changed, err := vibekill.ChangedSince("HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := vibekill.Run([]string{"."}, []vibekill.Language{golang.New()}, api.Checks(), changed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range r.Findings {
+		got = append(got, f.String())
+	}
+	want := []string{
+		"net/net.go:5:6: Dial is new API that no other package uses: unexport it unless it is meant as API (api-new)",
+		"net/net.go:9:6: Flow is new API that no other package uses: unexport it unless it is meant as API (api-new)",
+		"net/new.go:3:5: Moved is new API that no other package uses: unexport it unless it is meant as API (api-new)",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }

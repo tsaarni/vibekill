@@ -125,9 +125,11 @@ type Func struct {
 	Span           Span
 	NameSpan       Span
 	SigSpan        Span
-	Doc            *CommentGroup
-	Exported       bool
-	HasBody        bool
+	Doc             *CommentGroup
+	Exported        bool
+	Private         bool
+	SkipExportedDoc bool
+	HasBody         bool
 	IsMethod       bool
 	Lines          int
 	Complexity     int
@@ -153,9 +155,10 @@ type Type struct {
 	Doc        *CommentGroup
 	Exported   bool
 	DeclIdents []string // identifiers in declaration for restateDoc
-	FieldCount int
-	Methods    []string
-	Implements []string
+	FieldCount    int
+	Methods       []string
+	Implements    []string
+	HasSuperclass bool
 }
 
 // File is a parsed source file with normalized facts shared across checks.
