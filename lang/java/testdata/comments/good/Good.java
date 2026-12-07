@@ -12,6 +12,10 @@ public class Good {
 
 	/**
 	 * Rounds amounts up to the nearest cent to match bank settlement.
+	 *
+	 * @param amount raw minor-unit invoice total prior to regional rounding and tax adjustment
+	 * @return settled minor-unit total formatted according to clearing house rounding rules
+	 * @throws IllegalArgumentException if the scaled invoice total overflows thirty-two bits
 	 */
 	@Deprecated
 	public int settle(int amount) {

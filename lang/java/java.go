@@ -61,7 +61,8 @@ var interfaceMethods = map[string]bool{
 var genericPackages = map[string]bool{
 	"java.nio.file.Files": true, "java.nio.file.Path": true, "java.nio.file.Paths": true,
 	"java.time.Duration": true, "java.time.Instant": true, "java.time.LocalDate": true,
-	"java.time.LocalDateTime": true, "java.util.Arrays": true, "java.util.Collections": true,
+	"java.time.LocalDateTime": true, "java.util.ArrayList": true, "java.util.Arrays": true,
+	"java.util.Collections": true, "java.util.HashMap": true, "java.util.HashSet": true,
 	"java.util.List": true, "java.util.Map": true, "java.util.Objects": true,
 	"java.util.Optional": true, "java.util.Set": true, "java.util.stream.Collectors": true,
 }

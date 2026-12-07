@@ -12,6 +12,8 @@ const (
 	minWrapperRatio = 5
 )
 
+// wrapperBypass flags direct calls to a callee that the repository usually
+// invokes through a short helper function or static method.
 func wrapperBypass(p *vibekill.Pass, ix *index) {
 	callCounts := map[string]int{}
 	for _, x := range ix.fns {
@@ -20,7 +22,7 @@ func wrapperBypass(p *vibekill.Pass, ix *index) {
 		}
 	}
 	for _, w := range ix.fns {
-		if w.ir.IsMethod || w.ir.StmtCount > maxWrapperStmts || callCounts[w.key] < minWrapperUses {
+		if (w.ir.IsMethod && !w.ir.IsStatic) || w.ir.StmtCount > maxWrapperStmts || callCounts[w.key] < minWrapperUses {
 			continue
 		}
 		for c := range w.calls {
@@ -36,6 +38,9 @@ func wrapperBypass(p *vibekill.Pass, ix *index) {
 					continue
 				}
 				name := w.ir.Name
+				if w.ir.IsStatic && w.ir.DeclName != "" {
+					name = w.ir.DeclName
+				}
 				if x.pkg != w.pkg {
 					name = short(w.key)
 				}

@@ -56,7 +56,6 @@ func TestCommentsBadJava(t *testing.T) {
 		`Bad.java:62:2: overCommented has 4 comment lines for 4 code lines (1.00), max 0.25: comment only what the code cannot say (comment-density)`,
 		`Bad.java:73:2: complexOverride has complexity 5 and 16 lines: add a doc comment that explains what is not obvious (doc)`,
 		`Bad.java:90:2: exported longUndocumented has no doc comment: say what it does for the caller (doc)`,
-		`Store.java:3:18: exported type Store has no doc comment: say what it is for (doc)`,
 		`Store.java:4:2: exported get has no doc comment: say what it does for the caller (doc)`,
 	}
 	if !slices.Equal(got, want) {
@@ -217,6 +216,86 @@ public class Other {
 	}
 	if !found {
 		t.Errorf("expected similar-func finding across Alpha.loadKey and Beta.parseCert, got %v", r.Findings)
+	}
+}
+
+func TestReuseJavaNewAndMethodRefAndStaticWrapper(t *testing.T) {
+	dir := t.TempDir()
+	var fillers strings.Builder
+	fillers.WriteString("package com.example.web;\n\nimport com.ext.Http;\nimport com.ext.Codec;\n\npublic class Fillers {\n")
+	for i := range 20 {
+		fillers.WriteString("\tpublic static void f" + string(rune('A'+i)) + "() { Codec.op" + string(rune('A'+i)) + "(); ")
+		if i < 5 {
+			fillers.WriteString("Errors.writeErr(500); ")
+		}
+		fillers.WriteString("}\n")
+	}
+	fillers.WriteString("}\n")
+
+	writeFiles(t, dir, map[string]string{
+		"com/example/web/Fillers.java": fillers.String(),
+		"com/example/web/Errors.java": `package com.example.web;
+
+import com.ext.Http;
+
+public class Errors {
+	public static void writeErr(int code) {
+		Http.sendStatus(code);
+	}
+
+	public static void directCaller() {
+		Http.sendStatus(400);
+	}
+}
+`,
+		"com/example/web/BuilderA.java": `package com.example.web;
+
+import com.ext.Client;
+import com.ext.Decoder;
+import com.ext.Signer;
+import java.util.List;
+
+public class BuilderA {
+	public void build(List<String> items) {
+		Client c = new Client();
+		items.stream().map(Decoder::decode).forEach(Signer::sign);
+		c.finish();
+	}
+}
+`,
+		"com/example/web/BuilderB.java": `package com.example.web;
+
+import com.ext.Client;
+import com.ext.Decoder;
+import com.ext.Signer;
+import java.util.List;
+
+public class BuilderB {
+	public void assemble(List<String> items) {
+		Client c = new Client();
+		items.stream().map(Decoder::decode).forEach(Signer::sign);
+		c.finish();
+	}
+}
+`,
+	})
+
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{java.New()}, reuse.Checks(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hasSimilar := false
+	hasWrapper := false
+	for _, f := range r.Findings {
+		if f.Check == "similar-func" && strings.Contains(f.Msg, "BuilderA") || (f.Check == "similar-func" && strings.Contains(f.Msg, "assemble")) {
+			hasSimilar = true
+		}
+		if f.Check == "wrapper-bypass" && strings.Contains(f.Msg, "Errors.writeErr") {
+			hasWrapper = true
+		}
+	}
+	if !hasSimilar || !hasWrapper {
+		t.Fatalf("expected similar-func (via new + ::) and wrapper-bypass (via static Errors.writeErr), got: %v", r.Findings)
 	}
 }
 

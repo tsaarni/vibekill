@@ -6,6 +6,8 @@ import (
 	"github.com/tsaarni/vibekill"
 )
 
+// doc checks that complex, long, or exported functions and types carry
+// appropriate doc comments according to the language's capabilities.
 func (c Config) doc(p *vibekill.Pass) {
 	caps := p.Lang.Caps()
 	for _, f := range p.Files {
@@ -29,7 +31,7 @@ func (c Config) doc(p *vibekill.Pass) {
 				if caps.DocRequiresNamePrefix {
 					docName(p, t.Doc, name)
 				}
-			case !hasText(t.Doc) && t.Exported:
+			case !hasText(t.Doc) && t.Exported && caps.RequireExportedTypeDoc:
 				p.Report(t.NameSpan, "exported type %s has no doc comment: say what it is for", name)
 			}
 		}

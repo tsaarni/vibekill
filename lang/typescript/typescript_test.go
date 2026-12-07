@@ -79,7 +79,6 @@ export const bigArrow = (a: number, b: number): number => {
 	want := []string{
 		`sample.ts:1:1: comment draws a separator line: let the code structure show the sections (separator)`,
 		`sample.ts:7:2: comment repeats the code on the next line (restate)`,
-		`sample.ts:11:18: exported type Store has no doc comment: say what it is for (doc)`,
 		`sample.ts:15:1: doc comment repeats the names in the declaration: say what it is for (restate)`,
 		`sample.ts:22:1: exported bigArrow has no doc comment: say what it does for the caller (doc)`,
 	}
@@ -351,7 +350,6 @@ func TestCommentsBadTSFixture(t *testing.T) {
 		`bad.ts:14:2: comment has 35 words, max 25 (comment-length)`,
 		`bad.ts:19:2: comment repeats the code on the next line (restate)`,
 		`bad.ts:24:1: complicated has complexity 8 and 17 lines: add a doc comment that explains what is not obvious (doc)`,
-		`bad.ts:42:18: exported type Server has no doc comment: say what it is for (doc)`,
 		`bad.ts:46:1: doc comment repeats the names in the declaration: say what it is for (restate)`,
 		`bad.ts:53:1: comment has 35 words, max 30 (comment-length)`,
 		`bad.ts:63:1: exported send has no doc comment: say what it does for the caller (doc)`,
@@ -403,6 +401,8 @@ func TestPatternsTSFixture(t *testing.T) {
 		`app/app.ts:59:2: linter is silenced: // @ts-ignore (nolint)`,
 		`app/app.ts:61:2: linter is silenced: // eslint-disable-next-line no-console (nolint)`,
 		`app/app.ts:76:14: MathHelpers is an empty class with methods: plain functions may do (empty-type-methods)`,
+		`app/app.ts:93:2: catch handler swallows error without handling it (empty-catch)`,
+		`app/app.ts:94:2: catch handler swallows error without handling it (empty-catch)`,
 		`utils.ts:1:1: module name utils says nothing about its contents (util-package)`,
 	}
 	if !slices.Equal(got, want) {

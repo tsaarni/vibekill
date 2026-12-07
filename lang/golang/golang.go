@@ -40,11 +40,12 @@ func (Language) SkipDir(name string) bool { return name == "testdata" || name ==
 // Caps returns Go's language capabilities and conventions.
 func (Language) Caps() vibekill.Capabilities {
 	return vibekill.Capabilities{
-		HasPackageDoc:         true,
-		PackageScoped:         true,
-		DocRequiresNamePrefix: true,
-		InterfaceMethods:      interfaceMethods,
-		GenericPackages:       genericPackages,
+		HasPackageDoc:          true,
+		PackageScoped:          true,
+		DocRequiresNamePrefix:  true,
+		RequireExportedTypeDoc: true,
+		InterfaceMethods:       interfaceMethods,
+		GenericPackages:        genericPackages,
 	}
 }
 

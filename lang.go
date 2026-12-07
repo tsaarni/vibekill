@@ -10,6 +10,7 @@ type Capabilities struct {
 	HasPackageDoc           bool
 	PackageScoped           bool
 	DocRequiresNamePrefix   bool
+	RequireExportedTypeDoc  bool
 	FileScopedUnexported    bool
 	SingleUsePrivateMethods bool
 	RepoScopedInterfaces    bool

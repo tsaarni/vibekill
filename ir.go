@@ -130,7 +130,8 @@ type Func struct {
 	Private         bool
 	SkipExportedDoc bool
 	HasBody         bool
-	IsMethod       bool
+	IsMethod        bool
+	IsStatic        bool
 	Lines          int
 	Complexity     int
 	StmtCount      int

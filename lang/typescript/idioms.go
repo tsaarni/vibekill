@@ -36,6 +36,8 @@ func collectIdioms(root *gotreesitter.Node, lang *gotreesitter.Language, filePat
 		case "call_expression":
 			if f.Test {
 				checkSkipTest(n, lang, filePath, src, f)
+			} else {
+				checkEmptyPromiseCatch(n, lang, filePath, src, f)
 			}
 		}
 		return true
@@ -136,6 +138,50 @@ func checkFailedTo(expr *gotreesitter.Node, lang *gotreesitter.Language, filePat
 		}
 		return
 	}
+}
+
+func checkEmptyPromiseCatch(call *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, f *vibekill.File) {
+	fn := call.ChildByFieldName("function", lang)
+	if fn == nil || fn.Type(lang) != "member_expression" {
+		return
+	}
+	prop := fn.ChildByFieldName("property", lang)
+	if prop == nil || prop.Text(src) != "catch" {
+		return
+	}
+	argsNode := call.ChildByFieldName("arguments", lang)
+	if argsNode == nil {
+		return
+	}
+	for i := 0; i < argsNode.ChildCount(); i++ {
+		c := argsNode.Child(i)
+		if !c.IsNamed() || c.Type(lang) == "comment" {
+			continue
+		}
+		if t := c.Type(lang); t == "arrow_function" || t == "function_expression" {
+			if isEmptyCatchHandler(c.ChildByFieldName("body", lang), lang) {
+				f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
+					Check: "empty-catch",
+					Span:  ts.Span(filePath, call),
+					Msg:   "catch handler swallows error without handling it",
+				})
+			}
+		}
+		return
+	}
+}
+
+func isEmptyCatchHandler(body *gotreesitter.Node, lang *gotreesitter.Language) bool {
+	if body == nil {
+		return false
+	}
+	switch body.Type(lang) {
+	case "statement_block":
+		return len(blockStmts(body, lang)) == 0
+	case "null", "undefined":
+		return true
+	}
+	return false
 }
 
 func checkSkipTest(call *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, f *vibekill.File) {

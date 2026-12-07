@@ -88,3 +88,9 @@ export class DerivedService extends BaseService {
 		return this.id;
 	}
 }
+
+export function fetchQuietly(p: Promise<string>): void {
+	p.catch(() => {});
+	p.catch(() => null);
+	p.catch(() => "fallback");
+}

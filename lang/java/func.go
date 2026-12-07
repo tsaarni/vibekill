@@ -41,6 +41,7 @@ func extractMethod(d *gotreesitter.Node, typeName string, typeExported, isInterf
 		SkipExportedDoc: hasAnnotation(d, lang, src, "Override"),
 		HasBody:         body != nil,
 		IsMethod:        true,
+		IsStatic:        hasModifier(d, lang, src, "static"),
 		Lines:           span.End.Line - span.Start.Line + 1,
 		Complexity:      1,
 		Params:          params,
@@ -234,10 +235,8 @@ func addLambdaParams(params *gotreesitter.Node, lang *gotreesitter.Language, src
 func collectCalls(root *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, mod, typeName string, imports *importIndex, base *ts.Scope) []vibekill.Call {
 	var calls []vibekill.Call
 	walkScoped(root, lang, src, base, func(n *gotreesitter.Node, sc *ts.Scope) {
-		if n.Type(lang) == "method_invocation" {
-			if k := calleeKey(n, lang, src, mod, typeName, imports, sc); k != "" {
-				calls = append(calls, vibekill.Call{CalleeKey: k, Span: ts.Span(filePath, n)})
-			}
+		if k := callNodeKey(n, lang, src, mod, typeName, imports, sc); k != "" {
+			calls = append(calls, vibekill.Call{CalleeKey: k, Span: ts.Span(filePath, n)})
 		}
 	})
 	return calls
@@ -257,10 +256,8 @@ func collectBlocks(body *gotreesitter.Node, lang *gotreesitter.Language, filePat
 			for _, st := range stmts {
 				var uses []string
 				walkScoped(st, lang, src, stmtScope, func(c *gotreesitter.Node, inner *ts.Scope) {
-					if c.Type(lang) == "method_invocation" {
-						if k := calleeKey(c, lang, src, mod, typeName, imports, inner); k != "" {
-							uses = append(uses, k)
-						}
+					if k := callNodeKey(c, lang, src, mod, typeName, imports, inner); k != "" {
+						uses = append(uses, k)
 					}
 				})
 				b.Stmts = append(b.Stmts, vibekill.StmtUses{Span: ts.Span(filePath, st), Uses: uses})
@@ -269,6 +266,80 @@ func collectBlocks(body *gotreesitter.Node, lang *gotreesitter.Language, filePat
 		}
 	})
 	return blocks
+}
+
+func callNodeKey(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte, mod, typeName string, imports *importIndex, sc *ts.Scope) string {
+	switch n.Type(lang) {
+	case "method_invocation":
+		return calleeKey(n, lang, src, mod, typeName, imports, sc)
+	case "object_creation_expression":
+		return newExprKey(n, lang, src, imports)
+	case "method_reference":
+		return methodRefKey(n, lang, src, mod, imports, sc)
+	}
+	return ""
+}
+
+func newExprKey(expr *gotreesitter.Node, lang *gotreesitter.Language, src []byte, imports *importIndex) string {
+	typ := expr.ChildByFieldName("type", lang)
+	if typ == nil {
+		return ""
+	}
+	name := typ.Text(src)
+	if i := strings.Index(name, "<"); i >= 0 {
+		name = name[:i]
+	}
+	if javaBuiltins[name] {
+		return ""
+	}
+	if fqn, ok := imports.types[name]; ok {
+		return fqn + ".new"
+	}
+	return ""
+}
+
+func resolveTypeMember(objName, member, mod string, imports *importIndex, sc *ts.Scope) string {
+	if i := strings.Index(objName, "<"); i >= 0 {
+		objName = objName[:i]
+	}
+	if javaBuiltins[objName] {
+		return ""
+	}
+	if !sc.Has(objName) {
+		if fqn, ok := imports.types[objName]; ok {
+			return fqn + "." + member
+		}
+		if isUpperIdent(objName) {
+			return mod + "." + objName + "." + member
+		}
+	}
+	return "." + member
+}
+
+func methodRefKey(ref *gotreesitter.Node, lang *gotreesitter.Language, src []byte, mod string, imports *importIndex, sc *ts.Scope) string {
+	var left, right *gotreesitter.Node
+	seenColon := false
+	for i := 0; i < ref.ChildCount(); i++ {
+		c := ref.Child(i)
+		if !c.IsNamed() && c.Text(src) == "::" {
+			seenColon = true
+			continue
+		}
+		if !seenColon && c.IsNamed() && left == nil {
+			left = c
+		} else if seenColon && (c.IsNamed() || c.Text(src) == "new") {
+			right = c
+			break
+		}
+	}
+	if left == nil || right == nil {
+		return ""
+	}
+	return resolveTypeMember(left.Text(src), right.Text(src), mod, imports, sc)
+}
+
+func isUpperIdent(s string) bool {
+	return len(s) > 0 && s[0] >= 'A' && s[0] <= 'Z' && !strings.Contains(s, ".")
 }
 
 func calleeKey(call *gotreesitter.Node, lang *gotreesitter.Language, src []byte, mod, typeName string, imports *importIndex, sc *ts.Scope) string {
@@ -288,15 +359,7 @@ func calleeKey(call *gotreesitter.Node, lang *gotreesitter.Language, src []byte,
 		return mod + "." + typeName + "." + name
 	}
 	if obj.Type(lang) == "identifier" {
-		objName := obj.Text(src)
-		if javaBuiltins[objName] {
-			return ""
-		}
-		if !sc.Has(objName) {
-			if fqn, ok := imports.types[objName]; ok {
-				return fqn + "." + name
-			}
-		}
+		return resolveTypeMember(obj.Text(src), name, mod, imports, sc)
 	}
 	return "." + name
 }

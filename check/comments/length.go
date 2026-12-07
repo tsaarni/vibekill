@@ -25,9 +25,24 @@ func (c Config) length(p *vibekill.Pass) {
 			if !ok {
 				max = c.Length.Doc
 			}
-			if n := len(strings.Fields(cg.Text)); n > max {
+			if n := proseWords(cg.Text); n > max {
 				p.Report(cg.Span, "comment has %d words, max %d", n, max)
 			}
 		}
 	}
+}
+
+// proseWords counts words before any Javadoc/JSDoc block tag section
+// (@param, @return, @throws, etc.) so structured parameter documentation does
+// not inflate prose length limits.
+func proseWords(text string) int {
+	n := 0
+	for _, line := range strings.Split(text, "\n") {
+		t := strings.TrimSpace(line)
+		if len(t) > 1 && t[0] == '@' && (t[1] >= 'a' && t[1] <= 'z' || t[1] >= 'A' && t[1] <= 'Z') {
+			break
+		}
+		n += len(strings.Fields(t))
+	}
+	return n
 }

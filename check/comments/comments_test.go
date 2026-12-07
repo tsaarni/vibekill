@@ -77,11 +77,17 @@ func TestCommentsIR(t *testing.T) {
 		Text: "Gets user name",
 	}
 
+	taggedDoc := &vibekill.CommentGroup{
+		Span: span("a.syn", 27, 30),
+		List: []vibekill.Comment{{Span: span("a.syn", 27, 30), Raw: "/** Short summary.\n * @param a " + strings.Repeat("detail ", 30) + "\n * @return result\n */", Text: "Short summary.\n@param a " + strings.Repeat("detail ", 30) + "\n@return result", IsLine: false}},
+		Text: "Short summary.\n@param a " + strings.Repeat("detail ", 30) + "\n@return result",
+	}
+
 	files := map[string]*vibekill.File{
 		"a.syn": {
 			PackageName: "demo",
 			Span:        span("a.syn", 1, 30),
-			Comments:    []*vibekill.CommentGroup{sep, longComment, restateComment, badDoc},
+			Comments:    []*vibekill.CommentGroup{sep, longComment, restateComment, badDoc, taggedDoc},
 			Funcs: []*vibekill.Func{
 				{
 					Name:       "Work",
@@ -125,7 +131,7 @@ func TestCommentsIR(t *testing.T) {
 
 	cfg := comments.Default()
 	cfg.Doc.ExportedLines = 5
-	caps := vibekill.Capabilities{HasPackageDoc: true, DocRequiresNamePrefix: true}
+	caps := vibekill.Capabilities{HasPackageDoc: true, DocRequiresNamePrefix: true, RequireExportedTypeDoc: true}
 	got := runSynth(t, caps, files, cfg)
 	want := []string{
 		"package-doc:package demo has no package comment",

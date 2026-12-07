@@ -167,6 +167,9 @@ func (ix *index) isGeneric(key string) bool {
 
 func funcKey(mod string, d *vibekill.Func) string {
 	if d.IsMethod {
+		if d.IsStatic && d.Receiver != "" {
+			return mod + "." + d.Receiver + "." + d.Name
+		}
 		return "." + d.Name
 	}
 	return mod + "." + d.Name
