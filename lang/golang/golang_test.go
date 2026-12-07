@@ -390,3 +390,27 @@ func helper() { Dial() }
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
+
+func TestCommentLengthSkipsLicenseHeader(t *testing.T) {
+	long := strings.Repeat("word ", 40)
+	src := "// Copyright 2024 The Authors. Licensed under the Apache License.\n// " + long + "\n\n" +
+		"// Package p does a thing.\npackage p\n\n" +
+		"// Copyright notes " + long + "\nfunc F() {}\n"
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "p.go"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{golang.New()}, comments.Checks(comments.Default()), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range r.Findings {
+		if f.Check == "comment-length" {
+			got = append(got, f.Pos.String())
+		}
+	}
+	if len(got) != 1 || !strings.HasSuffix(got[0], "p.go:7:1") {
+		t.Fatalf("comment-length findings = %v, want only the doc of F at line 7", got)
+	}
+}

@@ -21,6 +21,9 @@ func (c Config) length(p *vibekill.Pass) {
 			}
 		}
 		for _, cg := range f.Comments {
+			if isLicenseHeader(f, cg) {
+				continue
+			}
 			max, ok := limit[cg]
 			if !ok {
 				max = c.Length.Doc
