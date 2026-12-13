@@ -1,3 +1,6 @@
+// The Language interface that adapters implement, and comment helpers they
+// share.
+
 package vibekill
 
 import (
@@ -121,10 +124,7 @@ func GroupComments(src []byte, comments []Comment) []*CommentGroup {
 		if c.IsLine && len(groups) > 0 {
 			prev := groups[len(groups)-1]
 			last := prev.List[len(prev.List)-1]
-			if last.IsLine && c.Span.Start.Line == last.Span.End.Line+1 &&
-				last.Span.End.Offset <= c.Span.Start.Offset &&
-				c.Span.Start.Offset <= len(src) &&
-				len(bytes.TrimSpace(src[last.Span.End.Offset:c.Span.Start.Offset])) == 0 {
+			if last.IsLine && continues(src, last, c) {
 				prev.List = append(prev.List, c)
 				prev.Span.End = c.Span.End
 				continue
@@ -146,4 +146,13 @@ func GroupComments(src []byte, comments []Comment) []*CommentGroup {
 		g.Text = strings.TrimSpace(strings.Join(lines, "\n"))
 	}
 	return groups
+}
+
+// continues reports whether c is on the line after last with only space
+// between them.
+func continues(src []byte, last, c Comment) bool {
+	if c.Span.Start.Line != last.Span.End.Line+1 || last.Span.End.Offset > c.Span.Start.Offset || c.Span.Start.Offset > len(src) {
+		return false
+	}
+	return len(bytes.TrimSpace(src[last.Span.End.Offset:c.Span.Start.Offset])) == 0
 }

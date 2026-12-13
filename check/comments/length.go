@@ -1,3 +1,6 @@
+// The comment-length check: long comments inside function bodies, reported when
+// they recur.
+
 package comments
 
 import (
@@ -87,10 +90,19 @@ func proseWords(text string) int {
 	n := 0
 	for _, line := range strings.Split(text, "\n") {
 		t := strings.TrimSpace(line)
-		if len(t) > 1 && t[0] == '@' && (t[1] >= 'a' && t[1] <= 'z' || t[1] >= 'A' && t[1] <= 'Z') {
+		if isBlockTag(t) {
 			break
 		}
 		n += len(strings.Fields(t))
 	}
 	return n
+}
+
+// isBlockTag reports whether line starts a doc block tag such as @param.
+func isBlockTag(line string) bool {
+	return len(line) > 1 && line[0] == '@' && isLetter(line[1])
+}
+
+func isLetter(b byte) bool {
+	return 'a' <= b && b <= 'z' || 'A' <= b && b <= 'Z'
 }

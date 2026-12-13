@@ -1,3 +1,6 @@
+// The comment-density check: too many comment lines per code line in a function
+// or file.
+
 package comments
 
 import (

@@ -4,11 +4,12 @@ import (
 	"bufio"
 	"bytes"
 	"fmt"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/tsaarni/vibekill/internal/git"
 )
 
 // Changed holds the lines that differ from a git revision.
@@ -24,7 +25,7 @@ type Changed struct {
 // merge base of base and HEAD. Untracked files count as new. It runs git in
 // the current directory.
 func ChangedSince(base string) (*Changed, error) {
-	mergeBase, err := git("merge-base", base, "HEAD")
+	mergeBase, err := git.Run("merge-base", base, "HEAD")
 	if err != nil {
 		return nil, err
 	}
@@ -34,7 +35,7 @@ func ChangedSince(base string) (*Changed, error) {
 // ChangedFrom returns the lines of the working tree that differ from commit,
 // such as a snapshot of the working tree that is not an ancestor of HEAD.
 func ChangedFrom(commit string) (*Changed, error) {
-	top, err := git("rev-parse", "--show-toplevel")
+	top, err := git.Run("rev-parse", "--show-toplevel")
 	if err != nil {
 		return nil, err
 	}
@@ -49,7 +50,7 @@ func ChangedFrom(commit string) (*Changed, error) {
 		root:  root,
 		base:  commit,
 	}
-	diff, err := git("-c", "core.quotePath=false", "diff", "-U0", "--no-color", "--no-ext-diff",
+	diff, err := git.Run("-c", "core.quotePath=false", "diff", "-U0", "--no-color", "--no-ext-diff",
 		"--src-prefix=a/", "--dst-prefix=b/", c.base)
 	if err != nil {
 		return nil, err
@@ -91,7 +92,7 @@ func ChangedFrom(commit string) (*Changed, error) {
 	if err := sc.Err(); err != nil {
 		return nil, fmt.Errorf("git diff: %w", err)
 	}
-	untracked, err := git("ls-files", "--others", "--exclude-standard", "--full-name", "-z", root)
+	untracked, err := git.Run("ls-files", "--others", "--exclude-standard", "--full-name", "-z", root)
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +135,7 @@ func (c *Changed) baseFiles(dir string, match func(string) bool) (map[string][]b
 	if rel, err := filepath.Rel(c.root, abs); err == nil && rel != "." {
 		args = append(args, "--", filepath.ToSlash(rel)+"/")
 	}
-	out, err := git(args...)
+	out, err := git.Run(args...)
 	if err != nil {
 		return nil, false, err
 	}
@@ -143,22 +144,11 @@ func (c *Changed) baseFiles(dir string, match func(string) bool) (map[string][]b
 		if name == "" || !match(name) {
 			continue
 		}
-		src, err := git("-C", c.root, "show", c.base+":"+name)
+		src, err := git.Run("-C", c.root, "show", c.base+":"+name)
 		if err != nil {
 			return nil, false, err
 		}
 		srcs[path.Base(name)] = src
 	}
 	return srcs, true, nil
-}
-
-func git(args ...string) ([]byte, error) {
-	out, err := exec.Command("git", args...).Output()
-	if err != nil {
-		if ee, ok := err.(*exec.ExitError); ok {
-			return nil, fmt.Errorf("git %s: %s", strings.Join(args, " "), bytes.TrimSpace(ee.Stderr))
-		}
-		return nil, err
-	}
-	return out, nil
 }

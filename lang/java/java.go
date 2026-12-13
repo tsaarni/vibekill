@@ -110,7 +110,7 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 	p.f = f
 	p.public = !f.Test
 
-	p.collectComments(root)
+	p.f.Comments = javaGrammar.Comments(root, p.path, p.src, isJavaDirective, p.f.Idents)
 	p.docFor = ts.DocIndex(src, f.Comments)
 
 	// First pass: collect imports.
@@ -137,29 +137,6 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 }
 
 // collectComments collects all comments and identifier counts in one walk.
-func (p *parser) collectComments(root *gotreesitter.Node) {
-	var rawComments []vibekill.Comment
-	ts.Walk(root, func(n *gotreesitter.Node) bool {
-		switch n.Type(p.lang) {
-		case "line_comment", "block_comment":
-			raw := n.Text(p.src)
-			text, isLine := vibekill.StripCommentText(raw)
-			rawComments = append(rawComments, vibekill.Comment{
-				Span:        ts.Span(p.path, n),
-				Raw:         raw,
-				Text:        text,
-				IsLine:      isLine,
-				IsDirective: isJavaDirective(raw),
-			})
-			return false
-		case "identifier", "type_identifier":
-			p.f.Idents[n.Text(p.src)]++
-		}
-		return true
-	})
-	p.f.Comments = vibekill.GroupComments(p.src, rawComments)
-}
-
 type importIndex struct {
 	types         map[string]string // simpleName -> fully qualified type (pkg.Type)
 	staticMembers map[string]string // memberName -> fully qualified member (pkg.Type.member)

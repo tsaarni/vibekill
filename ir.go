@@ -153,6 +153,23 @@ type Func struct {
 	GetterField     string
 	ReturnsLiteral  bool
 	Tokens          []string // parameters and body without comments, parameter names as $0, $1, ...
+	Code            []Token  // body without comments, for finding copied blocks
+	Conditions      []Condition
+}
+
+// Condition is a boolean expression of at least three terms joined by && or ||.
+type Condition struct {
+	Span  Span
+	Terms int
+}
+
+// Token is a token of a function body. Ident marks names, which copies tend
+// to rename; string literals are all "$str".
+type Token struct {
+	Text   string
+	Line   int
+	Offset int
+	Ident  bool
 }
 
 // Type is a normalized type, struct, interface, class or enum declaration.

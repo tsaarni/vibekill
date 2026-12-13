@@ -1,3 +1,5 @@
+// Printing findings and the summary table.
+
 package main
 
 import (

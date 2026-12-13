@@ -1,3 +1,5 @@
+// Go functions: signatures, parameters, calls and identifiers in their bodies.
+
 package golang
 
 import (
@@ -19,6 +21,7 @@ var goGrammar = &ts.Grammar{
 	BoolOps:      ts.Set("&&", "||"),
 	IdentTypes:   ts.Set("identifier", "type_identifier", "field_identifier", "package_identifier"),
 	OpaqueTypes:  ts.Set("func_literal"),
+	CallTypes:    ts.Set("call_expression"),
 	EmptyTypes:   ts.Set("nil"),
 	StmtTypes: ts.Set("if_statement", "for_statement", "expression_switch_statement", "type_switch_statement",
 		"select_statement", "return_statement", "defer_statement", "go_statement",
@@ -49,59 +52,27 @@ func (p *parser) extractFunc(d *gotreesitter.Node) *vibekill.Func {
 	if recv != "" {
 		declName = recv + "." + name
 	}
-	span := ts.Span(p.path, d)
 	body := d.ChildByFieldName("body", p.lang)
-	sigSpan := span
-	if body != nil {
-		sigSpan.End = ts.Span(p.path, body).Start
-	}
-
-	fn := &vibekill.Func{
-		Name:        name,
-		DeclName:    declName,
-		Receiver:    recv,
-		Span:        span,
-		NameSpan:    nameSpan,
-		SigSpan:     sigSpan,
-		Doc:         p.docFor(d),
-		Exported:    p.public && isExported(name) && (!isMethod || isExported(recv)),
-		HasBody:     body != nil,
-		IsMethod:    isMethod,
-		Lines:       span.End.Line - span.Start.Line + 1,
-		Complexity:  1,
-		DeclIdents:  p.funcSigIdents(d),
-		CodeLines:   map[int]bool{},
-		StmtsByLine: map[int]vibekill.StmtInfo{},
-	}
-	fn.Params, fn.ParamTypes = p.paramsOf(d.ChildByFieldName("parameters", p.lang))
+	fn := ts.NewFunc(p.path, d, body)
+	fn.Name, fn.DeclName, fn.Receiver, fn.NameSpan = name, declName, recv, nameSpan
+	fn.Doc = p.docFor(d)
+	fn.Exported = p.public && isExported(name) && (!isMethod || isExported(recv))
+	fn.IsMethod = isMethod
+	fn.DeclIdents = p.funcSigIdents(d)
+	params := d.ChildByFieldName("parameters", p.lang)
+	fn.Params, fn.ParamTypes = p.paramsOf(params)
 	if body == nil {
 		return fn
 	}
 
-	stmts := goGrammar.BlockStmts(body)
-	fn.StmtCount = len(stmts)
-	fn.Complexity = goGrammar.Complexity(body, p.src)
-	fn.OwnComplexity = goGrammar.OwnComplexity(body, p.src)
-	fn.Tokens = ts.Tokens(d.ChildByFieldName("parameters", p.lang), body, p.lang, p.src, fn.Params)
-
-	fn.Comments = ts.BodyComments(p.f.Comments, ts.Span(p.path, body))
-	ts.MarkCodeLines(stmts, p.lang, goGrammar.IsComment, fn.CodeLines)
-
-	// Build initial lexical scope from receiver and parameters.
 	sc := &ts.Scope{}
 	p.addParamsToScope(d, sc)
-
-	// Extract calls, blocks for reuse, and statement metadata for restate.
-	key := func(n *gotreesitter.Node, sc *ts.Scope) string {
-		if n.Type(p.lang) != "call_expression" {
-			return ""
-		}
-		return p.calleeKey(n, sc)
-	}
-	fn.Calls = goGrammar.Calls(body, p.path, p.src, sc, key)
-	fn.Blocks = goGrammar.Blocks(body, p.path, p.src, sc, key)
-	goGrammar.StmtInfos(body, fn.StmtsByLine, func(n *gotreesitter.Node) vibekill.StmtInfo {
-		return vibekill.StmtInfo{HeadIdents: p.stmtHeadIdents(n), KindWords: p.stmtKinds(n)}
+	stmts := goGrammar.FillBody(fn, ts.Body{
+		Node: body, Params: params, Path: p.path, Src: p.src, Comments: p.f.Comments, Scope: sc,
+		Key: p.calleeKey,
+		Info: func(n *gotreesitter.Node) vibekill.StmtInfo {
+			return vibekill.StmtInfo{HeadIdents: p.stmtHeadIdents(n), KindWords: p.stmtKinds(n)}
+		},
 	})
 
 	// Body shape summaries for patterns checks.
@@ -293,35 +264,26 @@ var builtins = map[string]bool{
 }
 
 func (p *parser) stmtHeadIdents(n *gotreesitter.Node) []string {
-	var idents []string
-	add := func(c *gotreesitter.Node) {
-		if c != nil {
-			idents = append(idents, goGrammar.Idents(c, p.src)...)
-		}
-	}
+	field := func(name string) *gotreesitter.Node { return n.ChildByFieldName(name, p.lang) }
 	switch n.Type(p.lang) {
 	case "if_statement":
-		add(n.ChildByFieldName("initializer", p.lang))
-		add(n.ChildByFieldName("condition", p.lang))
+		return goGrammar.IdentsIn(p.src, field("initializer"), field("condition"))
 	case "for_statement":
+		var head []*gotreesitter.Node
 		for i := 0; i < n.ChildCount(); i++ {
-			c := n.Child(i)
-			if c.Type(p.lang) != "block" {
-				add(c)
+			if c := n.Child(i); c.Type(p.lang) != "block" {
+				head = append(head, c)
 			}
 		}
+		return goGrammar.IdentsIn(p.src, head...)
 	case "expression_switch_statement":
-		add(n.ChildByFieldName("initializer", p.lang))
-		add(n.ChildByFieldName("value", p.lang))
+		return goGrammar.IdentsIn(p.src, field("initializer"), field("value"))
 	case "type_switch_statement":
-		add(n.ChildByFieldName("initializer", p.lang))
-		add(n.ChildByFieldName("alias", p.lang))
-		add(n.ChildByFieldName("value", p.lang))
+		return goGrammar.IdentsIn(p.src, field("initializer"), field("alias"), field("value"))
 	case "select_statement", "labeled_statement":
-	default:
-		add(n)
+		return nil
 	}
-	return idents
+	return goGrammar.IdentsIn(p.src, n)
 }
 
 func (p *parser) stmtKinds(n *gotreesitter.Node) []string {
@@ -400,18 +362,8 @@ func (p *parser) isPassThrough(stmts []*gotreesitter.Node, params []string) bool
 
 func (p *parser) returnExprs(ret *gotreesitter.Node) []*gotreesitter.Node {
 	var exprs []*gotreesitter.Node
-	for i := 0; i < ret.ChildCount(); i++ {
-		c := ret.Child(i)
-		if c.Type(p.lang) == "expression_list" {
-			for j := 0; j < c.ChildCount(); j++ {
-				ec := c.Child(j)
-				if ec.IsNamed() && ec.Type(p.lang) != "comment" {
-					exprs = append(exprs, ec)
-				}
-			}
-		} else if c.IsNamed() && c.Type(p.lang) != "comment" {
-			exprs = append(exprs, c)
-		}
+	for _, c := range goGrammar.Named(ret) {
+		exprs = append(exprs, p.exprList(c)...)
 	}
 	return exprs
 }

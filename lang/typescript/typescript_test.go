@@ -218,7 +218,7 @@ export function handle(): void {
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{"api.ts": b.String()})
 
-	r, err := vibekill.Run([]string{dir}, []vibekill.Language{typescript.New()}, reuse.Checks(), nil)
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{typescript.New()}, reuse.Checks(reuse.Default()), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +280,7 @@ export class B {
 `,
 	})
 
-	checks := append(patterns.Checks(patterns.Default()), reuse.Checks()...)
+	checks := append(patterns.Checks(patterns.Default()), reuse.Checks(reuse.Default())...)
 	r, err := vibekill.Run([]string{dir}, []vibekill.Language{typescript.New()}, checks, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -404,6 +404,7 @@ func TestCommentsBadTSFixture(t *testing.T) {
 		got = append(got, strings.TrimPrefix(f.String(), "testdata/comments/bad/"))
 	}
 	want := []string{
+		`bad.ts:1:1: file has no comment at the top that says what it is about: add one at the top of the file (file-doc)`,
 		`bad.ts:6:1: dial has 7 comment lines for 8 code lines (0.88), max 0.25: comment only what the code cannot say (comment-density)`,
 		`bad.ts:7:2: comment repeats the code on the next line: delete it (restate)`,
 		`bad.ts:9:2: comment repeats the code on the next line: delete it (restate)`,

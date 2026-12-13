@@ -1,3 +1,6 @@
+// The doc check: complex, long or exported functions and types need a doc
+// comment that starts with their name.
+
 package comments
 
 import (
@@ -20,7 +23,7 @@ func (c Config) doc(p *vibekill.Pass) {
 				}
 			case c.complex(f, fn):
 				p.Report(fn.SigSpan, "%s has complexity %d and %d lines: add a doc comment that explains what is not obvious", name, fn.Complexity, fn.Lines)
-			case fn.Exported && !fn.SkipExportedDoc && (!fn.IsMethod || !caps.InterfaceMethods[name]) && (!fn.HasBody || fn.Lines >= c.Doc.ExportedLines):
+			case c.needsExportedDoc(fn, caps):
 				p.Report(fn.SigSpan, "exported %s has no doc comment: say what it does for the caller", name)
 			}
 		}
@@ -46,4 +49,14 @@ func docName(p *vibekill.Pass, doc *vibekill.CommentGroup, name string) {
 	if len(words) == 0 || strings.TrimRight(words[0], ".,:") != name {
 		p.Report(doc.Span, "doc comment of %s should start with %s", name, name)
 	}
+}
+
+// needsExportedDoc reports whether fn is exported, neither overrides a method
+// nor implements an interface method that is documented there, and is long
+// enough, or has no body to read instead.
+func (c Config) needsExportedDoc(fn *vibekill.Func, caps vibekill.Capabilities) bool {
+	if !fn.Exported || fn.SkipExportedDoc || fn.IsMethod && caps.InterfaceMethods[fn.Name] {
+		return false
+	}
+	return !fn.HasBody || fn.Lines >= c.Doc.ExportedLines
 }

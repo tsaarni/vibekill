@@ -7,6 +7,12 @@ import "github.com/tsaarni/vibekill"
 type Config struct {
 	Clump     ClumpConfig     `yaml:"param-clump"`
 	EmptyArgs EmptyArgsConfig `yaml:"empty-args"`
+	Condition ConditionConfig `yaml:"long-condition"`
+}
+
+// ConditionConfig holds the max terms joined by && or || in one expression.
+type ConditionConfig struct {
+	Terms int `yaml:"terms"`
 }
 
 // ClumpConfig says when shared parameters are a clump: at least Params
@@ -25,7 +31,7 @@ type EmptyArgsConfig struct {
 
 // Default returns the settings that the vibekill command uses.
 func Default() Config {
-	return Config{Clump: ClumpConfig{Params: 4, Funcs: 5}, EmptyArgs: EmptyArgsConfig{Args: 5, Empty: 2}}
+	return Config{Clump: ClumpConfig{Params: 4, Funcs: 5}, EmptyArgs: EmptyArgsConfig{Args: 5, Empty: 2}, Condition: ConditionConfig{Terms: 4}}
 }
 
 // Checks returns the pattern checks with the settings in cfg. Each reports
@@ -37,6 +43,7 @@ func Checks(cfg Config) []vibekill.Check {
 		{Name: "single-use-func", Doc: "short unexported function called from one place only, which could be inlined", Run: singleUseFunc},
 		{Name: "one-impl-interface", Doc: "interface with one implementation", Repo: true, Run: oneImplInterface},
 		{Name: "empty-type-methods", Doc: "empty struct or class with methods, used as a namespace", Repo: true, Run: emptyTypeMethods},
+		{Name: "long-condition", Doc: "boolean expression joining many terms with && or ||, which a named function would explain", Run: cfg.Condition.longCondition},
 		{Name: "literal-constructor", Doc: "unexported newX function that only returns a struct literal", Run: literalConstructor},
 		{Name: "param-clump", Doc: "functions that share a group of parameter types, which belong in one struct", Repo: true, Run: cfg.Clump.paramClump},
 		{Name: "empty-args", Doc: "call passes several nil, null or undefined arguments to a long parameter list", Repo: true, Run: cfg.EmptyArgs.emptyArgs},

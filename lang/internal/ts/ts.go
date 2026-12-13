@@ -15,19 +15,24 @@ import (
 // Parser returns a cached gotreesitter.Parser stored in ctx under key, or
 // creates a new one for lang.
 func Parser(ctx *vibekill.ParseContext, key string, lang *gotreesitter.Language) *gotreesitter.Parser {
-	if ctx != nil {
-		if p, ok := ctx.Data[key].(*gotreesitter.Parser); ok {
-			return p
-		}
+	return Cached(ctx, key, func() *gotreesitter.Parser { return gotreesitter.NewParser(lang) })
+}
+
+// Cached returns the value stored in ctx under key, or stores and returns
+// what mk makes. Without ctx, nothing is stored.
+func Cached[T any](ctx *vibekill.ParseContext, key string, mk func() T) T {
+	if ctx == nil {
+		return mk()
 	}
-	p := gotreesitter.NewParser(lang)
-	if ctx != nil {
-		if ctx.Data == nil {
-			ctx.Data = map[string]any{}
-		}
-		ctx.Data[key] = p
+	if v, ok := ctx.Data[key].(T); ok {
+		return v
 	}
-	return p
+	v := mk()
+	if ctx.Data == nil {
+		ctx.Data = map[string]any{}
+	}
+	ctx.Data[key] = v
+	return v
 }
 
 // Parse parses src with lang using a cached parser and returns a syntax error
@@ -168,9 +173,9 @@ func (s *Scope) Has(name string) bool {
 	return false
 }
 
-// Tokens returns the leaf tokens of params and body without comments. Each
+// tokens returns the leaf tokens of params and body without comments. Each
 // name in paramNames becomes $0, $1, ... so renamed copies stay equal.
-func Tokens(params, body *gotreesitter.Node, lang *gotreesitter.Language, src []byte, paramNames []string) []string {
+func tokens(params, body *gotreesitter.Node, lang *gotreesitter.Language, src []byte, paramNames []string) []string {
 	pos := map[string]string{}
 	for i, name := range paramNames {
 		pos[name] = fmt.Sprintf("$%d", i)
@@ -194,5 +199,27 @@ func Tokens(params, body *gotreesitter.Node, lang *gotreesitter.Language, src []
 	}
 	Walk(params, visit)
 	Walk(body, visit)
+	return out
+}
+
+// code returns the tokens of body without comments.
+func code(body *gotreesitter.Node, lang *gotreesitter.Language, src []byte) []vibekill.Token {
+	var out []vibekill.Token
+	Walk(body, func(n *gotreesitter.Node) bool {
+		typ := n.Type(lang)
+		switch {
+		case strings.Contains(typ, "comment"):
+			return false
+		case strings.Contains(typ, "string") && n.IsNamed():
+			out = append(out, vibekill.Token{Text: "$str", Line: int(n.StartPoint().Row) + 1, Offset: int(n.StartByte())})
+			return false
+		case n.ChildCount() > 0:
+			return true
+		}
+		if text := n.Text(src); text != "" {
+			out = append(out, vibekill.Token{Text: text, Line: int(n.StartPoint().Row) + 1, Offset: int(n.StartByte()), Ident: strings.Contains(typ, "identifier")})
+		}
+		return false
+	})
 	return out
 }

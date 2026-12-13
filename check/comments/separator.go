@@ -1,3 +1,5 @@
+// The separator check: banner and divider comments that mark sections.
+
 package comments
 
 import (
@@ -48,10 +50,16 @@ func isSeparator(line string) bool {
 	if title == "" {
 		return left >= 3
 	}
-	if c == "-" && left == 5 && right == 5 && (strings.HasPrefix(title, "BEGIN ") || strings.HasPrefix(title, "END ")) {
+	if pemBoundary(c, title, left, right) {
 		return false
 	}
 	return left >= 3 && right >= 3 && !strings.Contains(title, c) && strings.IndexFunc(title, isAlnum) >= 0
+}
+
+// pemBoundary reports whether a line of c, left and right around title, is a
+// PEM boundary such as -----BEGIN CERTIFICATE-----.
+func pemBoundary(c, title string, left, right int) bool {
+	return c == "-" && left == 5 && right == 5 && (strings.HasPrefix(title, "BEGIN ") || strings.HasPrefix(title, "END "))
 }
 
 func isAlnum(r rune) bool {

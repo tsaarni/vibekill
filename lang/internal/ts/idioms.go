@@ -1,3 +1,6 @@
+// Idiom findings shared by adapters: silenced linters and empty or logging
+// catch clauses.
+
 package ts
 
 import (

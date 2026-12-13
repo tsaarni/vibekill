@@ -1,3 +1,6 @@
+// The package-doc check: each package has a package comment in exactly one
+// file.
+
 package comments
 
 import "github.com/tsaarni/vibekill"

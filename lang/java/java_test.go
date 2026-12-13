@@ -54,6 +54,7 @@ func TestCommentsBadJava(t *testing.T) {
 		`Bad.java:62:2: overCommented has 4 comment lines for 4 code lines (1.00), max 0.25: comment only what the code cannot say (comment-density)`,
 		`Bad.java:73:2: complexOverride has complexity 5 and 16 lines: add a doc comment that explains what is not obvious (doc)`,
 		`Bad.java:90:2: exported longUndocumented has no doc comment: say what it does for the caller (doc)`,
+		`Store.java:1:1: file has no comment at the top that says what it is about: add one at the top of the file (file-doc)`,
 		`Store.java:4:2: exported get has no doc comment: say what it does for the caller (doc)`,
 	}
 	if !slices.Equal(got, want) {
@@ -373,5 +374,5 @@ func TestSyntaxErrorJava(t *testing.T) {
 // callReuseChecks returns the reuse checks without copied-func, whose findings
 // on the identical fixtures here would replace the similar-func findings.
 func callReuseChecks() []vibekill.Check {
-	return slices.DeleteFunc(reuse.Checks(), func(c vibekill.Check) bool { return c.Name == "copied-func" })
+	return slices.DeleteFunc(reuse.Checks(reuse.Default()), func(c vibekill.Check) bool { return c.Name == "copied-func" })
 }

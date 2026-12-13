@@ -1,3 +1,6 @@
+// TypeScript idioms that agents overuse: silenced checks, empty catch handlers,
+// skipped tests and "failed to" messages.
+
 package typescript
 
 import (
@@ -75,25 +78,16 @@ func (p *parser) checkFailedTo(expr *gotreesitter.Node) {
 	if ctor == nil || !strings.HasSuffix(ctor.Text(p.src), "Error") {
 		return
 	}
-	argsNode := expr.ChildByFieldName("arguments", p.lang)
-	if argsNode == nil {
+	args := p.g.Named(expr.ChildByFieldName("arguments", p.lang))
+	if len(args) == 0 {
 		return
 	}
-	for i := 0; i < argsNode.ChildCount(); i++ {
-		c := argsNode.Child(i)
-		if !c.IsNamed() || c.Type(p.lang) == "comment" {
-			continue
-		}
-		if t := c.Type(p.lang); t == "string" || t == "template_string" {
-			if strings.HasPrefix(unquoteString(c.Text(p.src)), "failed to") {
-				p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
-					Check: "failed-to",
-					Span:  ts.Span(p.path, expr),
-					Msg:   `error message starts with "failed to": say only what was being done, such as "open config"`,
-				})
-			}
-		}
-		return
+	if t := args[0].Type(p.lang); (t == "string" || t == "template_string") && strings.HasPrefix(unquoteString(args[0].Text(p.src)), "failed to") {
+		p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
+			Check: "failed-to",
+			Span:  ts.Span(p.path, expr),
+			Msg:   `error message starts with "failed to": say only what was being done, such as "open config"`,
+		})
 	}
 }
 
@@ -106,25 +100,16 @@ func (p *parser) checkEmptyPromiseCatch(call *gotreesitter.Node) {
 	if prop == nil || prop.Text(p.src) != "catch" {
 		return
 	}
-	argsNode := call.ChildByFieldName("arguments", p.lang)
-	if argsNode == nil {
+	args := p.g.Named(call.ChildByFieldName("arguments", p.lang))
+	if len(args) == 0 {
 		return
 	}
-	for i := 0; i < argsNode.ChildCount(); i++ {
-		c := argsNode.Child(i)
-		if !c.IsNamed() || c.Type(p.lang) == "comment" {
-			continue
-		}
-		if t := c.Type(p.lang); t == "arrow_function" || t == "function_expression" {
-			if p.isEmptyCatchHandler(c.ChildByFieldName("body", p.lang)) {
-				p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
-					Check: "empty-catch",
-					Span:  ts.Span(p.path, call),
-					Msg:   "catch handler swallows error without handling it: handle it or rethrow it",
-				})
-			}
-		}
-		return
+	if t := args[0].Type(p.lang); (t == "arrow_function" || t == "function_expression") && p.isEmptyCatchHandler(args[0].ChildByFieldName("body", p.lang)) {
+		p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
+			Check: "empty-catch",
+			Span:  ts.Span(p.path, call),
+			Msg:   "catch handler swallows error without handling it: handle it or rethrow it",
+		})
 	}
 }
 

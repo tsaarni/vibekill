@@ -1,3 +1,5 @@
+// Java methods: signatures, parameters, calls and identifiers in their bodies.
+
 package java
 
 import (
@@ -23,6 +25,7 @@ var javaGrammar = &ts.Grammar{
 	},
 	IdentTypes:  ts.Set("identifier", "type_identifier", "true", "false", "null_literal"),
 	OpaqueTypes: ts.Set("lambda_expression", "class_body"),
+	CallTypes:   ts.Set("method_invocation", "object_creation_expression", "method_reference"),
 	EmptyTypes:  ts.Set("null_literal"),
 	StmtTypes: ts.Set("if_statement", "for_statement", "enhanced_for_statement", "while_statement",
 		"do_statement", "switch_expression", "return_statement", "throw_statement",
@@ -42,64 +45,36 @@ func (p *parser) extractMethod(d *gotreesitter.Node, typeName string, typeExport
 	isPublic := p.hasModifier(d, "public") || (isInterface && !isPrivate)
 	exported := p.public && typeExported && isPublic
 
-	span := ts.Span(p.path, d)
 	body := d.ChildByFieldName("body", p.lang)
-	sigSpan := span
-	if body != nil {
-		sigSpan.End = ts.Span(p.path, body).Start
-	}
-
-	params, types := p.paramsOf(d.ChildByFieldName("parameters", p.lang))
-
-	fn := &vibekill.Func{
-		Name:            name,
-		DeclName:        declName,
-		Receiver:        typeName,
-		Span:            span,
-		NameSpan:        ts.Span(p.path, nameNode),
-		SigSpan:         sigSpan,
-		Doc:             p.docFor(d),
-		Exported:        exported,
-		Private:         isPrivate && !p.f.Test,
-		SkipExportedDoc: p.hasAnnotation(d, "Override"),
-		HasBody:         body != nil,
-		IsMethod:        true,
-		IsStatic:        p.hasModifier(d, "static"),
-		Lines:           span.End.Line - span.Start.Line + 1,
-		Complexity:      1,
-		Params:          params,
-		ParamTypes:      types,
-		DeclIdents:      p.methodSigIdents(d, name, typeName),
-		CodeLines:       map[int]bool{},
-		StmtsByLine:     map[int]vibekill.StmtInfo{},
-	}
+	fn := ts.NewFunc(p.path, d, body)
+	fn.Name, fn.DeclName, fn.Receiver, fn.NameSpan = name, declName, typeName, ts.Span(p.path, nameNode)
+	fn.Doc = p.docFor(d)
+	fn.Exported = exported
+	fn.Private = isPrivate && !p.f.Test
+	fn.SkipExportedDoc = p.hasAnnotation(d, "Override")
+	fn.IsMethod = true
+	fn.IsStatic = p.hasModifier(d, "static")
+	fn.DeclIdents = p.methodSigIdents(d, name, typeName)
+	params := d.ChildByFieldName("parameters", p.lang)
+	fn.Params, fn.ParamTypes = p.paramsOf(params)
 	if body == nil {
 		return fn
 	}
 
-	stmts := javaGrammar.BlockStmts(body)
-	fn.StmtCount = len(stmts)
-	fn.Complexity = javaGrammar.Complexity(body, p.src)
-	fn.OwnComplexity = javaGrammar.OwnComplexity(body, p.src)
-	fn.Tokens = ts.Tokens(d.ChildByFieldName("parameters", p.lang), body, p.lang, p.src, params)
-
-	fn.Comments = ts.BodyComments(p.f.Comments, ts.Span(p.path, body))
-	ts.MarkCodeLines(stmts, p.lang, javaGrammar.IsComment, fn.CodeLines)
-
 	sc := &ts.Scope{}
-	for _, param := range params {
+	for _, param := range fn.Params {
 		sc.Add(param)
 	}
-
-	key := func(n *gotreesitter.Node, sc *ts.Scope) string {
-		return p.callNodeKey(n, typeName, sc)
-	}
-	fn.Calls = javaGrammar.Calls(body, p.path, p.src, sc, key)
-	fn.Blocks = javaGrammar.Blocks(body, p.path, p.src, sc, key)
-	javaGrammar.StmtInfos(body, fn.StmtsByLine, func(n *gotreesitter.Node) vibekill.StmtInfo {
-		return vibekill.StmtInfo{HeadIdents: p.javaStmtHeadIdents(n), KindWords: p.javaStmtKinds(n)}
+	stmts := javaGrammar.FillBody(fn, ts.Body{
+		Node: body, Params: params, Path: p.path, Src: p.src, Comments: p.f.Comments, Scope: sc,
+		Key: func(n *gotreesitter.Node, sc *ts.Scope) string {
+			return p.callNodeKey(n, typeName, sc)
+		},
+		Info: func(n *gotreesitter.Node) vibekill.StmtInfo {
+			return vibekill.StmtInfo{HeadIdents: p.javaStmtHeadIdents(n), KindWords: p.javaStmtKinds(n)}
+		},
 	})
-	fn.PassThrough = p.isPassThrough(stmts, params)
+	fn.PassThrough = p.isPassThrough(stmts, fn.Params)
 
 	return fn
 }
@@ -334,26 +309,16 @@ var javaBuiltins = map[string]bool{
 }
 
 func (p *parser) javaStmtHeadIdents(n *gotreesitter.Node) []string {
-	var idents []string
-	add := func(c *gotreesitter.Node) {
-		if c != nil {
-			idents = append(idents, javaGrammar.Idents(c, p.src)...)
-		}
-	}
+	field := func(name string) *gotreesitter.Node { return n.ChildByFieldName(name, p.lang) }
 	switch n.Type(p.lang) {
 	case "if_statement", "while_statement", "switch_expression":
-		add(n.ChildByFieldName("condition", p.lang))
+		return javaGrammar.IdentsIn(p.src, field("condition"))
 	case "for_statement":
-		add(n.ChildByFieldName("init", p.lang))
-		add(n.ChildByFieldName("condition", p.lang))
-		add(n.ChildByFieldName("update", p.lang))
+		return javaGrammar.IdentsIn(p.src, field("init"), field("condition"), field("update"))
 	case "enhanced_for_statement":
-		add(n.ChildByFieldName("name", p.lang))
-		add(n.ChildByFieldName("value", p.lang))
-	default:
-		add(n)
+		return javaGrammar.IdentsIn(p.src, field("name"), field("value"))
 	}
-	return idents
+	return javaGrammar.IdentsIn(p.src, n)
 }
 
 func (p *parser) javaStmtKinds(n *gotreesitter.Node) []string {

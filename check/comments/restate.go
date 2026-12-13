@@ -1,3 +1,6 @@
+// The restate check: comments that only repeat the code below them or the names
+// in a declaration.
+
 package comments
 
 import (
@@ -124,11 +127,16 @@ func matchesAny(w string, parts map[string]bool) bool {
 	w = strings.TrimSuffix(w, "s")
 	for p := range parts {
 		p = strings.TrimSuffix(p, "s")
-		if w == p || len(p) >= 3 && strings.HasPrefix(w, p) || len(w) >= 3 && strings.HasPrefix(p, w) {
+		if w == p || prefixOf(p, w) || prefixOf(w, p) {
 			return true
 		}
 	}
 	return false
+}
+
+// prefixOf reports whether short, of at least three letters, starts long.
+func prefixOf(short, long string) bool {
+	return len(short) >= 3 && strings.HasPrefix(long, short)
 }
 
 func splitWords(s string) []string {

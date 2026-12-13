@@ -1,3 +1,6 @@
+// TypeScript functions: signatures, parameters, calls and identifiers in their
+// bodies.
+
 package typescript
 
 import (
@@ -19,9 +22,10 @@ var tsGrammar = &ts.Grammar{
 	CaseTypes: ts.Set("switch_case"),
 	BoolOps:   ts.Set("&&", "||", "??"),
 	IdentTypes: ts.Set("identifier", "type_identifier", "property_identifier", "shorthand_property_identifier",
-		"true", "false", "null", "undefined"),
+		"shorthand_property_identifier_pattern", "true", "false", "null", "undefined"),
 	OpaqueTypes: ts.Set("arrow_function", "function_expression"),
 	NestedTypes: ts.Set("function_declaration", "generator_function_declaration", "class_declaration", "class"),
+	CallTypes:   ts.Set("call_expression"),
 	EmptyTypes:  ts.Set("undefined", "null"),
 	StmtTypes: ts.Set("if_statement", "for_statement", "for_in_statement", "while_statement", "do_statement",
 		"switch_statement", "return_statement", "throw_statement", "lexical_declaration",
@@ -49,82 +53,34 @@ func (p *parser) extractFuncNode(d, outer *gotreesitter.Node, name, receiver str
 	if isMethod {
 		declName = receiver + "." + name
 	}
-	span := ts.Span(p.path, outer)
 	body := d.ChildByFieldName("body", p.lang)
-	sigSpan := span
-	if body != nil {
-		sigSpan.End = ts.Span(p.path, body).Start
-	}
-
-	params, types := p.paramsOf(d.ChildByFieldName("parameters", p.lang))
-	if len(params) == 0 {
-		if single := d.ChildByFieldName("parameter", p.lang); single != nil && single.Type(p.lang) == "identifier" {
-			params, types = []string{single.Text(p.src)}, []string{""}
+	fn := ts.NewFunc(p.path, outer, body)
+	fn.Name, fn.DeclName, fn.Receiver, fn.NameSpan = name, declName, receiver, nameSpan
+	fn.Doc = doc
+	fn.Exported = exported
+	fn.IsMethod = isMethod
+	fn.DeclIdents = p.funcSigIdents(d, name, receiver)
+	params := d.ChildByFieldName("parameters", p.lang)
+	fn.Params, fn.ParamTypes = p.paramsOf(params)
+	if params == nil {
+		params = d.ChildByFieldName("parameter", p.lang)
+		if params != nil && params.Type(p.lang) == "identifier" {
+			fn.Params, fn.ParamTypes = []string{params.Text(p.src)}, []string{""}
 		}
-	}
-
-	fn := &vibekill.Func{
-		Name:        name,
-		DeclName:    declName,
-		Receiver:    receiver,
-		Span:        span,
-		NameSpan:    nameSpan,
-		SigSpan:     sigSpan,
-		Doc:         doc,
-		Exported:    exported,
-		HasBody:     body != nil,
-		IsMethod:    isMethod,
-		Lines:       span.End.Line - span.Start.Line + 1,
-		Complexity:  1,
-		Params:      params,
-		ParamTypes:  types,
-		DeclIdents:  p.funcSigIdents(d, name, receiver),
-		CodeLines:   map[int]bool{},
-		StmtsByLine: map[int]vibekill.StmtInfo{},
 	}
 	if body == nil {
 		return fn
 	}
 
-	isBlock := body.Type(p.lang) == "statement_block"
-	var stmts []*gotreesitter.Node
-	if isBlock {
-		stmts = p.g.BlockStmts(body)
-		fn.StmtCount = len(stmts)
-	} else {
-		fn.StmtCount = 1
-	}
-	fn.Complexity = p.g.Complexity(body, p.src)
-	fn.OwnComplexity = p.g.OwnComplexity(body, p.src)
-	paramsNode := d.ChildByFieldName("parameters", p.lang)
-	if paramsNode == nil {
-		paramsNode = d.ChildByFieldName("parameter", p.lang)
-	}
-	fn.Tokens = ts.Tokens(paramsNode, body, p.lang, p.src, params)
-
-	fn.Comments = ts.BodyComments(p.f.Comments, ts.Span(p.path, body))
-	if isBlock {
-		ts.MarkCodeLines(stmts, p.lang, p.g.IsComment, fn.CodeLines)
-	} else {
-		ts.MarkCodeLines([]*gotreesitter.Node{body}, p.lang, p.g.IsComment, fn.CodeLines)
-	}
-
 	sc := &ts.Scope{}
 	p.addParamsToScope(d, sc)
-
-	key := func(n *gotreesitter.Node, sc *ts.Scope) string {
-		if n.Type(p.lang) != "call_expression" {
-			return ""
-		}
-		return p.calleeKey(n, sc)
-	}
-	fn.Calls = p.g.Calls(body, p.path, p.src, sc, key)
-	if isBlock {
-		fn.Blocks = p.g.Blocks(body, p.path, p.src, sc, key)
-		p.g.StmtInfos(body, fn.StmtsByLine, func(n *gotreesitter.Node) vibekill.StmtInfo {
+	stmts := p.g.FillBody(fn, ts.Body{
+		Node: body, Params: params, Path: p.path, Src: p.src, Comments: p.f.Comments, Scope: sc,
+		Key: p.calleeKey,
+		Info: func(n *gotreesitter.Node) vibekill.StmtInfo {
 			return vibekill.StmtInfo{HeadIdents: p.tsStmtHeadIdents(n), KindWords: p.tsStmtKinds(n)}
-		})
-	}
+		},
+	})
 	fn.PassThrough = p.g.PassesParams(p.passThroughCall(body, stmts), fn.Params, p.src)
 
 	return fn
@@ -290,28 +246,18 @@ var tsBuiltins = map[string]bool{
 }
 
 func (p *parser) tsStmtHeadIdents(n *gotreesitter.Node) []string {
-	var idents []string
-	add := func(c *gotreesitter.Node) {
-		if c != nil {
-			idents = append(idents, p.g.Idents(c, p.src)...)
-		}
-	}
+	field := func(name string) *gotreesitter.Node { return n.ChildByFieldName(name, p.lang) }
 	switch n.Type(p.lang) {
 	case "if_statement", "while_statement":
-		add(n.ChildByFieldName("condition", p.lang))
+		return p.g.IdentsIn(p.src, field("condition"))
 	case "for_statement":
-		add(n.ChildByFieldName("initializer", p.lang))
-		add(n.ChildByFieldName("condition", p.lang))
-		add(n.ChildByFieldName("increment", p.lang))
+		return p.g.IdentsIn(p.src, field("initializer"), field("condition"), field("increment"))
 	case "for_in_statement":
-		add(n.ChildByFieldName("left", p.lang))
-		add(n.ChildByFieldName("right", p.lang))
+		return p.g.IdentsIn(p.src, field("left"), field("right"))
 	case "switch_statement":
-		add(n.ChildByFieldName("value", p.lang))
-	default:
-		add(n)
+		return p.g.IdentsIn(p.src, field("value"))
 	}
-	return idents
+	return p.g.IdentsIn(p.src, n)
 }
 
 func (p *parser) tsStmtKinds(n *gotreesitter.Node) []string {

@@ -20,9 +20,19 @@ const (
 	maxRun   = 8
 )
 
-// Checks returns the reuse checks. They compare across all files of one
-// language in the run, sharing one index per Pass.
-func Checks() []vibekill.Check {
+// Config holds the settings of the reuse checks, by check name.
+type Config struct {
+	Block BlockConfig `yaml:"copied-block"`
+}
+
+// Default returns the settings that the vibekill command uses.
+func Default() Config {
+	return Config{Block: BlockConfig{Tokens: 60, Lines: 5}}
+}
+
+// Checks returns the reuse checks with the settings in cfg. They compare
+// across all files of one language in the run, sharing one index per Pass.
+func Checks(cfg Config) []vibekill.Check {
 	var ix *index
 	var last *vibekill.Pass
 	get := func(p *vibekill.Pass) *index {
@@ -33,7 +43,8 @@ func Checks() []vibekill.Check {
 	}
 	return []vibekill.Check{
 		{Name: "similar-func", Doc: "function that looks like one the repository already has", Repo: true, Run: func(p *vibekill.Pass) { similar(p, get(p)) }},
-		{Name: "copied-func", Doc: "function that copies or nearly copies another function in the repository", Repo: true, Replaces: []string{"similar-func", "single-use-func"}, Run: copied},
+		{Name: "copied-func", Doc: "function that copies or nearly copies another function in the repository", Repo: true, Replaces: []string{"similar-func", "single-use-func", "copied-block"}, Run: copied},
+		{Name: "copied-block", Doc: "run of lines that repeats in another function, with names renamed or not", Repo: true, Run: cfg.Block.copiedBlock},
 		{Name: "wrapper-bypass", Doc: "direct call to a function that the repository mostly calls through a short wrapper", Repo: true, Run: func(p *vibekill.Pass) { wrapperBypass(p, get(p)) }},
 	}
 }

@@ -1,3 +1,5 @@
+// Checks, findings and the run that parses files and passes them to the checks.
+
 package vibekill
 
 import (

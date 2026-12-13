@@ -49,6 +49,7 @@ func Default() Config {
 func Checks(cfg Config) []vibekill.Check {
 	return []vibekill.Check{
 		{Name: "package-doc", Doc: "package has no package comment", Run: pkgDoc},
+		{Name: "file-doc", Doc: "file has no comment at the top that says what it is about", Run: fileDoc},
 		{Name: "doc", Doc: "complex, long or large exported function has no doc comment", Run: cfg.doc},
 		{Name: "comment-length", Doc: "comments in code are long by habit", Run: cfg.length},
 		{Name: "comment-density", Doc: "too many comment lines per code line in a function or file", Run: cfg.density},

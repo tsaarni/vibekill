@@ -99,6 +99,7 @@ func TestCommentsBadGo(t *testing.T) {
 	cfg.Doc.Complexity = 5
 	cfg.Doc.ExportedLines = 1
 	want := []string{
+		`bad.go:1:1: file has no comment at the top that says what it is about: add one above the package clause, with a blank line between them (file-doc)`,
 		`bad.go:1:1: package bad has no package comment: say what the package is for (package-doc)`,
 		`bad.go:8:1: Dial has 7 comment lines for 9 code lines (0.78), max 0.25: comment only what the code cannot say (comment-density)`,
 		`bad.go:9:2: comment repeats the code on the next line: delete it (restate)`,
@@ -217,7 +218,7 @@ func process(on bool) {
 	if err := os.WriteFile(filepath.Join(dir, "api.go"), []byte(b.String()), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	r, err := vibekill.Run([]string{dir}, []vibekill.Language{golang.New()}, reuse.Checks(), nil)
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{golang.New()}, reuse.Checks(reuse.Default()), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -297,7 +298,7 @@ func down(x []int) { slices.SortFunc(x, func(a, b int) int { return cmp.Or(cmp.C
 			t.Fatal(err)
 		}
 	}
-	r, err := vibekill.Run([]string{dir}, []vibekill.Language{golang.New()}, reuse.Checks(), nil)
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{golang.New()}, reuse.Checks(reuse.Default()), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -411,5 +412,131 @@ func TestCommentLengthInCode(t *testing.T) {
 	want := []string{"p.go:6:2", "p.go:8:2", "p.go:19:2"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("comment-length findings = %v, want the comments in F and G but not docs or fields %v", got, want)
+	}
+}
+
+func TestFileDoc(t *testing.T) {
+	dir := t.TempDir()
+	for name, src := range map[string]string{
+		"doc.go":     "// Package p does a thing.\npackage p\n",
+		"header.go":  "// Copyright 2026 Someone.\n\n// The parts of p that talk to the network.\n\npackage p\n\nfunc A() {}\n",
+		"license.go": "// Copyright 2026 Someone.\n\npackage p\n\nfunc B() {}\n",
+		"funcdoc.go": "package p\n\n// C does the thing that p is about.\nfunc C() {}\n",
+		"onetype.go": "package p\n\n// T holds the state of a run of p.\ntype T struct{}\n\nfunc (T) M() {}\n",
+		"build.go":   "//go:build linux\n\npackage p\n\nfunc D() {}\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{golang.New()}, comments.Checks(comments.Default()), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range r.Findings {
+		if f.Check == "file-doc" {
+			got = append(got, filepath.Base(f.Pos.File))
+		}
+	}
+	slices.Sort(got)
+	if want := []string{"build.go", "funcdoc.go", "license.go"}; !slices.Equal(got, want) {
+		t.Errorf("file-doc in %v, want %v", got, want)
+	}
+}
+
+func TestCopiedBlock(t *testing.T) {
+	src := `package p
+
+import (
+	"errors"
+	"strings"
+)
+
+func A(in []string) (string, error) {
+	start := 1
+	var out []string
+	for _, s := range in {
+		if s == "" {
+			return "", errors.New("empty")
+		}
+		if strings.HasPrefix(s, "#") {
+			continue
+		}
+		out = append(out, strings.TrimSpace(s))
+	}
+	return strings.Join(out, ","), nil
+}
+
+func B(lines []string, n int) (string, error) {
+	var kept []string
+	for _, l := range lines {
+		if l == "" {
+			return "", errors.New("no line")
+		}
+		if strings.HasPrefix(l, "#") {
+			continue
+		}
+		kept = append(kept, strings.TrimSpace(l))
+	}
+	return strings.Join(kept, ","), nil
+}
+
+func C() map[string]int {
+	return map[string]int{"a": 1, "b": 2, "c": 3, "d": 4, "e": 5, "f": 6, "g": 7, "h": 8, "i": 9, "j": 10}
+}
+`
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "p.go"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{golang.New()}, reuse.Checks(reuse.Default()), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range r.Findings {
+		if f.Check == "copied-block" {
+			got = append(got, f.Decl+":"+fmt.Sprint(f.Pos.Line))
+		}
+	}
+	if want := []string{"A:10", "B:24"}; !slices.Equal(got, want) {
+		t.Errorf("copied-block = %v, want %v", got, want)
+	}
+}
+
+func TestLongCondition(t *testing.T) {
+	src := `package p
+
+func F(a, b, c, d, e bool) int {
+	if a && (b || c) && d && e {
+		return 1
+	}
+	if a && b && c && d {
+		return 2
+	}
+	return 0
+}
+
+func G(a, b, c, d, e bool) bool {
+	return a && b && (c || d) && e
+}
+`
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "p.go"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{golang.New()}, patterns.Checks(patterns.Default()), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range r.Findings {
+		if f.Check == "long-condition" {
+			got = append(got, fmt.Sprint(f.Pos.Line))
+		}
+	}
+	if want := []string{"4"}; !slices.Equal(got, want) {
+		t.Errorf("long-condition on lines %v, want %v: five terms in an if, not four, not returned", got, want)
 	}
 }

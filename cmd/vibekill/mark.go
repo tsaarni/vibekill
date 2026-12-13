@@ -1,31 +1,26 @@
+// The session mark: a snapshot of the working tree and its findings that -diff
+// compares with.
+
 package main
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/tsaarni/vibekill/internal/git"
 )
 
 // The mark is where a session started: a commit of the working tree, and the
 // keys of the findings it had. It is kept in the git directory, per worktree.
 const markFile = "vibekill-mark"
 
-func gitOutput(args ...string) (string, error) {
-	out, err := exec.Command("git", args...).Output()
-	if err != nil {
-		return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
-	}
-	return strings.TrimSpace(string(out)), nil
-}
-
 // repoRoot returns the top of the git repository, or the current directory
 // outside one.
 func repoRoot() string {
-	root, err := gitOutput("rev-parse", "--show-toplevel")
+	root, err := git.Line("rev-parse", "--show-toplevel")
 	if err != nil {
 		root, _ = os.Getwd()
 	}
@@ -38,15 +33,15 @@ func repoRoot() string {
 // snapshot returns a commit of the working tree without changing it, the
 // index or the stash list. Untracked files are not in it.
 func snapshot() (string, error) {
-	commit, err := gitOutput("stash", "create")
+	commit, err := git.Line("stash", "create")
 	if err != nil || commit != "" {
 		return commit, err
 	}
-	return gitOutput("rev-parse", "HEAD")
+	return git.Line("rev-parse", "HEAD")
 }
 
 func markPath() (string, error) {
-	return gitOutput("rev-parse", "--git-path", markFile)
+	return git.Line("rev-parse", "--git-path", markFile)
 }
 
 func writeMark(commit string, keys []string) error {

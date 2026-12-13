@@ -1,3 +1,5 @@
+// The param-clump check: parameter types that several functions take together.
+
 package patterns
 
 import (

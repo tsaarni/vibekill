@@ -1,3 +1,6 @@
+// Java idioms that agents overuse: suppressed warnings, disabled tests, empty
+// catches and "failed to" messages.
+
 package java
 
 import (
@@ -133,33 +136,24 @@ func (p *parser) checkFailedTo(expr *gotreesitter.Node) {
 	if !strings.HasSuffix(typeName, "Exception") && !strings.HasSuffix(typeName, "Error") {
 		return
 	}
-	argsNode := expr.ChildByFieldName("arguments", p.lang)
-	if argsNode == nil {
+	args := javaGrammar.Named(expr.ChildByFieldName("arguments", p.lang))
+	if len(args) == 0 {
 		return
 	}
-	for i := 0; i < argsNode.ChildCount(); i++ {
-		c := argsNode.Child(i)
-		if !c.IsNamed() || javaGrammar.IsComment(c.Type(p.lang)) {
-			continue
+	first := args[0]
+	for first != nil && first.Type(p.lang) == "binary_expression" {
+		op := first.ChildByFieldName("operator", p.lang)
+		if op == nil || op.Text(p.src) != "+" {
+			break
 		}
-		first := c
-		for first != nil && first.Type(p.lang) == "binary_expression" {
-			op := first.ChildByFieldName("operator", p.lang)
-			if op == nil || op.Text(p.src) != "+" {
-				break
-			}
-			first = first.ChildByFieldName("left", p.lang)
-		}
-		if first != nil && first.Type(p.lang) == "string_literal" {
-			if strings.HasPrefix(unquoteJavaString(first.Text(p.src)), "failed to") {
-				p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
-					Check: "failed-to",
-					Span:  ts.Span(p.path, expr),
-					Msg:   `error message starts with "failed to": say only what was being done, such as "open config"`,
-				})
-			}
-		}
-		return
+		first = first.ChildByFieldName("left", p.lang)
+	}
+	if first != nil && first.Type(p.lang) == "string_literal" && strings.HasPrefix(unquoteJavaString(first.Text(p.src)), "failed to") {
+		p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
+			Check: "failed-to",
+			Span:  ts.Span(p.path, expr),
+			Msg:   `error message starts with "failed to": say only what was being done, such as "open config"`,
+		})
 	}
 }
 

@@ -86,13 +86,13 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 	f := &vibekill.File{
 		Path:       filePath,
 		Lang:       "go",
-		ModulePath: getPackages(ctx).of(filepath.Dir(filePath)),
+		ModulePath: ts.Cached(ctx, "go.packages", func() packages { return packages{} }).of(filepath.Dir(filePath)),
 		Test:       strings.HasSuffix(filePath, "_test.go"),
 		Span:       ts.Span(filePath, root),
 		Idents:     map[string]int{},
 	}
 	p := &parser{lang: goLang, path: filePath, src: src, f: f, imports: map[string]string{}}
-	p.collectComments(root)
+	p.f.Comments = goGrammar.Comments(root, p.path, p.src, isGoDirective, p.f.Idents)
 	p.docFor = ts.DocIndex(src, f.Comments)
 
 	for i := 0; i < root.ChildCount(); i++ {
@@ -127,29 +127,6 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 }
 
 // collectComments collects the comments and identifier counts of the file.
-func (p *parser) collectComments(root *gotreesitter.Node) {
-	var comments []vibekill.Comment
-	ts.Walk(root, func(n *gotreesitter.Node) bool {
-		switch n.Type(p.lang) {
-		case "comment":
-			raw := n.Text(p.src)
-			text, isLine := vibekill.StripCommentText(raw)
-			comments = append(comments, vibekill.Comment{
-				Span:        ts.Span(p.path, n),
-				Raw:         raw,
-				Text:        text,
-				IsLine:      isLine,
-				IsDirective: isGoDirective(raw),
-			})
-			return false
-		case "identifier", "type_identifier", "field_identifier", "package_identifier":
-			p.f.Idents[n.Text(p.src)]++
-		}
-		return true
-	})
-	p.f.Comments = vibekill.GroupComments(p.src, comments)
-}
-
 func (p *parser) addFunc(fn *vibekill.Func) {
 	f := p.f
 	f.Funcs = append(f.Funcs, fn)
@@ -357,6 +334,15 @@ func (p *parser) extractValues(decl *gotreesitter.Node) {
 	}
 }
 
+// isPackageName reports whether n is a name that no local variable shadows,
+// so that it can name an imported package.
+func (p *parser) isPackageName(n *gotreesitter.Node, sc *ts.Scope) bool {
+	if n == nil || n.Type(p.lang) != "identifier" && n.Type(p.lang) != "package_identifier" {
+		return false
+	}
+	return !sc.Has(n.Text(p.src))
+}
+
 func (p *parser) collectUsedExports(root *gotreesitter.Node) {
 	p.walkScoped(root, &ts.Scope{}, func(n *gotreesitter.Node, sc *ts.Scope) {
 		// pkg.Name is a selector_expression in values and a qualified_type in types.
@@ -367,7 +353,7 @@ func (p *parser) collectUsedExports(root *gotreesitter.Node) {
 		case "qualified_type":
 			pkg, name = n.ChildByFieldName("package", p.lang), n.ChildByFieldName("name", p.lang)
 		}
-		if pkg == nil || name == nil || pkg.Type(p.lang) != "identifier" && pkg.Type(p.lang) != "package_identifier" || sc.Has(pkg.Text(p.src)) {
+		if name == nil || !p.isPackageName(pkg, sc) {
 			return
 		}
 		if mod, ok := p.imports[pkg.Text(p.src)]; ok {
@@ -381,18 +367,6 @@ func (p *parser) collectUsedExports(root *gotreesitter.Node) {
 }
 
 type packages map[string]string
-
-func getPackages(ctx *vibekill.ParseContext) packages {
-	if ctx == nil {
-		return packages{}
-	}
-	if p, ok := ctx.Data["go.packages"].(packages); ok {
-		return p
-	}
-	p := packages{}
-	ctx.Data["go.packages"] = p
-	return p
-}
 
 func (ps packages) of(dir string) string {
 	abs, _ := filepath.Abs(dir)

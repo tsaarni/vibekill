@@ -103,7 +103,7 @@ func TestReuseIR(t *testing.T) {
 		LocalKeys:  []string{"mod.writeErr", "mod.handle", "mod.load", "mod.reload"},
 		Funcs:      funcs,
 	}
-	r, err := vibekill.Run([]string{dir}, []vibekill.Language{synthLang{file: f}}, reuse.Checks(), nil)
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{synthLang{file: f}}, reuse.Checks(reuse.Default()), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

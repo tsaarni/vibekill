@@ -22,6 +22,7 @@ type Grammar struct {
 	CaseTypes    map[string]bool // switch cases among BranchTypes
 	StmtTypes    map[string]bool // statements described for restate
 	EmptyTypes   map[string]bool // literals for no value, such as nil or null
+	CallTypes    map[string]bool // calls, including constructor calls and method references
 	// SkipBranch, if set, keeps a branch node out of complexity, such as a
 	// default case.
 	SkipBranch func(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte) bool
@@ -92,6 +93,56 @@ func (g *Grammar) complexity(body *gotreesitter.Node, src []byte, own bool) int 
 	return c
 }
 
+// Conditions returns the boolean expressions under body that join at least
+// three terms with && or ||, counting terms through parentheses. Returned
+// expressions are left out: the function already names them.
+func (g *Grammar) Conditions(body *gotreesitter.Node, path string, src []byte) []vibekill.Condition {
+	var out []vibekill.Condition
+	Walk(body, func(n *gotreesitter.Node) bool {
+		if !g.isBool(n, src) {
+			return true
+		}
+		if terms := g.terms(n, src); terms >= 3 && !g.returned(n) {
+			out = append(out, vibekill.Condition{Span: Span(path, n), Terms: terms})
+		}
+		return false
+	})
+	return out
+}
+
+// returned reports whether n is what a function returns, through
+// parentheses and Go's expression list.
+func (g *Grammar) returned(n *gotreesitter.Node) bool {
+	for p := n.Parent(); p != nil; p = p.Parent() {
+		switch p.Type(g.Lang) {
+		case "parenthesized_expression", "expression_list":
+		case "return_statement", "arrow_function":
+			return true
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+func (g *Grammar) isBool(n *gotreesitter.Node, src []byte) bool {
+	if n.Type(g.Lang) != "binary_expression" {
+		return false
+	}
+	op := n.ChildByFieldName("operator", g.Lang)
+	return op != nil && g.BoolOps[op.Text(src)]
+}
+
+func (g *Grammar) terms(n *gotreesitter.Node, src []byte) int {
+	for n.Type(g.Lang) == "parenthesized_expression" && n.NamedChildCount() == 1 {
+		n = n.NamedChild(0)
+	}
+	if !g.isBool(n, src) {
+		return 1
+	}
+	return g.terms(n.ChildByFieldName("left", g.Lang), src) + g.terms(n.ChildByFieldName("right", g.Lang), src)
+}
+
 func (g *Grammar) hasCase(n *gotreesitter.Node) bool {
 	for i := 0; i < n.ChildCount(); i++ {
 		if g.CaseTypes[n.Child(i).Type(g.Lang)] {
@@ -99,6 +150,17 @@ func (g *Grammar) hasCase(n *gotreesitter.Node) bool {
 		}
 	}
 	return false
+}
+
+// IdentsIn returns the identifiers under each of nodes, skipping nil ones.
+func (g *Grammar) IdentsIn(src []byte, nodes ...*gotreesitter.Node) []string {
+	var out []string
+	for _, n := range nodes {
+		if n != nil {
+			out = append(out, g.Idents(n, src)...)
+		}
+	}
+	return out
 }
 
 // Idents returns the identifiers under n, outside nested functions and classes.
@@ -117,28 +179,30 @@ func (g *Grammar) Idents(n *gotreesitter.Node, src []byte) []string {
 	return out
 }
 
-// Calls returns the calls under root. key returns the callee key of a node
-// that is a call, or "" for other nodes and unknown callees.
+// Calls returns the calls under root. key returns the callee key of a call,
+// or "" for an unknown callee.
 func (g *Grammar) Calls(root *gotreesitter.Node, path string, src []byte, sc *Scope, key func(*gotreesitter.Node, *Scope) string) []vibekill.Call {
 	var calls []vibekill.Call
 	g.Walk(root, g.Lang, src, sc, func(n *gotreesitter.Node, sc *Scope) {
-		if k := key(n, sc); k != "" {
+		if k := g.callKey(n, sc, key); k != "" {
 			c := vibekill.Call{CalleeKey: k, Span: Span(path, n)}
-			if args := n.ChildByFieldName("arguments", g.Lang); args != nil {
-				for i := 0; i < args.NamedChildCount(); i++ {
-					t := args.NamedChild(i).Type(g.Lang)
-					if !g.CommentTypes[t] {
-						c.Args++
-						if g.EmptyTypes[t] {
-							c.EmptyArgs++
-						}
-					}
+			for _, a := range g.Named(n.ChildByFieldName("arguments", g.Lang)) {
+				c.Args++
+				if g.EmptyTypes[a.Type(g.Lang)] {
+					c.EmptyArgs++
 				}
 			}
 			calls = append(calls, c)
 		}
 	})
 	return calls
+}
+
+func (g *Grammar) callKey(n *gotreesitter.Node, sc *Scope, key func(*gotreesitter.Node, *Scope) string) string {
+	if !g.CallTypes[n.Type(g.Lang)] {
+		return ""
+	}
+	return key(n, sc)
 }
 
 // Blocks returns the statement sequences under body with the callees each
@@ -158,7 +222,7 @@ func (g *Grammar) Blocks(body *gotreesitter.Node, path string, src []byte, base 
 		for _, st := range stmts {
 			var uses []string
 			g.Walk(st, g.Lang, src, stmtScope, func(c *gotreesitter.Node, inner *Scope) {
-				if k := key(c, inner); k != "" {
+				if k := g.callKey(c, inner, key); k != "" {
 					uses = append(uses, k)
 				}
 			})
@@ -182,23 +246,28 @@ func (g *Grammar) StmtInfos(body *gotreesitter.Node, out map[int]vibekill.StmtIn
 	})
 }
 
+// Named returns the named children of n that are not comments, such as the
+// arguments of an argument list. n may be nil.
+func (g *Grammar) Named(n *gotreesitter.Node) []*gotreesitter.Node {
+	if n == nil {
+		return nil
+	}
+	var out []*gotreesitter.Node
+	for i := 0; i < n.ChildCount(); i++ {
+		if c := n.Child(i); c.IsNamed() && !g.CommentTypes[c.Type(g.Lang)] {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // PassesParams reports whether call passes exactly params, in order, as its
 // arguments. A nil call passes nothing.
 func (g *Grammar) PassesParams(call *gotreesitter.Node, params []string, src []byte) bool {
 	if call == nil || len(params) == 0 {
 		return false
 	}
-	argsNode := call.ChildByFieldName("arguments", g.Lang)
-	if argsNode == nil {
-		return false
-	}
-	var args []*gotreesitter.Node
-	for i := 0; i < argsNode.ChildCount(); i++ {
-		c := argsNode.Child(i)
-		if c.IsNamed() && !g.CommentTypes[c.Type(g.Lang)] {
-			args = append(args, c)
-		}
-	}
+	args := g.Named(call.ChildByFieldName("arguments", g.Lang))
 	if len(args) != len(params) {
 		return false
 	}

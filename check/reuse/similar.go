@@ -1,3 +1,6 @@
+// The similar-func check: functions that call the same things as one the
+// repository already has.
+
 package reuse
 
 import (

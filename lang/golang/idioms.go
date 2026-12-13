@@ -1,3 +1,6 @@
+// Go idioms that agents overuse: logged and returned errors, discarded errors,
+// recover, skipped tests and "failed to" messages.
+
 package golang
 
 import (
@@ -108,13 +111,7 @@ func (p *parser) checkCallIdioms(call *gotreesitter.Node) {
 	if fn == nil || argsNode == nil {
 		return
 	}
-	var args []*gotreesitter.Node
-	for i := 0; i < argsNode.ChildCount(); i++ {
-		c := argsNode.Child(i)
-		if c.IsNamed() && c.Type(p.lang) != "comment" {
-			args = append(args, c)
-		}
-	}
+	args := goGrammar.Named(argsNode)
 
 	// recover()
 	if fn.Type(p.lang) == "identifier" && fn.Text(p.src) == "recover" && len(args) == 0 {
@@ -158,23 +155,18 @@ func (p *parser) checkBlankErr(assign *gotreesitter.Node) {
 	}
 	lExprs := p.exprList(lhs)
 	rExprs := p.exprList(rhs)
-	if len(lExprs) == 1 && len(rExprs) == 1 &&
-		lExprs[0].Type(p.lang) == "identifier" && lExprs[0].Text(p.src) == "_" &&
-		rExprs[0].Type(p.lang) == "identifier" && rExprs[0].Text(p.src) == "err" {
+	if len(lExprs) == 1 && len(rExprs) == 1 && p.isIdent(lExprs[0], "_") && p.isIdent(rExprs[0], "err") {
 		p.finding("blank-err", assign, "error is discarded with _ = err: handle it or return it")
 	}
+}
+
+func (p *parser) isIdent(n *gotreesitter.Node, name string) bool {
+	return n.Type(p.lang) == "identifier" && n.Text(p.src) == name
 }
 
 func (p *parser) exprList(n *gotreesitter.Node) []*gotreesitter.Node {
 	if n.Type(p.lang) != "expression_list" {
 		return []*gotreesitter.Node{n}
 	}
-	var out []*gotreesitter.Node
-	for i := 0; i < n.ChildCount(); i++ {
-		c := n.Child(i)
-		if c.IsNamed() && c.Type(p.lang) != "comment" {
-			out = append(out, c)
-		}
-	}
-	return out
+	return goGrammar.Named(n)
 }

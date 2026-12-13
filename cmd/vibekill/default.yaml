@@ -10,6 +10,7 @@
 checks:
   # Comments.
   package-doc: error
+  file-doc: hint
   doc: hint
   comment-length: error
   comment-density: hint
@@ -27,6 +28,7 @@ checks:
   util-package: hint
   param-clump: hint
   empty-args: hint
+  long-condition: hint
 
   # Errors, silenced linters and skipped tests.
   log-and-return: hint
@@ -39,6 +41,7 @@ checks:
 
   # Repeated code, compared across the whole run.
   copied-func: hint
+  copied-block: hint
   similar-func: hint
   wrapper-bypass: hint
 
@@ -69,6 +72,11 @@ settings:
   empty-args:             # a call passes at least
     empty: 2              #   this many nil, null or undefined arguments
     args: 5               #   among this many
+  copied-block:           # a run that repeats in another function, names
+    tokens: 60            #   renamed or not, of at least this many tokens
+    lines: 5              #   over this many lines
+  long-condition:         # an if, loop or case condition, not a returned one
+    terms: 4              #   may join this many terms with && or ||
   big-file:
     lines: 800
   big-type:               # methods of a struct or class

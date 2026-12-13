@@ -1,3 +1,6 @@
+// The empty-args check: calls that leave several arguments of a long parameter
+// list empty.
+
 package patterns
 
 import (

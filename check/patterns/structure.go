@@ -1,3 +1,7 @@
+// Checks on how code is split into functions, types and packages: getters,
+// pass-throughs, single-use functions, one-implementation interfaces, namespace
+// types, literal constructors and util packages.
+
 package patterns
 
 import (
@@ -53,7 +57,7 @@ func singleUseFunc(p *vibekill.Pass) {
 			}
 			// A function referenced once but never called is passed as a
 			// value, such as a check registered in a table: nothing to inline.
-			if fn.StmtCount <= maxInlineStmts && fn.Lines <= maxInlineLines && fn.Complexity <= 1 && idents[fn.Name] == 2 && called[fn.Name] {
+			if inlinable(fn) && idents[fn.Name] == 2 && called[fn.Name] {
 				p.Report(fn.NameSpan, "%s is short and called from one place only: inline it", fn.Name)
 			}
 		}
@@ -134,13 +138,29 @@ func emptyTypeMethods(p *vibekill.Pass) {
 		methods, _ := typeMethodsAndImpls(byDir[dir])
 		for _, f := range byDir[dir] {
 			for _, t := range f.Types {
-				if (t.Kind == "struct" || t.Kind == "class") && len(t.Fields) == 0 && !t.HasSuperclass && len(t.Implements) == 0 &&
-					len(methods[t.Name]) > 0 && !slices.ContainsFunc(ifaces, func(want []string) bool { return hasAll(methods[t.Name], want) }) {
+				if isNamespace(t, methods[t.Name], ifaces) {
 					p.Report(t.NameSpan, "%s is an empty %s with methods: plain functions may do", t.Name, t.Kind)
 				}
 			}
 		}
 	}
+}
+
+// inlinable reports whether fn is short and has no branches.
+func inlinable(fn *vibekill.Func) bool {
+	return fn.StmtCount <= maxInlineStmts && fn.Lines <= maxInlineLines && fn.Complexity <= 1
+}
+
+// isNamespace reports whether t is an empty struct or class that has methods
+// but neither extends nor implements anything, by name or by its methods.
+func isNamespace(t *vibekill.Type, methods map[string]bool, ifaces [][]string) bool {
+	if t.Kind != "struct" && t.Kind != "class" || len(methods) == 0 {
+		return false
+	}
+	if len(t.Fields) > 0 || t.HasSuperclass || len(t.Implements) > 0 {
+		return false
+	}
+	return !slices.ContainsFunc(ifaces, func(want []string) bool { return hasAll(methods, want) })
 }
 
 func literalConstructor(p *vibekill.Pass) {

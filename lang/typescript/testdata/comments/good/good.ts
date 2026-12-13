@@ -1,3 +1,4 @@
+// A small client for the demo server, kept as an example of well-commented code.
 import { connect } from "net";
 
 /**

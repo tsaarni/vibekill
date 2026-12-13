@@ -1,3 +1,5 @@
+// Loading .vibekill.yaml over the defaults, and choosing the enabled checks.
+
 package main
 
 import (
@@ -14,6 +16,7 @@ import (
 	"github.com/tsaarni/vibekill"
 	"github.com/tsaarni/vibekill/check/comments"
 	"github.com/tsaarni/vibekill/check/patterns"
+	"github.com/tsaarni/vibekill/check/reuse"
 	"github.com/tsaarni/vibekill/check/size"
 )
 
@@ -29,6 +32,7 @@ type config struct {
 type settings struct {
 	Comments comments.Config `yaml:",inline"`
 	Patterns patterns.Config `yaml:",inline"`
+	Reuse    reuse.Config    `yaml:",inline"`
 	Size     size.Config     `yaml:",inline"`
 }
 

@@ -1,3 +1,6 @@
+// The wrapper-bypass check: direct calls to a function the repository mostly
+// calls through a wrapper.
+
 package reuse
 
 import (
@@ -22,7 +25,7 @@ func wrapperBypass(p *vibekill.Pass, ix *index) {
 		}
 	}
 	for _, w := range ix.fns {
-		if (w.ir.IsMethod && !w.ir.IsStatic) || w.ir.StmtCount > maxWrapperStmts || callCounts[w.key] < minWrapperUses || !wrapsOne(w) {
+		if !isWrapper(w, callCounts[w.key]) {
 			continue
 		}
 		for c := range w.calls {
@@ -64,4 +67,13 @@ func wrapsOne(w *fn) bool {
 		}
 	}
 	return n == 1
+}
+
+// isWrapper reports whether w is a free function or static method of a few
+// statements that wraps one call and is itself called often.
+func isWrapper(w *fn, calls int) bool {
+	if w.ir.IsMethod && !w.ir.IsStatic || w.ir.StmtCount > maxWrapperStmts {
+		return false
+	}
+	return calls >= minWrapperUses && wrapsOne(w)
 }

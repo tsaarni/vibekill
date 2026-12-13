@@ -1,3 +1,6 @@
+// The .vibekill-judged file: hints recorded as false positives, keyed so that
+// they survive line moves.
+
 package main
 
 import (

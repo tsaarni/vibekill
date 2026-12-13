@@ -31,6 +31,8 @@ import (
 	"github.com/tsaarni/vibekill/lang/typescript"
 )
 
+// main reads the flags and configuration, then marks the session start,
+// judges a hint, or checks the code.
 func main() {
 	configPath := flag.String("config", "", "YAML file with checks and settings (default .vibekill.yaml if it exists)")
 	defaults := flag.Bool("defaults", false, "print the default configuration and exit")
@@ -73,82 +75,148 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-	dirs := roots(flag.Args())
-	for _, dir := range dirs {
+	s := scope{dirs: roots(flag.Args()), langs: langs, checks: checks, limits: cfg.Checks, root: repoRoot()}
+	for _, dir := range s.dirs {
 		if _, err := os.Stat(dir); err != nil && diff.set && diff.rev == "" {
 			fail(fmt.Errorf("%w; to compare with a revision, write -diff=%s", err, dir))
 		}
 	}
-	root := repoRoot()
-	var changed *vibekill.Changed
-	var before map[string]bool // findings at the mark
-	since := ""                // what -diff compares with
 	switch {
 	case *mark:
-		commit, err := snapshot()
-		if err != nil {
-			fail(err)
+		err = s.mark()
+	case *judgeAt != "" && diff.set:
+		err = errors.New("-judge checks the whole tree: leave out -diff")
+	case *judgeAt != "":
+		err = s.judgeHint(*judgeAt, *reason)
+	default:
+		var ok bool
+		if ok, err = s.check(diff, *verbose, *prune); err == nil && !ok {
+			os.Exit(1)
 		}
-		r := run(dirs, langs, checks, nil)
-		var keys []string
-		for _, f := range r.Findings {
-			keys = append(keys, key(f, root))
-		}
-		if err := writeMark(commit, keys); err != nil {
-			fail(err)
-		}
-		fmt.Printf("Marked the session start: %d %s now will not count as new with -diff.\n", len(keys), plural(len(keys), "finding"))
-		return
-	case diff.set && diff.rev == "":
-		var commit string
-		commit, before, err = readMark()
-		switch {
-		case err == nil:
-			since = "the mark"
-			changed, err = vibekill.ChangedFrom(commit)
-		case errors.Is(err, errNoMark):
-			since = "HEAD"
-			changed, err = vibekill.ChangedSince("HEAD")
-		}
-	case diff.set:
-		since = diff.rev
-		changed, err = vibekill.ChangedSince(diff.rev)
 	}
 	if err != nil {
 		fail(err)
 	}
-	if *judgeAt != "" && changed != nil {
-		fail(errors.New("-judge checks the whole tree: leave out -diff"))
-	}
-	r := run(dirs, langs, checks, changed)
-	j, err := loadJudgments(root)
+}
+
+// scope is what a run checks: the files of dirs in langs, with checks set to
+// the levels in limits, in the repository at root.
+type scope struct {
+	dirs   []string
+	langs  []vibekill.Language
+	checks []vibekill.Check
+	limits map[string]string
+	root   string
+}
+
+func (s scope) run(changed *vibekill.Changed) (*vibekill.Result, error) {
+	r, err := vibekill.Run(s.dirs, s.langs, s.checks, changed)
 	if err != nil {
-		fail(err)
+		return nil, err
 	}
-	if *judgeAt != "" {
-		if err := judge(r, cfg.Checks, *judgeAt, *reason, root, j); err != nil {
-			fail(err)
-		}
-		fmt.Printf("Recorded in %s; commit it with the change.\n", judgedFile)
-		return
+	for _, err := range r.Skipped {
+		fmt.Fprintf(os.Stderr, "warning: skipped %v\n", err)
 	}
-	live, notes := sift(r, checks, cfg.Checks, j, before, changed != nil, root)
+	return r, nil
+}
+
+// mark records the working tree and its findings as the session start.
+func (s scope) mark() error {
+	commit, err := snapshot()
+	if err != nil {
+		return err
+	}
+	r, err := s.run(nil)
+	if err != nil {
+		return err
+	}
+	var keys []string
+	for _, f := range r.Findings {
+		keys = append(keys, key(f, s.root))
+	}
+	if err := writeMark(commit, keys); err != nil {
+		return err
+	}
+	fmt.Printf("Marked the session start: %d %s now will not count as new with -diff.\n", len(keys), plural(len(keys), "finding"))
+	return nil
+}
+
+// judgeHint records the hint at where as a false positive.
+func (s scope) judgeHint(where, reason string) error {
+	r, err := s.run(nil)
+	if err != nil {
+		return err
+	}
+	j, err := loadJudgments(s.root)
+	if err != nil {
+		return err
+	}
+	if err := judge(r, s.limits, where, reason, s.root, j); err != nil {
+		return err
+	}
+	fmt.Printf("Recorded in %s; commit it with the change.\n", judgedFile)
+	return nil
+}
+
+// check reports the findings, and whether none is an error.
+func (s scope) check(diff diffFlag, verbose, prune bool) (bool, error) {
+	changed, before, since, err := resolveDiff(diff)
+	if err != nil {
+		return false, err
+	}
+	r, err := s.run(changed)
+	if err != nil {
+		return false, err
+	}
+	j, err := loadJudgments(s.root)
+	if err != nil {
+		return false, err
+	}
+	live, notes := sift(r, s.checks, s.limits, j, before, changed != nil, s.root)
 	if changed == nil {
-		if stale := j.stale(live, inRun(dirs, langs, checks), root); len(stale) > 0 {
-			if *prune {
-				err = j.remove(stale)
-				notes = append(notes, fmt.Sprintf("Removed %d stale %s from %s.", len(stale), plural(len(stale), "judgment"), judgedFile))
-			} else {
-				notes = append(notes, fmt.Sprintf("Stale judgments in %s: %d; -prune removes them.", judgedFile, len(stale)))
-			}
-			if err != nil {
-				fail(err)
-			}
+		note, err := s.stale(j, live, prune)
+		if err != nil {
+			return false, err
 		}
+		notes = append(notes, note...)
 	}
-	if !report(r, checks, cfg.Checks, *verbose || diff.set, since, notes) {
-		os.Exit(1)
+	return report(r, s.checks, s.limits, verbose || diff.set, since, notes), nil
+}
+
+// resolveDiff returns the lines that -diff checks, nil without it, the keys
+// of the findings at the mark if it compares with the mark, and what it
+// compares with.
+func resolveDiff(diff diffFlag) (changed *vibekill.Changed, before map[string]bool, since string, err error) {
+	switch {
+	case diff.set && diff.rev != "":
+		changed, err = vibekill.ChangedSince(diff.rev)
+		return changed, nil, diff.rev, err
+	case diff.set:
+		commit, before, err := readMark()
+		if errors.Is(err, errNoMark) {
+			changed, err = vibekill.ChangedSince("HEAD")
+			return changed, nil, "HEAD", err
+		}
+		if err != nil {
+			return nil, nil, "", err
+		}
+		changed, err = vibekill.ChangedFrom(commit)
+		return changed, before, "the mark", err
 	}
+	return nil, nil, "", nil
+}
+
+// stale says how many judgments match no finding of the run, and with prune
+// removes them.
+func (s scope) stale(j *judgments, live map[string]bool, prune bool) ([]string, error) {
+	stale := j.stale(live, inRun(s.dirs, s.langs, s.checks), s.root)
+	switch {
+	case len(stale) == 0:
+		return nil, nil
+	case prune:
+		return []string{fmt.Sprintf("Removed %d stale %s from %s.", len(stale), plural(len(stale), "judgment"), judgedFile)}, j.remove(stale)
+	}
+	return []string{fmt.Sprintf("Stale judgments in %s: %d; -prune removes them.", judgedFile, len(stale))}, nil
 }
 
 // diffFlag is -diff, which takes an optional revision: -diff or -diff=REV.
@@ -166,17 +234,6 @@ func (d *diffFlag) Set(s string) error {
 		d.rev = ""
 	}
 	return nil
-}
-
-func run(dirs []string, langs []vibekill.Language, checks []vibekill.Check, changed *vibekill.Changed) *vibekill.Result {
-	r, err := vibekill.Run(dirs, langs, checks, changed)
-	if err != nil {
-		fail(err)
-	}
-	for _, err := range r.Skipped {
-		fmt.Fprintf(os.Stderr, "warning: skipped %v\n", err)
-	}
-	return r
 }
 
 // sift drops judged hints and, with a mark, the findings the mark had, and
@@ -215,7 +272,7 @@ func sift(r *vibekill.Result, checks []vibekill.Check, limits map[string]string,
 }
 
 func allChecks(cfg *config) []vibekill.Check {
-	return slices.Concat(comments.Checks(cfg.Settings.Comments), patterns.Checks(cfg.Settings.Patterns), reuse.Checks(), api.Checks(), size.Checks(cfg.Settings.Size))
+	return slices.Concat(comments.Checks(cfg.Settings.Comments), patterns.Checks(cfg.Settings.Patterns), reuse.Checks(cfg.Settings.Reuse), api.Checks(), size.Checks(cfg.Settings.Size))
 }
 
 func allLangs() []vibekill.Language {

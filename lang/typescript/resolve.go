@@ -1,3 +1,6 @@
+// Resolving TypeScript import specifiers to files, with tsconfig paths and
+// baseUrl.
+
 package typescript
 
 import (
@@ -7,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/tsaarni/vibekill"
+	"github.com/tsaarni/vibekill/lang/internal/ts"
 )
 
 type tsConfig struct {
@@ -16,18 +20,6 @@ type tsConfig struct {
 }
 
 type tsConfigCache map[string]*tsConfig
-
-func getTSConfigs(ctx *vibekill.ParseContext) tsConfigCache {
-	if ctx == nil {
-		return tsConfigCache{}
-	}
-	if c, ok := ctx.Data["ts.configs"].(tsConfigCache); ok {
-		return c
-	}
-	c := tsConfigCache{}
-	ctx.Data["ts.configs"] = c
-	return c
-}
 
 func (c tsConfigCache) forDir(dir string) *tsConfig {
 	abs, _ := filepath.Abs(dir)
@@ -131,7 +123,7 @@ func stripJSONC(src []byte) []byte {
 		}
 		if c == ',' {
 			j := i + 1
-			for j < len(noComments) && (noComments[j] == ' ' || noComments[j] == '\t' || noComments[j] == '\n' || noComments[j] == '\r') {
+			for j < len(noComments) && strings.IndexByte(" \t\n\r", noComments[j]) >= 0 {
 				j++
 			}
 			if j < len(noComments) && (noComments[j] == '}' || noComments[j] == ']') {
@@ -171,7 +163,7 @@ func resolveImport(fromFile, spec string, ctx *vibekill.ParseContext) string {
 		target := filepath.Join(filepath.Dir(fromFile), spec)
 		return normalizeModulePath(target)
 	}
-	cfg := getTSConfigs(ctx).forDir(filepath.Dir(fromFile))
+	cfg := ts.Cached(ctx, "ts.configs", func() tsConfigCache { return tsConfigCache{} }).forDir(filepath.Dir(fromFile))
 	if cfg != nil {
 		base := cfg.dir
 		if cfg.baseURL != "" {
