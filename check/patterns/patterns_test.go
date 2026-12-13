@@ -150,3 +150,36 @@ func TestParamClump(t *testing.T) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
+
+func TestEmptyArgs(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.syn"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	call := func(key string, line, args, empty int) vibekill.Call {
+		return vibekill.Call{CalleeKey: key, Span: span("a.syn", line), Args: args, EmptyArgs: empty}
+	}
+	file := &vibekill.File{
+		LocalKeys: []string{"m.record", ".Session.New"},
+		Funcs: []*vibekill.Func{{Name: "f", Calls: []vibekill.Call{
+			call("m.record", 1, 6, 2),       // reported
+			call("m.record", 2, 6, 1),       // one empty argument
+			call("m.record", 3, 4, 2),       // short parameter list
+			call("lib.Cookie.new", 4, 8, 3), // not in the repository
+		}}},
+	}
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{synthLang{files: map[string]*vibekill.File{"a.syn": file}}}, patterns.Checks(patterns.Default()), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range r.Findings {
+		if f.Check == "empty-args" {
+			got = append(got, f.Msg)
+		}
+	}
+	want := []string{"record gets 2 of 6 arguments empty: give it an options struct, or split it"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}

@@ -89,6 +89,8 @@ type ExportRef struct {
 type Call struct {
 	CalleeKey string
 	Span      Span
+	Args      int // arguments passed
+	EmptyArgs int // arguments that are nil, null or undefined literals
 }
 
 // StmtUses holds the external callee keys referenced by one statement.
@@ -137,6 +139,7 @@ type Func struct {
 	IsStatic        bool
 	Lines           int
 	Complexity      int
+	OwnComplexity   int // complexity without nested functions and classes
 	StmtCount       int
 	Params          []string
 	ParamTypes      []string // type of each of Params as written, "" when not written

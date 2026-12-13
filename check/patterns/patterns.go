@@ -5,7 +5,8 @@ import "github.com/tsaarni/vibekill"
 
 // Config holds the settings of the pattern checks, by check name.
 type Config struct {
-	Clump ClumpConfig `yaml:"param-clump"`
+	Clump     ClumpConfig     `yaml:"param-clump"`
+	EmptyArgs EmptyArgsConfig `yaml:"empty-args"`
 }
 
 // ClumpConfig says when shared parameters are a clump: at least Params
@@ -15,9 +16,16 @@ type ClumpConfig struct {
 	Funcs  int `yaml:"funcs"`
 }
 
+// EmptyArgsConfig says when a call has too many empty arguments: at least
+// Empty of at least Args.
+type EmptyArgsConfig struct {
+	Args  int `yaml:"args"`
+	Empty int `yaml:"empty"`
+}
+
 // Default returns the settings that the vibekill command uses.
 func Default() Config {
-	return Config{Clump: ClumpConfig{Params: 4, Funcs: 5}}
+	return Config{Clump: ClumpConfig{Params: 4, Funcs: 5}, EmptyArgs: EmptyArgsConfig{Args: 5, Empty: 2}}
 }
 
 // Checks returns the pattern checks with the settings in cfg. Each reports
@@ -31,6 +39,7 @@ func Checks(cfg Config) []vibekill.Check {
 		{Name: "empty-type-methods", Doc: "empty struct or class with methods, used as a namespace", Repo: true, Run: emptyTypeMethods},
 		{Name: "literal-constructor", Doc: "unexported newX function that only returns a struct literal", Run: literalConstructor},
 		{Name: "param-clump", Doc: "functions that share a group of parameter types, which belong in one struct", Repo: true, Run: cfg.Clump.paramClump},
+		{Name: "empty-args", Doc: "call passes several nil, null or undefined arguments to a long parameter list", Repo: true, Run: cfg.EmptyArgs.emptyArgs},
 		{Name: "util-package", Doc: "package or module named util, helper, common, misc or similar", Run: utilPackage},
 		{Name: "log-and-return", Doc: "error is logged and also returned or rethrown, so it gets reported twice", Run: langCheck("log-and-return")},
 		{Name: "failed-to", Doc: "error message wrapped as \"failed to ...\", which piles up when wrapped", Run: langCheck("failed-to")},

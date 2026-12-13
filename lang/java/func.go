@@ -16,12 +16,14 @@ var javaGrammar = &ts.Grammar{
 	BlockTypes:   ts.Set("block", "switch_block_statement_group", "switch_rule"),
 	BranchTypes: ts.Set("if_statement", "for_statement", "enhanced_for_statement", "while_statement",
 		"do_statement", "catch_clause", "ternary_expression", "switch_block_statement_group", "switch_rule"),
-	BoolOps: ts.Set("&&", "||"),
+	CaseTypes: ts.Set("switch_block_statement_group", "switch_rule"),
+	BoolOps:   ts.Set("&&", "||"),
 	SkipBranch: func(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte) bool {
 		return (&parser{lang: lang, src: src}).isDefaultSwitchBranch(n)
 	},
 	IdentTypes:  ts.Set("identifier", "type_identifier", "true", "false", "null_literal"),
 	OpaqueTypes: ts.Set("lambda_expression", "class_body"),
+	EmptyTypes:  ts.Set("null_literal"),
 	StmtTypes: ts.Set("if_statement", "for_statement", "enhanced_for_statement", "while_statement",
 		"do_statement", "switch_expression", "return_statement", "throw_statement",
 		"local_variable_declaration", "expression_statement"),
@@ -78,6 +80,7 @@ func (p *parser) extractMethod(d *gotreesitter.Node, typeName string, typeExport
 	stmts := javaGrammar.BlockStmts(body)
 	fn.StmtCount = len(stmts)
 	fn.Complexity = javaGrammar.Complexity(body, p.src)
+	fn.OwnComplexity = javaGrammar.OwnComplexity(body, p.src)
 	fn.Tokens = ts.Tokens(d.ChildByFieldName("parameters", p.lang), body, p.lang, p.src, params)
 
 	fn.Comments = ts.BodyComments(p.f.Comments, ts.Span(p.path, body))

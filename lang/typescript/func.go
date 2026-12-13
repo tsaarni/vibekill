@@ -16,10 +16,13 @@ var tsGrammar = &ts.Grammar{
 	BlockTypes:   ts.Set("statement_block", "switch_case", "switch_default"),
 	BranchTypes: ts.Set("if_statement", "for_statement", "for_in_statement", "while_statement", "do_statement",
 		"switch_case", "catch_clause", "ternary_expression"),
-	BoolOps: ts.Set("&&", "||", "??"),
+	CaseTypes: ts.Set("switch_case"),
+	BoolOps:   ts.Set("&&", "||", "??"),
 	IdentTypes: ts.Set("identifier", "type_identifier", "property_identifier", "shorthand_property_identifier",
 		"true", "false", "null", "undefined"),
 	OpaqueTypes: ts.Set("arrow_function", "function_expression"),
+	NestedTypes: ts.Set("function_declaration", "generator_function_declaration", "class_declaration", "class"),
+	EmptyTypes:  ts.Set("undefined", "null"),
 	StmtTypes: ts.Set("if_statement", "for_statement", "for_in_statement", "while_statement", "do_statement",
 		"switch_statement", "return_statement", "throw_statement", "lexical_declaration",
 		"variable_declaration", "expression_statement"),
@@ -92,6 +95,7 @@ func (p *parser) extractFuncNode(d, outer *gotreesitter.Node, name, receiver str
 		fn.StmtCount = 1
 	}
 	fn.Complexity = p.g.Complexity(body, p.src)
+	fn.OwnComplexity = p.g.OwnComplexity(body, p.src)
 	paramsNode := d.ChildByFieldName("parameters", p.lang)
 	if paramsNode == nil {
 		paramsNode = d.ChildByFieldName("parameter", p.lang)

@@ -17,6 +17,7 @@ import (
 type Config struct {
 	File FileConfig `yaml:"big-file"`
 	Type TypeConfig `yaml:"big-type"`
+	Func FuncConfig `yaml:"big-func"`
 }
 
 // FileConfig holds the max lines of a file.
@@ -29,11 +30,18 @@ type TypeConfig struct {
 	Methods int `yaml:"methods"`
 }
 
+// FuncConfig holds the max complexity of a function, not counting nested
+// functions and counting a switch once.
+type FuncConfig struct {
+	Complexity int `yaml:"complexity"`
+}
+
 // Checks returns the size checks with the limits in cfg.
 func Checks(cfg Config) []vibekill.Check {
 	return []vibekill.Check{
 		{Name: "big-file", Doc: "file over the line limit that grows", Run: cfg.bigFile},
 		{Name: "big-type", Doc: "struct or class over the method limit that gains methods", Run: cfg.bigType},
+		{Name: "big-func", Doc: "function over the complexity limit that gets more complex", Run: cfg.bigFunc},
 	}
 }
 
@@ -52,8 +60,37 @@ func (c Config) bigFile(p *vibekill.Pass) {
 			was = lines(b)
 		}
 		if more, ok := growth(p, now, was); ok {
-			p.Report(f.Span, "%s has %d lines%s (limit %d): split it before adding more",
+			p.Report(f.Span, "%s has %d lines%s (limit %d): move a part that belongs together, such as a type and its functions, to its own file",
 				filepath.Base(f.Path), now, more, c.File.Lines)
+		}
+	}
+}
+
+func (c Config) bigFunc(p *vibekill.Pass) {
+	type key struct{ path, name string }
+	before := map[key]int{}
+	for _, f := range baseFiles(p) {
+		for _, fn := range f.Funcs {
+			before[key{f.Path, fn.DeclName}] = fn.OwnComplexity
+		}
+	}
+	for _, f := range p.Files {
+		if f.Test {
+			continue
+		}
+		for _, fn := range f.Funcs {
+			now := fn.OwnComplexity
+			if now <= c.Func.Complexity {
+				continue
+			}
+			was, found := before[key{f.Path, fn.DeclName}]
+			if !found {
+				was = -1
+			}
+			if more, ok := growth(p, now, was); ok {
+				p.Report(fn.Span, "%s has complexity %d%s (limit %d): give the separate jobs in it their own functions or types",
+					fn.DeclName, now, more, c.Func.Complexity)
+			}
 		}
 	}
 }

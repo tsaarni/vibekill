@@ -15,9 +15,11 @@ var goGrammar = &ts.Grammar{
 	FlattenType:  "statement_list",
 	BlockTypes:   ts.Set("block", "expression_case", "default_case", "type_case", "communication_case"),
 	BranchTypes:  ts.Set("if_statement", "for_statement", "expression_case", "type_case", "communication_case"),
+	CaseTypes:    ts.Set("expression_case", "type_case", "communication_case"),
 	BoolOps:      ts.Set("&&", "||"),
 	IdentTypes:   ts.Set("identifier", "type_identifier", "field_identifier", "package_identifier"),
 	OpaqueTypes:  ts.Set("func_literal"),
+	EmptyTypes:   ts.Set("nil"),
 	StmtTypes: ts.Set("if_statement", "for_statement", "expression_switch_statement", "type_switch_statement",
 		"select_statement", "return_statement", "defer_statement", "go_statement",
 		"assignment_statement", "short_var_declaration", "inc_statement", "dec_statement",
@@ -79,6 +81,7 @@ func (p *parser) extractFunc(d *gotreesitter.Node) *vibekill.Func {
 	stmts := goGrammar.BlockStmts(body)
 	fn.StmtCount = len(stmts)
 	fn.Complexity = goGrammar.Complexity(body, p.src)
+	fn.OwnComplexity = goGrammar.OwnComplexity(body, p.src)
 	fn.Tokens = ts.Tokens(d.ChildByFieldName("parameters", p.lang), body, p.lang, p.src, fn.Params)
 
 	fn.Comments = ts.BodyComments(p.f.Comments, ts.Span(p.path, body))

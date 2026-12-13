@@ -39,7 +39,15 @@ func TestSizeDiff(t *testing.T) {
 		}
 		return b.String()
 	}
+	// branchy has an own complexity of 4 plus one per extra if: the switch
+	// counts once and the branches of the nested func literal not at all.
+	branchy := func(extra int) string {
+		return "package p\n\nfunc F(x int) int {\n" + strings.Repeat("\tif x > 1 {\n\t\treturn 1\n\t}\n", 2+extra) +
+			"\tswitch x {\n\tcase 1:\n\tcase 2:\n\tcase 3:\n\t}\n" +
+			"\tf := func() {\n\t\tif x > 0 {\n\t\t}\n\t\tif x > 0 {\n\t\t}\n\t}\n\tf()\n\treturn 0\n}\n"
+	}
 	write("go.mod", "module example.com/p\n")
+	write("branchy.go", branchy(0))
 	write("grows.go", methods(3))
 	write("shrinks.go", "package p\n\n"+strings.Repeat("var _ = 1\n", 30))
 	git("init", "-q")
@@ -47,13 +55,14 @@ func TestSizeDiff(t *testing.T) {
 	git("commit", "-qm", "base")
 
 	write("grows.go", methods(4))
+	write("branchy.go", branchy(1))
 	write("shrinks.go", "package p\n\n"+strings.Repeat("var _ = 1\n", 25))
 
 	changed, err := vibekill.ChangedSince("HEAD")
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := size.Config{File: size.FileConfig{Lines: 10}, Type: size.TypeConfig{Methods: 2}}
+	cfg := size.Config{File: size.FileConfig{Lines: 15}, Type: size.TypeConfig{Methods: 2}, Func: size.FuncConfig{Complexity: 3}}
 	r, err := vibekill.Run([]string{"."}, []vibekill.Language{golang.New()}, size.Checks(cfg), changed)
 	if err != nil {
 		t.Fatal(err)
@@ -63,7 +72,9 @@ func TestSizeDiff(t *testing.T) {
 		got = append(got, f.Msg)
 	}
 	want := []string{
-		"grows.go has 19 lines, 4 more than before (limit 10): split it before adding more",
+		"branchy.go has 26 lines, 3 more than before (limit 15): move a part that belongs together, such as a type and its functions, to its own file",
+		"F has complexity 5, 1 more than before (limit 3): give the separate jobs in it their own functions or types",
+		"grows.go has 19 lines, 4 more than before (limit 15): move a part that belongs together, such as a type and its functions, to its own file",
 		"T has 4 methods, 1 more than before (limit 2): move a group of them to its own type",
 	}
 	if !slices.Equal(got, want) {
@@ -90,7 +101,7 @@ func (s *Session) handleRequest() {}
 	if err := os.WriteFile(filepath.Join(dir, "s.go"), []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cfg := size.Config{File: size.FileConfig{Lines: 1000}, Type: size.TypeConfig{Methods: 5}}
+	cfg := size.Config{File: size.FileConfig{Lines: 1000}, Type: size.TypeConfig{Methods: 5}, Func: size.FuncConfig{Complexity: 40}}
 	r, err := vibekill.Run([]string{dir}, []vibekill.Language{golang.New()}, size.Checks(cfg), nil)
 	if err != nil {
 		t.Fatal(err)

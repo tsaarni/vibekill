@@ -20,12 +20,13 @@ checks:
   # added or when their signature changed.
   getter: hint
   pass-through: hint
-  single-use-func: hint
+  single-use-func: off     # a named helper usually reads better than its body inlined
   one-impl-interface: hint
   empty-type-methods: hint
   literal-constructor: hint
   util-package: hint
   param-clump: hint
+  empty-args: hint
 
   # Errors, silenced linters and skipped tests.
   log-and-return: hint
@@ -44,6 +45,7 @@ checks:
   # Size. With -diff, only files and types that grow in the change.
   big-file: hint
   big-type: hint
+  big-func: hint
 
   # Exported API, compared with the code before the change. Only with -diff.
   api-new: hint
@@ -64,7 +66,12 @@ settings:
   param-clump:            # free functions sharing at least
     params: 4             #   this many parameter types
     funcs: 5              #   among this many functions
+  empty-args:             # a call passes at least
+    empty: 2              #   this many nil, null or undefined arguments
+    args: 5               #   among this many
   big-file:
     lines: 800
   big-type:               # methods of a struct or class
     methods: 40
+  big-func:               # cyclomatic complexity, not counting nested
+    complexity: 40        #   functions and counting a switch once

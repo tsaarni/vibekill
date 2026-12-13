@@ -18,7 +18,10 @@ type Grammar struct {
 	BoolOps      map[string]bool // binary operators that add a path
 	IdentTypes   map[string]bool // nodes collected as identifiers
 	OpaqueTypes  map[string]bool // nested functions or classes whose identifiers are skipped
+	NestedTypes  map[string]bool // other nested functions or classes, left out of own complexity
+	CaseTypes    map[string]bool // switch cases among BranchTypes
 	StmtTypes    map[string]bool // statements described for restate
+	EmptyTypes   map[string]bool // literals for no value, such as nil or null
 	// SkipBranch, if set, keeps a branch node out of complexity, such as a
 	// default case.
 	SkipBranch func(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte) bool
@@ -54,9 +57,29 @@ func (g *Grammar) BlockStmts(block *gotreesitter.Node) []*gotreesitter.Node {
 
 // Complexity returns the cyclomatic complexity of body.
 func (g *Grammar) Complexity(body *gotreesitter.Node, src []byte) int {
+	return g.complexity(body, src, false)
+}
+
+// OwnComplexity returns the cyclomatic complexity of body without the
+// functions and classes nested in it, and with a switch counting once: a
+// switch with many cases is a table, not many decisions.
+func (g *Grammar) OwnComplexity(body *gotreesitter.Node, src []byte) int {
+	return g.complexity(body, src, true)
+}
+
+func (g *Grammar) complexity(body *gotreesitter.Node, src []byte, own bool) int {
 	c := 1
 	Walk(body, func(n *gotreesitter.Node) bool {
 		t := n.Type(g.Lang)
+		if own && n != body && (g.OpaqueTypes[t] || g.NestedTypes[t]) {
+			return false
+		}
+		if own && g.CaseTypes[t] {
+			return true
+		}
+		if own && g.hasCase(n) {
+			c++
+		}
 		if g.BranchTypes[t] && (g.SkipBranch == nil || !g.SkipBranch(n, g.Lang, src)) {
 			c++
 		} else if t == "binary_expression" {
@@ -67,6 +90,15 @@ func (g *Grammar) Complexity(body *gotreesitter.Node, src []byte) int {
 		return true
 	})
 	return c
+}
+
+func (g *Grammar) hasCase(n *gotreesitter.Node) bool {
+	for i := 0; i < n.ChildCount(); i++ {
+		if g.CaseTypes[n.Child(i).Type(g.Lang)] {
+			return true
+		}
+	}
+	return false
 }
 
 // Idents returns the identifiers under n, outside nested functions and classes.
@@ -91,7 +123,19 @@ func (g *Grammar) Calls(root *gotreesitter.Node, path string, src []byte, sc *Sc
 	var calls []vibekill.Call
 	g.Walk(root, g.Lang, src, sc, func(n *gotreesitter.Node, sc *Scope) {
 		if k := key(n, sc); k != "" {
-			calls = append(calls, vibekill.Call{CalleeKey: k, Span: Span(path, n)})
+			c := vibekill.Call{CalleeKey: k, Span: Span(path, n)}
+			if args := n.ChildByFieldName("arguments", g.Lang); args != nil {
+				for i := 0; i < args.NamedChildCount(); i++ {
+					t := args.NamedChild(i).Type(g.Lang)
+					if !g.CommentTypes[t] {
+						c.Args++
+						if g.EmptyTypes[t] {
+							c.EmptyArgs++
+						}
+					}
+				}
+			}
+			calls = append(calls, c)
 		}
 	})
 	return calls
