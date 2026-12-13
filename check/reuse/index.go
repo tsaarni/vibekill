@@ -31,7 +31,8 @@ func Default() Config {
 }
 
 // Checks returns the reuse checks with the settings in cfg. They compare
-// across all files of one language in the run, sharing one index per Pass.
+// across all files of one language in the run, sharing one index per Pass,
+// so call Checks once for each Run that may run at the same time as another.
 func Checks(cfg Config) []vibekill.Check {
 	var ix *index
 	var last *vibekill.Pass

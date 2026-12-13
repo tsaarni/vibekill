@@ -3,9 +3,10 @@
 #
 # Each check is one of:
 #   error   any finding fails
-#   hint    findings are shown with -diff or -v, never fail; with -diff each
-#           hint is shown once, until -all
+#   hint    findings are shown with -diff or -v, never fail
 #   off     does not run
+#
+# With -diff after -mark, findings the code had at the mark are not shown.
 
 checks:
   # Comments.
@@ -17,8 +18,8 @@ checks:
   restate: error
   separator: error
 
-  # Code patterns that agents overuse. Declarations are reported only when
-  # added or when their signature changed.
+  # Code patterns that agents overuse. With -diff, declarations are reported
+  # when the line with their name changes.
   getter: hint
   pass-through: hint
   single-use-func: off     # a named helper usually reads better than its body inlined
