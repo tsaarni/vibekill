@@ -180,7 +180,7 @@ func (s scope) check(diff diffFlag, verbose, prune bool) (bool, error) {
 		}
 		notes = append(notes, note...)
 	}
-	return report(r, s.checks, s.limits, verbose || diff.set, since, notes), nil
+	return report(os.Stdout, r, s.checks, s.limits, verbose || diff.set, since, notes), nil
 }
 
 // resolveDiff returns the lines that -diff checks, nil without it, the keys

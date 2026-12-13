@@ -1,43 +1,102 @@
 # vibekill
 
-`vibekill` checks Go, TypeScript and Java code written by coding agents using Tree-sitter ([`gotreesitter`](https://github.com/odvcencio/gotreesitter)). It finds code that is overcommented, comments that are missing, too long or only repeat the code, silenced linters and skipped tests, swallowed errors, code that repeats a function the repository already has, files and types that keep growing past a size limit, and names exported without need.
+`vibekill` checks Go, TypeScript and Java code for the habits of coding agents: long comments in code, code regenerated instead of reused, functions and files that keep growing, swallowed errors and silenced linters. It parses with Tree-sitter ([`gotreesitter`](https://github.com/odvcencio/gotreesitter)) and runs after each change, on the lines that changed. On [the example](cmd/vibekill/testdata/example), `vibekill -v` prints:
 
-Run it in the repository on what changed since the last commit, such as after each turn of a coding agent. It checks the current directory, or the directories given as arguments:
+```text
+net/flow.go:12:3: error: comment has 30 words, max 25; 3 of 4 code comments in this file are long: shorten them (comment-length)
+net/flow.go:15:2: error: comment has 28 words, max 25; 3 of 4 code comments in this file are long: shorten them (comment-length)
+net/flow.go:17:2: error: comment has 26 words, max 25; 3 of 4 code comments in this file are long: shorten them (comment-length)
+
+Hints may be false positives. Change the code where it makes the code better; record a false positive with -judge file:line -reason why.
+net/addr.go:6:1: hint: addrPort looks like Flow at net/flow.go:8 (1.00, both call .Unmap, netip.AddrFromSlice, netip.AddrPortFrom): reuse it if it does the same (similar-func)
+net/flow.go:8:1: hint: Flow has 4 comment lines for 6 code lines (0.67), max 0.25: comment only what the code cannot say (comment-density)
+net/flow.go:8:1: hint: Flow looks like addrPort at net/addr.go:6 (1.00, both call .Unmap, netip.AddrFromSlice, netip.AddrPortFrom): reuse it if it does the same (similar-func)
+web/app.ts:6:5: hint: catch block swallows error without handling it: handle it or rethrow it (empty-catch)
+
+Checked 5 functions, not counting tests.
+  check                  findings  setting
+  comment-length                3  error    FAILED
+  comment-density               1  hint
+  empty-catch                   1  hint
+  similar-func                  2  hint
+```
+
+## Usage
+
+To try it, run it in a repository. `-diff` checks the uncommitted changes; `-v` instead checks the whole tree, hints included:
 
 ```sh
 go run github.com/tsaarni/vibekill/cmd/vibekill@latest -diff
 ```
 
-```text
-net/flow.go:21:3: error: comment has 41 words, max 25; 4 of 5 code comments in this change are long: shorten them (comment-length)
+The workflow is in the agent skill [skills/vibekill/SKILL.md](skills/vibekill/SKILL.md).
 
-Hints may be false positives. Change the code where it makes the code better; record a false positive with -judge file:line -reason why.
-net/flow.go:12:6: hint: Flow looks like addrPort at net/addr.go:9 (0.72, both call .Unmap, netip.AddrFromSlice, netip.AddrPortFrom): reuse it if it does the same (similar-func)
-web/app.ts:14:4: hint: catch block swallows error without handling it (empty-catch)
-```
+Errors make the exit code 1; hints never fail. Each check is `error`, `hint` or `off` in `.vibekill.yaml`, and the thresholds are set there too. `vibekill -checks` lists the checks and `vibekill -defaults` prints the default configuration ([default.yaml](cmd/vibekill/default.yaml)).
 
-To have a coding agent run it, give the agent the skill in [skills/vibekill/SKILL.md](skills/vibekill/SKILL.md), for example by copying the directory to `~/.claude/skills/` for Claude Code.
+## Checks
 
-## Supported Languages
+Comments:
 
-- **Go** (`.go`)
-- **TypeScript & TSX** (`.ts`, `.tsx`, excluding `.d.ts`)
-- **Java** (`.java`)
+| Check | Default | Finds |
+|---|---|---|
+| `comment-length` | error | long comments inside function bodies, when they recur |
+| `restate` | error | comments that repeat the code below or the names they document |
+| `separator` | error | banner and divider comments |
+| `package-doc` | error | packages without a package comment |
+| `comment-density` | hint | more comment lines than code needs |
+| `doc` | hint | exported, long or complex functions and types without a doc comment |
+| `file-doc` | hint | files without a comment at the top that says what they are about |
 
-Mixed Go, TypeScript, and Java repositories are checked in one run automatically, with passes isolated per language. Use `-lang go`, `-lang ts`, or `-lang java` to restrict a run to specific languages.
+Reuse:
 
-## Usage & Configuration
+| Check | Default | Finds |
+|---|---|---|
+| `copied-func` | hint | functions that copy or nearly copy another |
+| `copied-block` | hint | runs of lines that repeat in another function, with names renamed or not |
+| `similar-func` | hint | functions that call the same rare functions as one the repository has |
+| `wrapper-bypass` | hint | direct calls to a function the repository mostly calls through a wrapper |
 
-- Errors make the exit code `1`. Hints never fail; they point at something worth a look.
-- With `-diff`, only findings on lines changed since the last commit are reported; `-diff=main` checks a whole branch. Without `-diff`, the whole tree is checked and hints are hidden unless `-v` is passed.
-- `vibekill -mark` records the start of a session: a snapshot of the working tree and its findings, kept in the git directory. `-diff` then checks the lines changed since the mark instead of since the last commit, and leaves out the findings the mark already had. Size ratchets (`big-file`, `big-type`, `big-func`) still report growth.
-- `vibekill -judge file:line[:check] -reason "why"` records a hint as a false positive in `.vibekill-judged`, which is committed so reviewers see it. A judgment is keyed by check, file, declaration and message with numbers left out, so it survives line moves. Errors can't be judged. Full runs count judgments that no longer match a finding; `-prune` removes them.
-- Each check is `error`, `hint` or `off`, configured in `.vibekill.yaml` (or `-config path`).
-- `vibekill -checks` lists every check with its setting and description; `vibekill -defaults` prints the full default configuration (also in [default.yaml](cmd/vibekill/default.yaml)).
-- Use `-disable name1,name2` to skip specific checks on a run.
+Size, as ratchets: with `-diff` they report only growth.
+
+| Check | Default | Finds |
+|---|---|---|
+| `big-file` | hint | files over 800 lines |
+| `big-type` | hint | structs and classes over 40 methods, with method groups to move out |
+| `big-func` | hint | functions over complexity 40, not counting nested functions and counting a switch once |
+
+Structure:
+
+| Check | Default | Finds |
+|---|---|---|
+| `long-condition` | hint | `if`, loop and case conditions of more than 4 terms joined with `&&` or `\|\|` |
+| `param-clump` | hint | parameter types that several functions take together, which belong in one struct |
+| `empty-args` | hint | calls that leave several arguments of a long parameter list nil or null |
+| `one-impl-interface` | hint | interfaces with one implementation |
+| `empty-type-methods` | hint | empty structs or classes with methods, used as namespaces |
+| `pass-through` | hint | functions that only pass their parameters on to another |
+| `getter` | hint | `GetX` methods that only return a field |
+| `literal-constructor` | hint | `newX` functions that only return a struct literal |
+| `util-package` | hint | packages named util, helper, common or similar |
+| `api-new` | hint | new exported names that no other package uses |
+| `single-use-func` | off | short functions called from one place |
+
+Errors and tests:
+
+| Check | Default | Finds |
+|---|---|---|
+| `empty-catch` | hint | catch blocks that swallow the error |
+| `blank-err` | hint | errors assigned to `_` |
+| `log-and-return` | hint | errors both logged and returned, so they are reported twice |
+| `failed-to` | hint | error messages starting with "failed to", which pile up when wrapped |
+| `recover` | hint | recovered panics |
+| `nolint` | hint | linters and type checkers silenced with a directive |
+| `skip-test` | hint | skipped tests |
+
+## Languages
+
+Go (`.go`), TypeScript and TSX (`.ts`, `.tsx`, not `.d.ts`), and Java (`.java`). A mixed repository is checked in one run, each language on its own; `-lang go,ts` restricts it.
 
 ## Architecture
 
 ![vibekill architecture overview](assets/overview-light.png#gh-light-mode-only)
 ![vibekill architecture overview](assets/overview-dark.png#gh-dark-mode-only)
-
