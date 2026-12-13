@@ -13,6 +13,7 @@ import (
 
 	"github.com/tsaarni/vibekill"
 	"github.com/tsaarni/vibekill/check/comments"
+	"github.com/tsaarni/vibekill/check/size"
 )
 
 //go:embed default.yaml
@@ -20,7 +21,13 @@ var defaultConfig []byte
 
 type config struct {
 	Checks   map[string]string `yaml:"checks"`
-	Settings comments.Config   `yaml:"settings"`
+	Settings settings          `yaml:"settings"`
+}
+
+// settings holds the check settings of each package, side by side in YAML.
+type settings struct {
+	Comments comments.Config `yaml:",inline"`
+	Size     size.Config     `yaml:",inline"`
 }
 
 func load(path string) (*config, error) {

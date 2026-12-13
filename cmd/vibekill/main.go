@@ -24,6 +24,7 @@ import (
 	"github.com/tsaarni/vibekill/check/comments"
 	"github.com/tsaarni/vibekill/check/patterns"
 	"github.com/tsaarni/vibekill/check/reuse"
+	"github.com/tsaarni/vibekill/check/size"
 	"github.com/tsaarni/vibekill/lang/golang"
 	"github.com/tsaarni/vibekill/lang/java"
 	"github.com/tsaarni/vibekill/lang/typescript"
@@ -88,7 +89,7 @@ func main() {
 }
 
 func allChecks(cfg *config) []vibekill.Check {
-	return slices.Concat(comments.Checks(cfg.Settings), patterns.Checks(), reuse.Checks(), api.Checks())
+	return slices.Concat(comments.Checks(cfg.Settings.Comments), patterns.Checks(), reuse.Checks(), api.Checks(), size.Checks(cfg.Settings.Size))
 }
 
 func allLangs() []vibekill.Language {

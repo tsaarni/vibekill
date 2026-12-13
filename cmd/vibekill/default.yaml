@@ -40,6 +40,10 @@ checks:
   similar-func: hint
   wrapper-bypass: hint
 
+  # Size. With -diff, only files and types that grow in the change.
+  big-file: hint
+  big-type: hint
+
   # Exported API, compared with the code before the change. Only with -diff.
   api-new: hint
 
@@ -59,3 +63,7 @@ settings:
     file: 0.10
     free-lines: 2         # a function may have this many regardless
     file-min-lines: 40    # smaller files skip the file ratio
+  big-file:
+    lines: 800
+  big-type:               # methods of a struct or class
+    methods: 40

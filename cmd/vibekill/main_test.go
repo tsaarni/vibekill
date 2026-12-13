@@ -20,8 +20,8 @@ func TestLoadDefaultConfig(t *testing.T) {
 	if cfg.Checks["empty-catch"] != "hint" {
 		t.Errorf("empty-catch = %q, want hint", cfg.Checks["empty-catch"])
 	}
-	if cfg.Settings.Doc.Complexity != 20 {
-		t.Errorf("doc.complexity = %d, want 20", cfg.Settings.Doc.Complexity)
+	if cfg.Settings.Comments.Doc.Complexity != 20 {
+		t.Errorf("doc.complexity = %d, want 20", cfg.Settings.Comments.Doc.Complexity)
 	}
 	if _, err := enabled(allChecks(cfg), cfg.Checks); err != nil {
 		t.Fatalf("default.yaml does not match registered checks: %v", err)

@@ -1,6 +1,6 @@
 # vibekill
 
-`vibekill` checks Go, TypeScript and Java code written by coding agents using Tree-sitter ([`gotreesitter`](https://github.com/odvcencio/gotreesitter)). It finds code that is overcommented, comments that are missing, too long or only repeat the code, silenced linters and skipped tests, swallowed errors, code that repeats a function the repository already has, and names exported without need.
+`vibekill` checks Go, TypeScript and Java code written by coding agents using Tree-sitter ([`gotreesitter`](https://github.com/odvcencio/gotreesitter)). It finds code that is overcommented, comments that are missing, too long or only repeat the code, silenced linters and skipped tests, swallowed errors, code that repeats a function the repository already has, files and types that keep growing past a size limit, and names exported without need.
 
 Run it on what changed since the last commit, such as after each turn of a coding agent:
 

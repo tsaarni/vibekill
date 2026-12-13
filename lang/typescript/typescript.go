@@ -460,8 +460,7 @@ func extractClass(decl, outer *gotreesitter.Node, lang *gotreesitter.Language, f
 	name := nameNode.Text(src)
 	exp := isExp(name)
 
-	var methods, impls []string
-	fieldCount := 0
+	var methods, impls, fields []string
 	hasSuperclass := false
 	if heritage := ts.FindChild(decl, lang, "class_heritage"); heritage != nil {
 		ts.Walk(heritage, func(n *gotreesitter.Node) bool {
@@ -492,8 +491,8 @@ func extractClass(decl, outer *gotreesitter.Node, lang *gotreesitter.Language, f
 			member := body.Child(i)
 			switch member.Type(lang) {
 			case "public_field_definition", "field_definition":
-				fieldCount++
 				if fn := member.ChildByFieldName("name", lang); fn != nil {
+					fields = append(fields, fn.Text(src))
 					f.LocalKeys = append(f.LocalKeys, "."+fn.Text(src))
 				}
 			case "method_definition":
@@ -503,7 +502,7 @@ func extractClass(decl, outer *gotreesitter.Node, lang *gotreesitter.Language, f
 				}
 				mName := mNameNode.Text(src)
 				if mName == "constructor" {
-					fieldCount += countConstructorParamProps(member, lang)
+					fields = append(fields, constructorParamProps(member, lang, src)...)
 					continue
 				}
 				methods = append(methods, mName)
@@ -524,7 +523,7 @@ func extractClass(decl, outer *gotreesitter.Node, lang *gotreesitter.Language, f
 		Doc:        doc,
 		Exported:   exp,
 		DeclIdents: collectClassHeaderIdents(decl, lang, src),
-		FieldCount:    fieldCount,
+		Fields:        fields,
 		Methods:       methods,
 		Implements:    impls,
 		HasSuperclass: hasSuperclass,
@@ -540,27 +539,30 @@ func extractClass(decl, outer *gotreesitter.Node, lang *gotreesitter.Language, f
 	}
 }
 
-func countConstructorParamProps(ctor *gotreesitter.Node, lang *gotreesitter.Language) int {
+// constructorParamProps returns the constructor parameters declared as
+// fields with an accessibility modifier or readonly.
+func constructorParamProps(ctor *gotreesitter.Node, lang *gotreesitter.Language, src []byte) []string {
 	params := ctor.ChildByFieldName("parameters", lang)
 	if params == nil {
-		return 0
+		return nil
 	}
-	n := 0
+	var out []string
 	ts.Walk(params, func(c *gotreesitter.Node) bool {
 		t := c.Type(lang)
-		if t == "required_parameter" || t == "optional_parameter" {
-			for i := 0; i < c.ChildCount(); i++ {
-				ct := c.Child(i).Type(lang)
-				if ct == "accessibility_modifier" || ct == "readonly" {
-					n++
-					return false
-				}
-			}
-			return false
+		if t != "required_parameter" && t != "optional_parameter" {
+			return true
 		}
-		return true
+		for i := 0; i < c.ChildCount(); i++ {
+			if ct := c.Child(i).Type(lang); ct == "accessibility_modifier" || ct == "readonly" {
+				if p := c.ChildByFieldName("pattern", lang); p != nil {
+					out = append(out, p.Text(src))
+				}
+				break
+			}
+		}
+		return false
 	})
-	return n
+	return out
 }
 
 func isPrivateMember(member *gotreesitter.Node, lang *gotreesitter.Language, src []byte) bool {

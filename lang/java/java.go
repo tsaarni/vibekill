@@ -345,16 +345,16 @@ func extractTypeDecl(decl *gotreesitter.Node, outerName string, outerExported, t
 
 	hasSuperclass := decl.ChildByFieldName("superclass", lang) != nil
 	impls := extractSuperInterfaces(decl, lang, src)
-	fieldCount := 0
+	var fields []string
 	if t == "record_declaration" {
-		fieldCount += countRecordComponents(decl, lang)
+		fields = recordComponents(decl, lang, src)
 	}
 
 	var methods []string
 	body := decl.ChildByFieldName("body", lang)
 	isInterface := t == "interface_declaration"
 	if body != nil {
-		extractBodyMembers(body, fullName, exported, isInterface, lang, filePath, src, f, imports, docFor, &fieldCount, &methods)
+		extractBodyMembers(body, fullName, exported, isInterface, lang, filePath, src, f, imports, docFor, &fields, &methods)
 	}
 
 	typ := &vibekill.Type{
@@ -365,7 +365,7 @@ func extractTypeDecl(decl *gotreesitter.Node, outerName string, outerExported, t
 		Doc:           doc,
 		Exported:      exported,
 		DeclIdents:    collectTypeHeaderIdents(decl, lang, src),
-		FieldCount:    fieldCount,
+		Fields:        fields,
 		Methods:       methods,
 		Implements:    impls,
 		HasSuperclass: hasSuperclass,
@@ -379,18 +379,14 @@ func extractTypeDecl(decl *gotreesitter.Node, outerName string, outerExported, t
 	}
 }
 
-func extractBodyMembers(body *gotreesitter.Node, typeName string, typeExported, isInterface bool, lang *gotreesitter.Language, filePath string, src []byte, f *vibekill.File, imports *importIndex, docFor func(*gotreesitter.Node) *vibekill.CommentGroup, fieldCount *int, methods *[]string) {
+func extractBodyMembers(body *gotreesitter.Node, typeName string, typeExported, isInterface bool, lang *gotreesitter.Language, filePath string, src []byte, f *vibekill.File, imports *importIndex, docFor func(*gotreesitter.Node) *vibekill.CommentGroup, fields *[]string, methods *[]string) {
 	for i := 0; i < body.ChildCount(); i++ {
 		member := body.Child(i)
 		switch member.Type(lang) {
 		case "enum_body_declarations":
-			extractBodyMembers(member, typeName, typeExported, false, lang, filePath, src, f, imports, docFor, fieldCount, methods)
+			extractBodyMembers(member, typeName, typeExported, false, lang, filePath, src, f, imports, docFor, fields, methods)
 		case "field_declaration":
-			decls := countVariableDeclarators(member, lang, src, f)
-			if decls == 0 {
-				decls = 1
-			}
-			*fieldCount += decls
+			*fields = append(*fields, variableNames(member, lang, src, f)...)
 		case "method_declaration":
 			mNameNode := member.ChildByFieldName("name", lang)
 			if mNameNode == nil {
@@ -408,32 +404,33 @@ func extractBodyMembers(body *gotreesitter.Node, typeName string, typeExported, 
 	}
 }
 
-func countVariableDeclarators(field *gotreesitter.Node, lang *gotreesitter.Language, src []byte, f *vibekill.File) int {
-	n := 0
+// variableNames returns the names declared by a field declaration and adds
+// them to f.LocalKeys.
+func variableNames(field *gotreesitter.Node, lang *gotreesitter.Language, src []byte, f *vibekill.File) []string {
+	var out []string
 	for i := 0; i < field.ChildCount(); i++ {
-		c := field.Child(i)
-		if c.Type(lang) == "variable_declarator" {
-			n++
+		if c := field.Child(i); c.Type(lang) == "variable_declarator" {
 			if nameNode := c.ChildByFieldName("name", lang); nameNode != nil {
+				out = append(out, nameNode.Text(src))
 				f.LocalKeys = append(f.LocalKeys, "."+nameNode.Text(src))
 			}
 		}
 	}
-	return n
+	return out
 }
 
-func countRecordComponents(decl *gotreesitter.Node, lang *gotreesitter.Language) int {
-	params := decl.ChildByFieldName("parameters", lang)
-	if params == nil {
-		return 0
-	}
-	n := 0
-	for i := 0; i < params.ChildCount(); i++ {
-		if params.Child(i).Type(lang) == "formal_parameter" {
-			n++
+func recordComponents(decl *gotreesitter.Node, lang *gotreesitter.Language, src []byte) []string {
+	var out []string
+	if params := decl.ChildByFieldName("parameters", lang); params != nil {
+		for i := 0; i < params.ChildCount(); i++ {
+			if c := params.Child(i); c.Type(lang) == "formal_parameter" {
+				if name := c.ChildByFieldName("name", lang); name != nil {
+					out = append(out, name.Text(src))
+				}
+			}
 		}
 	}
-	return n
+	return out
 }
 
 func extractSuperInterfaces(decl *gotreesitter.Node, lang *gotreesitter.Language, src []byte) []string {

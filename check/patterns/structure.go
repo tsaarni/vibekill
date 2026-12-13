@@ -9,8 +9,8 @@ import (
 	"github.com/tsaarni/vibekill"
 )
 
-// A function is short enough to inline if it has at most maxInlineStmts
-// top-level statements and maxInlineLines lines; a switch is one statement.
+// A function to inline has at most maxInlineStmts statements and
+// maxInlineLines lines, and no branches: a named condition reads better.
 const (
 	maxInlineStmts = 2
 	maxInlineLines = 8
@@ -53,7 +53,7 @@ func singleUseFunc(p *vibekill.Pass) {
 			}
 			// A function referenced once but never called is passed as a
 			// value, such as a check registered in a table: nothing to inline.
-			if fn.StmtCount <= maxInlineStmts && fn.Lines <= maxInlineLines && idents[fn.Name] == 2 && called[fn.Name] {
+			if fn.StmtCount <= maxInlineStmts && fn.Lines <= maxInlineLines && fn.Complexity <= 1 && idents[fn.Name] == 2 && called[fn.Name] {
 				p.Report(fn.NameSpan, "%s is short and called from one place only: inline it", fn.Name)
 			}
 		}
@@ -115,25 +115,29 @@ func checkInterfaces(p *vibekill.Pass, files []*vibekill.File, scope string) {
 	}
 }
 
+// emptyTypeMethods reports empty types with methods, unless the methods from
+// the type's own directory satisfy an interface anywhere in the run.
 func emptyTypeMethods(p *vibekill.Pass) {
 	files := code(p.Files)
-	methods, _ := typeMethodsAndImpls(files)
 	var ifaces [][]string
+	byDir := map[string][]*vibekill.File{}
 	for _, f := range files {
+		dir := filepath.Dir(f.Path)
+		byDir[dir] = append(byDir[dir], f)
 		for _, t := range f.Types {
 			if t.Kind == "interface" && len(t.Methods) > 0 {
 				ifaces = append(ifaces, t.Methods)
 			}
 		}
 	}
-	implements := func(name string) bool {
-		return slices.ContainsFunc(ifaces, func(want []string) bool { return hasAll(methods[name], want) })
-	}
-	for _, f := range files {
-		for _, t := range f.Types {
-			if (t.Kind == "struct" || t.Kind == "class") && t.FieldCount == 0 && !t.HasSuperclass && len(t.Implements) == 0 &&
-				len(methods[t.Name]) > 0 && !implements(t.Name) {
-				p.Report(t.NameSpan, "%s is an empty %s with methods: plain functions may do", t.Name, t.Kind)
+	for _, dir := range slices.Sorted(maps.Keys(byDir)) {
+		methods, _ := typeMethodsAndImpls(byDir[dir])
+		for _, f := range byDir[dir] {
+			for _, t := range f.Types {
+				if (t.Kind == "struct" || t.Kind == "class") && len(t.Fields) == 0 && !t.HasSuperclass && len(t.Implements) == 0 &&
+					len(methods[t.Name]) > 0 && !slices.ContainsFunc(ifaces, func(want []string) bool { return hasAll(methods[t.Name], want) }) {
+					p.Report(t.NameSpan, "%s is an empty %s with methods: plain functions may do", t.Name, t.Kind)
+				}
 			}
 		}
 	}
@@ -178,27 +182,9 @@ func code(files []*vibekill.File) []*vibekill.File {
 }
 
 func typeMethodsAndImpls(files []*vibekill.File) (map[string]map[string]bool, map[string]map[string]bool) {
-	methods := map[string]map[string]bool{}
 	explicit := map[string]map[string]bool{}
-	addMethod := func(typ, m string) {
-		if methods[typ] == nil {
-			methods[typ] = map[string]bool{}
-		}
-		methods[typ][m] = true
-	}
 	for _, f := range files {
-		for _, fn := range f.Funcs {
-			if fn.IsMethod && fn.Receiver != "" {
-				addMethod(fn.Receiver, fn.Name)
-			}
-		}
 		for _, t := range f.Types {
-			if t.Kind == "interface" {
-				continue
-			}
-			for _, m := range t.Methods {
-				addMethod(t.Name, m)
-			}
 			for _, iface := range t.Implements {
 				if explicit[t.Name] == nil {
 					explicit[t.Name] = map[string]bool{}
@@ -207,7 +193,7 @@ func typeMethodsAndImpls(files []*vibekill.File) (map[string]map[string]bool, ma
 			}
 		}
 	}
-	return methods, explicit
+	return vibekill.MethodSets(files), explicit
 }
 
 func hasAll(have map[string]bool, want []string) bool {

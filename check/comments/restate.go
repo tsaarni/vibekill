@@ -102,7 +102,7 @@ func contentWords(text string, extra map[string]bool) []string {
 func identParts(idents []string) map[string]bool {
 	parts := map[string]bool{}
 	for _, id := range idents {
-		for _, p := range splitIdent(id) {
+		for _, p := range vibekill.IdentWords(id) {
 			if p != "" {
 				parts[p] = true
 			}
@@ -135,21 +135,4 @@ func splitWords(s string) []string {
 	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
 		return (r < 'a' || r > 'z') && (r < '0' || r > '9')
 	})
-}
-
-func splitIdent(name string) []string {
-	var parts []string
-	start := 0
-	for i := 1; i < len(name); i++ {
-		lower := name[i-1] >= 'a' && name[i-1] <= 'z'
-		if lower && name[i] >= 'A' && name[i] <= 'Z' || name[i] == '_' {
-			parts = append(parts, name[start:i])
-			start = i
-		}
-	}
-	parts = append(parts, name[start:])
-	for i, p := range parts {
-		parts[i] = strings.ToLower(strings.Trim(p, "_"))
-	}
-	return parts
 }

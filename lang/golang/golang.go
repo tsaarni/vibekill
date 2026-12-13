@@ -252,13 +252,13 @@ func extractTypes(decl *gotreesitter.Node, lang *gotreesitter.Language, path str
 		}
 		typeNode := n.ChildByFieldName("type", lang)
 		kind := "type"
-		fieldCount := 0
+		var fields []string
 		var methods []string
 		if typeNode != nil {
 			switch typeNode.Type(lang) {
 			case "struct_type":
 				kind = "struct"
-				fieldCount = countStructFields(typeNode, lang)
+				fields = structFields(typeNode, lang, src)
 			case "interface_type":
 				kind = "interface"
 				methods = interfaceMethodNames(typeNode, lang, src)
@@ -272,7 +272,7 @@ func extractTypes(decl *gotreesitter.Node, lang *gotreesitter.Language, path str
 			Doc:        doc,
 			Exported:   public && isExported(name),
 			DeclIdents: goGrammar.Idents(n, src),
-			FieldCount: fieldCount,
+			Fields:     fields,
 			Methods:    methods,
 		}
 		f.Types = append(f.Types, typ)
@@ -286,19 +286,27 @@ func extractTypes(decl *gotreesitter.Node, lang *gotreesitter.Language, path str
 	}
 }
 
-func countStructFields(st *gotreesitter.Node, lang *gotreesitter.Language) int {
-	n := 0
-	for i := 0; i < st.ChildCount(); i++ {
-		c := st.Child(i)
-		if c.Type(lang) == "field_declaration_list" {
-			for j := 0; j < c.ChildCount(); j++ {
-				if c.Child(j).Type(lang) == "field_declaration" {
-					n++
-				}
+func structFields(st *gotreesitter.Node, lang *gotreesitter.Language, src []byte) []string {
+	var out []string
+	ts.Walk(st, func(n *gotreesitter.Node) bool {
+		if n.Type(lang) != "field_declaration" {
+			return true
+		}
+		named := false
+		for i := 0; i < n.ChildCount(); i++ {
+			if n.FieldNameForChild(i, lang) == "name" {
+				out = append(out, n.Child(i).Text(src))
+				named = true
 			}
 		}
-	}
-	return n
+		if !named {
+			if typ := n.ChildByFieldName("type", lang); typ != nil {
+				out = append(out, typ.Text(src))
+			}
+		}
+		return false
+	})
+	return out
 }
 
 func interfaceMethodNames(it *gotreesitter.Node, lang *gotreesitter.Language, src []byte) []string {

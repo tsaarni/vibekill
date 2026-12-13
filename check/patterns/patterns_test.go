@@ -58,9 +58,9 @@ func TestPatternsIR(t *testing.T) {
 			},
 			Types: []*vibekill.Type{
 				{Name: "Store", Kind: "interface", Methods: []string{"Save"}, NameSpan: span("a.syn", 7)},
-				{Name: "SqlStore", Kind: "class", FieldCount: 0, Implements: []string{"Store"}, Methods: []string{"Save"}, NameSpan: span("a.syn", 8)},
-				{Name: "SubClass", Kind: "class", FieldCount: 0, HasSuperclass: true, Methods: []string{"Run"}, NameSpan: span("a.syn", 9)},
-				{Name: "Namespace", Kind: "class", FieldCount: 0, Methods: []string{"Help"}, NameSpan: span("a.syn", 10)},
+				{Name: "SqlStore", Kind: "class", Implements: []string{"Store"}, Methods: []string{"Save"}, NameSpan: span("a.syn", 8)},
+				{Name: "SubClass", Kind: "class", HasSuperclass: true, Methods: []string{"Run"}, NameSpan: span("a.syn", 9)},
+				{Name: "Namespace", Kind: "class", Methods: []string{"Help"}, NameSpan: span("a.syn", 10)},
 			},
 			LangFindings: []vibekill.LangFinding{
 				{Check: "empty-catch", Span: span("a.syn", 11), Msg: "catch block swallows error without handling it"},

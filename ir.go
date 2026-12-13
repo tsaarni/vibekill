@@ -3,7 +3,10 @@
 // or for all files of one language in the run, and reports findings.
 package vibekill
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // Pos is a 1-based source location.
 type Pos struct {
@@ -119,12 +122,12 @@ type LangFinding struct {
 
 // Func is a normalized function or method declaration with precomputed facts.
 type Func struct {
-	Name           string
-	DeclName       string // such as Dial or T.Get
-	Receiver       string
-	Span           Span
-	NameSpan       Span
-	SigSpan        Span
+	Name            string
+	DeclName        string // such as Dial or T.Get
+	Receiver        string
+	Span            Span
+	NameSpan        Span
+	SigSpan         Span
 	Doc             *CommentGroup
 	Exported        bool
 	Private         bool
@@ -132,32 +135,32 @@ type Func struct {
 	HasBody         bool
 	IsMethod        bool
 	IsStatic        bool
-	Lines          int
-	Complexity     int
-	StmtCount      int
-	Params         []string
-	DeclIdents     []string // identifiers in signature for restateDoc
-	Comments       []*CommentGroup
-	CodeLines      map[int]bool
-	Calls          []Call
-	Blocks         []Block
-	StmtsByLine    map[int]StmtInfo
-	PassThrough    bool
-	GetterField    string
-	ReturnsLiteral bool
-	Tokens         []string // parameters and body without comments, parameter names as $0, $1, ...
+	Lines           int
+	Complexity      int
+	StmtCount       int
+	Params          []string
+	DeclIdents      []string // identifiers in signature for restateDoc
+	Comments        []*CommentGroup
+	CodeLines       map[int]bool
+	Calls           []Call
+	Blocks          []Block
+	StmtsByLine     map[int]StmtInfo
+	PassThrough     bool
+	GetterField     string
+	ReturnsLiteral  bool
+	Tokens          []string // parameters and body without comments, parameter names as $0, $1, ...
 }
 
 // Type is a normalized type, struct, interface, class or enum declaration.
 type Type struct {
-	Name       string
-	Kind       string // struct, interface, class, type, enum
-	Span       Span
-	NameSpan   Span
-	Doc        *CommentGroup
-	Exported   bool
-	DeclIdents []string // identifiers in declaration for restateDoc
-	FieldCount    int
+	Name          string
+	Kind          string // struct, interface, class, type, enum
+	Span          Span
+	NameSpan      Span
+	Doc           *CommentGroup
+	Exported      bool
+	DeclIdents    []string // identifiers in declaration for restateDoc
+	Fields        []string // field names, or the type name of an embedded field
 	Methods       []string
 	Implements    []string
 	HasSuperclass bool
@@ -182,4 +185,50 @@ type File struct {
 	Idents       map[string]int
 	LocalKeys    []string
 	LangFindings []LangFinding
+}
+
+// MethodSets returns the method names of each non-interface type in files,
+// by type name, from both type declarations and methods declared outside them.
+func MethodSets(files []*File) map[string]map[string]bool {
+	sets := map[string]map[string]bool{}
+	add := func(typ, m string) {
+		if sets[typ] == nil {
+			sets[typ] = map[string]bool{}
+		}
+		sets[typ][m] = true
+	}
+	for _, f := range files {
+		for _, fn := range f.Funcs {
+			if fn.IsMethod && fn.Receiver != "" {
+				add(fn.Receiver, fn.Name)
+			}
+		}
+		for _, t := range f.Types {
+			if t.Kind != "interface" {
+				for _, m := range t.Methods {
+					add(t.Name, m)
+				}
+			}
+		}
+	}
+	return sets
+}
+
+// IdentWords splits an identifier into lowercase words at camelCase humps
+// and underscores.
+func IdentWords(name string) []string {
+	var parts []string
+	start := 0
+	for i := 1; i < len(name); i++ {
+		lower := name[i-1] >= 'a' && name[i-1] <= 'z'
+		if lower && name[i] >= 'A' && name[i] <= 'Z' || name[i] == '_' {
+			parts = append(parts, name[start:i])
+			start = i
+		}
+	}
+	parts = append(parts, name[start:])
+	for i, p := range parts {
+		parts[i] = strings.ToLower(strings.Trim(p, "_"))
+	}
+	return parts
 }
