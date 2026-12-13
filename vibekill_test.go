@@ -1,6 +1,7 @@
 package vibekill_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,6 +25,9 @@ func (l stubLang) Caps() vibekill.Capabilities {
 }
 
 func (l stubLang) Parse(path string, src []byte, ctx *vibekill.ParseContext) (*vibekill.File, error) {
+	if strings.Contains(string(src), "broken") {
+		return nil, errors.New(path + ": syntax error")
+	}
 	lines := strings.Count(string(src), "\n") + 1
 	span := vibekill.Span{
 		Start: vibekill.Pos{File: path, Line: 1, Column: 1, Offset: 0},
@@ -166,5 +170,21 @@ func TestIsGenerated(t *testing.T) {
 		if got := vibekill.IsGenerated([]byte(tc.src)); got != tc.want {
 			t.Errorf("IsGenerated(%q) = %v, want %v", tc.src, got, tc.want)
 		}
+	}
+}
+
+func TestRunSkipsUnparsableFiles(t *testing.T) {
+	dir := t.TempDir()
+	for name, src := range map[string]string{"a.x": "ok", "b.x": "broken"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{stubLang{name: "x", ext: ".x"}}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Funcs != 1 || len(r.Skipped) != 1 || !strings.Contains(r.Skipped[0].Error(), "b.x: syntax error") {
+		t.Errorf("Funcs = %d, Skipped = %v, want 1 function and b.x skipped", r.Funcs, r.Skipped)
 	}
 }

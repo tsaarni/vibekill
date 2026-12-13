@@ -83,6 +83,9 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
+	for _, err := range r.Skipped {
+		fmt.Fprintf(os.Stderr, "warning: skipped %v\n", err)
+	}
 	if !report(r, checks, cfg.Checks, *verbose || *diff != "", seen, inRun(dirs, langs, checks), *all) {
 		os.Exit(1)
 	}

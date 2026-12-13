@@ -92,11 +92,12 @@ func (p *Pass) run(checks []Check, repo bool) []Finding {
 	return p.findings
 }
 
-// Result holds the findings of Run, sorted by position, and the count of
-// non-test functions checked.
+// Result holds the findings of Run, sorted by position, the count of
+// non-test functions checked, and the files skipped as unparsable.
 type Result struct {
 	Findings []Finding
 	Funcs    int
+	Skipped  []error // files that did not parse, such as newer syntax than the grammar knows
 
 	funcs []lineSpan
 }
@@ -200,7 +201,8 @@ func Run(roots []string, langs []Language, checks []Check, changed *Changed) (*R
 				}
 				file, err := lang.Parse(path, src, ctx)
 				if err != nil {
-					return nil, err
+					r.Skipped = append(r.Skipped, err)
+					continue
 				}
 				p.Files = append(p.Files, file)
 				if !file.Test {
