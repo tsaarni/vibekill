@@ -78,7 +78,7 @@ export const bigArrow = (a: number, b: number): number => {
 	}
 	want := []string{
 		`sample.ts:1:1: comment draws a separator line: let the code structure show the sections (separator)`,
-		`sample.ts:7:2: comment repeats the code on the next line (restate)`,
+		`sample.ts:7:2: comment repeats the code on the next line: delete it (restate)`,
 		`sample.ts:15:1: doc comment repeats the names in the declaration: say what it is for (restate)`,
 		`sample.ts:22:1: exported bigArrow has no doc comment: say what it does for the caller (doc)`,
 	}
@@ -165,17 +165,17 @@ export function useTwice(x: number): number {
 		got = append(got, strings.TrimPrefix(f.String(), dir+"/"))
 	}
 	want := []string{
-		`iface.ts:1:18: interface Repo has one implementation in the repository, SqlRepo (one-impl-interface)`,
-		`impl.test.ts:2:2: test is skipped (skip-test)`,
-		`impl.test.ts:3:2: test is skipped (skip-test)`,
+		`iface.ts:1:18: interface Repo has one implementation in the repository, SqlRepo: use the type unless callers need to swap it (one-impl-interface)`,
+		`impl.test.ts:2:2: test is skipped: fix it or delete it (skip-test)`,
+		`impl.test.ts:3:2: test is skipped: fix it or delete it (skip-test)`,
 		`impl.ts:10:14: NamespaceOnly is an empty class with methods: plain functions may do (empty-type-methods)`,
-		`impl.ts:16:14: forward only passes its parameters on to another function (pass-through)`,
+		`impl.ts:16:14: forward only passes its parameters on to another function: call that one directly (pass-through)`,
 		`impl.ts:22:10: tinyHelper is short and called from one place only: inline it (single-use-func)`,
-		`impl.ts:33:4: error is both logged and rethrown (log-and-return)`,
-		`impl.ts:39:4: catch block swallows error without handling it (empty-catch)`,
-		`impl.ts:40:2: linter is silenced: // @ts-ignore (nolint)`,
-		`impl.ts:41:8: error message starts with "failed to" (failed-to)`,
-		`utils.ts:1:1: module name utils says nothing about its contents (util-package)`,
+		`impl.ts:33:4: error is both logged and rethrown: rethrow it, and log it only where it is handled (log-and-return)`,
+		`impl.ts:39:4: catch block swallows error without handling it: handle it or rethrow it (empty-catch)`,
+		`impl.ts:40:2: linter is silenced by // @ts-ignore: fix what it reports (nolint)`,
+		`impl.ts:41:8: error message starts with "failed to": say only what was being done, such as "open config" (failed-to)`,
+		`utils.ts:1:1: module name utils says nothing about its contents: move each part to the module it belongs to (util-package)`,
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -405,15 +405,15 @@ func TestCommentsBadTSFixture(t *testing.T) {
 	}
 	want := []string{
 		`bad.ts:6:1: dial has 7 comment lines for 8 code lines (0.88), max 0.25: comment only what the code cannot say (comment-density)`,
-		`bad.ts:7:2: comment repeats the code on the next line (restate)`,
-		`bad.ts:9:2: comment repeats the code on the next line (restate)`,
-		`bad.ts:11:3: comment repeats the code on the next line (restate)`,
-		`bad.ts:19:2: comment repeats the code on the next line (restate)`,
+		`bad.ts:7:2: comment repeats the code on the next line: delete it (restate)`,
+		`bad.ts:9:2: comment repeats the code on the next line: delete it (restate)`,
+		`bad.ts:11:3: comment repeats the code on the next line: delete it (restate)`,
+		`bad.ts:19:2: comment repeats the code on the next line: delete it (restate)`,
 		`bad.ts:24:1: complicated has complexity 8 and 17 lines: add a doc comment that explains what is not obvious (doc)`,
 		`bad.ts:46:1: doc comment repeats the names in the declaration: say what it is for (restate)`,
 		`bad.ts:63:1: exported send has no doc comment: say what it does for the caller (doc)`,
 		`bad.ts:67:1: narrated has 7 comment lines for 7 code lines (1.00), max 0.25: comment only what the code cannot say (comment-density)`,
-		`bad.ts:72:2: comment repeats the code on the next line (restate)`,
+		`bad.ts:72:2: comment repeats the code on the next line: delete it (restate)`,
 		`bad.ts:84:1: comment draws a separator line: let the code structure show the sections (separator)`,
 		`bad.ts:86:1: comment draws a separator line: let the code structure show the sections (separator)`,
 		`bad.ts:90:1: comment draws a separator line: let the code structure show the sections (separator)`,
@@ -448,21 +448,21 @@ func TestPatternsTSFixture(t *testing.T) {
 		got = append(got, strings.TrimPrefix(f.String(), "testdata/patterns/"))
 	}
 	want := []string{
-		`app/app.test.ts:2:2: test is skipped (skip-test)`,
-		`app/app.test.ts:3:2: test is skipped (skip-test)`,
-		`app/app.ts:1:17: open only passes its parameters on to another function (pass-through)`,
-		`app/app.ts:5:14: forward only passes its parameters on to another function (pass-through)`,
+		`app/app.test.ts:2:2: test is skipped: fix it or delete it (skip-test)`,
+		`app/app.test.ts:3:2: test is skipped: fix it or delete it (skip-test)`,
+		`app/app.ts:1:17: open only passes its parameters on to another function: call that one directly (pass-through)`,
+		`app/app.ts:5:14: forward only passes its parameters on to another function: call that one directly (pass-through)`,
 		`app/app.ts:15:10: helper is short and called from one place only: inline it (single-use-func)`,
-		`app/app.ts:19:18: interface Store has one implementation in the repository, MemoryStore (one-impl-interface)`,
-		`app/app.ts:48:4: error is both logged and rethrown (log-and-return)`,
-		`app/app.ts:54:4: catch block swallows error without handling it (empty-catch)`,
-		`app/app.ts:55:8: error message starts with "failed to" (failed-to)`,
-		`app/app.ts:59:2: linter is silenced: // @ts-ignore (nolint)`,
-		`app/app.ts:61:2: linter is silenced: // eslint-disable-next-line no-console (nolint)`,
+		`app/app.ts:19:18: interface Store has one implementation in the repository, MemoryStore: use the type unless callers need to swap it (one-impl-interface)`,
+		`app/app.ts:48:4: error is both logged and rethrown: rethrow it, and log it only where it is handled (log-and-return)`,
+		`app/app.ts:54:4: catch block swallows error without handling it: handle it or rethrow it (empty-catch)`,
+		`app/app.ts:55:8: error message starts with "failed to": say only what was being done, such as "open config" (failed-to)`,
+		`app/app.ts:59:2: linter is silenced by // @ts-ignore: fix what it reports (nolint)`,
+		`app/app.ts:61:2: linter is silenced by // eslint-disable-next-line no-console: fix what it reports (nolint)`,
 		`app/app.ts:76:14: MathHelpers is an empty class with methods: plain functions may do (empty-type-methods)`,
-		`app/app.ts:93:2: catch handler swallows error without handling it (empty-catch)`,
-		`app/app.ts:94:2: catch handler swallows error without handling it (empty-catch)`,
-		`utils.ts:1:1: module name utils says nothing about its contents (util-package)`,
+		`app/app.ts:93:2: catch handler swallows error without handling it: handle it or rethrow it (empty-catch)`,
+		`app/app.ts:94:2: catch handler swallows error without handling it: handle it or rethrow it (empty-catch)`,
+		`utils.ts:1:1: module name utils says nothing about its contents: move each part to the module it belongs to (util-package)`,
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

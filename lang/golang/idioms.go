@@ -55,7 +55,7 @@ func (p *parser) checkLogAndReturn(ifs, body *gotreesitter.Node) {
 		}
 	}
 	if logged && returned {
-		p.finding("log-and-return", ifs, "error is both logged and returned")
+		p.finding("log-and-return", ifs, "error is both logged and returned: return it, and log it only where it is handled")
 	}
 }
 
@@ -118,7 +118,7 @@ func (p *parser) checkCallIdioms(call *gotreesitter.Node) {
 
 	// recover()
 	if fn.Type(p.lang) == "identifier" && fn.Text(p.src) == "recover" && len(args) == 0 {
-		p.finding("recover", call, "panic is recovered")
+		p.finding("recover", call, "panic is recovered: return an error instead, unless this is a crash boundary")
 		return
 	}
 
@@ -135,7 +135,7 @@ func (p *parser) checkCallIdioms(call *gotreesitter.Node) {
 	if p.f.Test {
 		switch selName {
 		case "Skip", "Skipf", "SkipNow":
-			p.finding("skip-test", call, "test is skipped")
+			p.finding("skip-test", call, "test is skipped: fix it or delete it")
 		}
 		return
 	}
@@ -144,7 +144,7 @@ func (p *parser) checkCallIdioms(call *gotreesitter.Node) {
 	if (selName == "Errorf" || selName == "New") && len(args) > 0 {
 		if t := args[0].Type(p.lang); t == "interpreted_string_literal" || t == "raw_string_literal" {
 			if s, err := strconv.Unquote(args[0].Text(p.src)); err == nil && strings.HasPrefix(s, "failed to") {
-				p.finding("failed-to", call, `error message starts with "failed to"`)
+				p.finding("failed-to", call, `error message starts with "failed to": say only what was being done, such as "open config"`)
 			}
 		}
 	}
@@ -161,7 +161,7 @@ func (p *parser) checkBlankErr(assign *gotreesitter.Node) {
 	if len(lExprs) == 1 && len(rExprs) == 1 &&
 		lExprs[0].Type(p.lang) == "identifier" && lExprs[0].Text(p.src) == "_" &&
 		rExprs[0].Type(p.lang) == "identifier" && rExprs[0].Text(p.src) == "err" {
-		p.finding("blank-err", assign, "error is discarded with _ = err")
+		p.finding("blank-err", assign, "error is discarded with _ = err: handle it or return it")
 	}
 }
 

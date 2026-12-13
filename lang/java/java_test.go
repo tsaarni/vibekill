@@ -49,7 +49,7 @@ func TestCommentsBadJava(t *testing.T) {
 	got := runComments(t, "testdata/comments/bad", cfg)
 	want := []string{
 		`Bad.java:3:1: comment draws a separator line: let the code structure show the sections (separator)`,
-		`Bad.java:17:3: comment repeats the code on the next line (restate)`,
+		`Bad.java:17:3: comment repeats the code on the next line: delete it (restate)`,
 		`Bad.java:21:2: doc comment repeats the names in the declaration: say what it is for (restate)`,
 		`Bad.java:62:2: overCommented has 4 comment lines for 4 code lines (1.00), max 0.25: comment only what the code cannot say (comment-density)`,
 		`Bad.java:73:2: complexOverride has complexity 5 and 16 lines: add a doc comment that explains what is not obvious (doc)`,
@@ -81,19 +81,19 @@ func TestPatternsJava(t *testing.T) {
 	}
 	want := []string{
 		`src/main/java/com/example/impl/NamespaceOnly.java:3:14: NamespaceOnly is an empty class with methods: plain functions may do (empty-type-methods)`,
-		`src/main/java/com/example/impl/NamespaceOnly.java:8:20: forward only passes its parameters on to another function (pass-through)`,
+		`src/main/java/com/example/impl/NamespaceOnly.java:8:20: forward only passes its parameters on to another function: call that one directly (pass-through)`,
 		`src/main/java/com/example/impl/NamespaceOnly.java:16:21: tinyHelper is short and called from one place only: inline it (single-use-func)`,
-		`src/main/java/com/example/impl/Service.java:5:1: linter is silenced: @SuppressWarnings("unchecked") (nolint)`,
-		`src/main/java/com/example/impl/Service.java:11:3: linter is silenced: // NOPMD (nolint)`,
-		`src/main/java/com/example/impl/Service.java:14:5: catch block swallows error without handling it (empty-catch)`,
-		`src/main/java/com/example/impl/Service.java:18:5: error is both logged and rethrown (log-and-return)`,
-		`src/main/java/com/example/impl/Service.java:30:5: error is both logged and rethrown (log-and-return)`,
-		`src/main/java/com/example/impl/Service.java:32:10: error message starts with "failed to" (failed-to)`,
-		`src/main/java/com/example/repo/Repo.java:3:18: interface Repo has one implementation in the repository, SqlRepo (one-impl-interface)`,
-		`src/main/java/com/example/util/A.java:1:1: package name util says nothing about its contents (util-package)`,
-		`src/test/java/com/example/impl/ServiceTest.java:4:2: test is skipped (skip-test)`,
-		`src/test/java/com/example/impl/ServiceTest.java:7:2: test is skipped (skip-test)`,
-		`src/test/java/com/example/impl/ServiceTest.java:10:2: test is skipped (skip-test)`,
+		`src/main/java/com/example/impl/Service.java:5:1: linter is silenced by @SuppressWarnings("unchecked"): fix what it reports (nolint)`,
+		`src/main/java/com/example/impl/Service.java:11:3: linter is silenced by // NOPMD: fix what it reports (nolint)`,
+		`src/main/java/com/example/impl/Service.java:14:5: catch block swallows error without handling it: handle it or rethrow it (empty-catch)`,
+		`src/main/java/com/example/impl/Service.java:18:5: error is both logged and rethrown: rethrow it, and log it only where it is handled (log-and-return)`,
+		`src/main/java/com/example/impl/Service.java:30:5: error is both logged and rethrown: rethrow it, and log it only where it is handled (log-and-return)`,
+		`src/main/java/com/example/impl/Service.java:32:10: error message starts with "failed to": say only what was being done, such as "open config" (failed-to)`,
+		`src/main/java/com/example/repo/Repo.java:3:18: interface Repo has one implementation in the repository, SqlRepo: use the type unless callers need to swap it (one-impl-interface)`,
+		`src/main/java/com/example/util/A.java:1:1: package name util says nothing about its contents: move each part to the package it belongs to (util-package)`,
+		`src/test/java/com/example/impl/ServiceTest.java:4:2: test is skipped: fix it or delete it (skip-test)`,
+		`src/test/java/com/example/impl/ServiceTest.java:7:2: test is skipped: fix it or delete it (skip-test)`,
+		`src/test/java/com/example/impl/ServiceTest.java:10:2: test is skipped: fix it or delete it (skip-test)`,
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

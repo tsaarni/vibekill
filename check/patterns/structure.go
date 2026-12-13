@@ -30,7 +30,7 @@ func passThrough(p *vibekill.Pass) {
 	for _, f := range code(p.Files) {
 		for _, fn := range f.Funcs {
 			if fn.PassThrough {
-				p.Report(fn.NameSpan, "%s only passes its parameters on to another function", fn.Name)
+				p.Report(fn.NameSpan, "%s only passes its parameters on to another function: call that one directly", fn.Name)
 			}
 		}
 	}
@@ -108,7 +108,7 @@ func checkInterfaces(p *vibekill.Pass, files []*vibekill.File, scope string) {
 			}
 			if len(implSet) == 1 {
 				for impl := range implSet {
-					p.Report(t.NameSpan, "interface %s has one implementation %s, %s", t.Name, scope, impl)
+					p.Report(t.NameSpan, "interface %s has one implementation %s, %s: use the type unless callers need to swap it", t.Name, scope, impl)
 				}
 			}
 		}
@@ -147,7 +147,7 @@ func literalConstructor(p *vibekill.Pass) {
 	for _, f := range code(p.Files) {
 		for _, fn := range f.Funcs {
 			if fn.ReturnsLiteral {
-				p.Report(fn.NameSpan, "%s only returns a struct literal", fn.Name)
+				p.Report(fn.NameSpan, "%s only returns a struct literal: write the literal where it is used", fn.Name)
 			}
 		}
 	}
@@ -163,9 +163,9 @@ func utilPackage(p *vibekill.Pass) {
 					continue
 				}
 				reported[name] = true
-				p.Report(f.Span, "package name %s says nothing about its contents", name)
+				p.Report(f.Span, "package name %s says nothing about its contents: move each part to the package it belongs to", name)
 			} else {
-				p.Report(f.Span, "module name %s says nothing about its contents", name)
+				p.Report(f.Span, "module name %s says nothing about its contents: move each part to the module it belongs to", name)
 			}
 		}
 	}

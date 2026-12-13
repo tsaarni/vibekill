@@ -89,7 +89,7 @@ func (p *parser) checkFailedTo(expr *gotreesitter.Node) {
 				p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
 					Check: "failed-to",
 					Span:  ts.Span(p.path, expr),
-					Msg:   `error message starts with "failed to"`,
+					Msg:   `error message starts with "failed to": say only what was being done, such as "open config"`,
 				})
 			}
 		}
@@ -120,7 +120,7 @@ func (p *parser) checkEmptyPromiseCatch(call *gotreesitter.Node) {
 				p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
 					Check: "empty-catch",
 					Span:  ts.Span(p.path, call),
-					Msg:   "catch handler swallows error without handling it",
+					Msg:   "catch handler swallows error without handling it: handle it or rethrow it",
 				})
 			}
 		}
@@ -153,7 +153,7 @@ func (p *parser) checkSkipTest(call *gotreesitter.Node) {
 			p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
 				Check: "skip-test",
 				Span:  ts.Span(p.path, call),
-				Msg:   "test is skipped",
+				Msg:   "test is skipped: fix it or delete it",
 			})
 		}
 	case "member_expression":
@@ -168,7 +168,7 @@ func (p *parser) checkSkipTest(call *gotreesitter.Node) {
 				p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
 					Check: "skip-test",
 					Span:  ts.Span(p.path, call),
-					Msg:   "test is skipped",
+					Msg:   "test is skipped: fix it or delete it",
 				})
 			}
 		}

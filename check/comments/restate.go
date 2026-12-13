@@ -78,7 +78,7 @@ func restateLine(p *vibekill.Pass, cg *vibekill.CommentGroup, fn *vibekill.Func)
 		}
 	}
 	if allMatch(words, parts) {
-		p.Report(cg.Span, "comment repeats the code on the next line")
+		p.Report(cg.Span, "comment repeats the code on the next line: delete it")
 	}
 }
 

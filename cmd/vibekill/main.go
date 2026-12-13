@@ -12,6 +12,7 @@ package main
 
 import (
 	"cmp"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -37,8 +38,12 @@ func main() {
 	disable := flag.String("disable", "", "comma-separated checks to skip")
 	langFlag := flag.String("lang", "", "comma-separated languages to check (default all registered)")
 	verbose := flag.Bool("v", false, "also list hints without -diff")
-	diff := flag.String("diff", "", "check only lines changed since the merge base of this git revision and HEAD: HEAD for the uncommitted change, main for the branch")
-	all := flag.Bool("all", false, "with -diff, also repeat the hints that earlier runs showed")
+	var diff diffFlag
+	flag.Var(&diff, "diff", "check only lines changed since the mark (see -mark), or since HEAD without one; -diff=REV checks the changes since the merge base of REV and HEAD, such as -diff=main for the branch")
+	mark := flag.Bool("mark", false, "record the working tree and its findings as the session start for -diff, and exit")
+	judgeAt := flag.String("judge", "", "record the hint at file:line, or file:line:check, as a false positive with -reason, and exit")
+	reason := flag.String("reason", "", "with -judge, why the hint is wrong here")
+	prune := flag.Bool("prune", false, "remove judgments whose finding no longer occurs")
 	flag.Parse()
 	if *defaults {
 		os.Stdout.Write(defaultConfig)
@@ -68,17 +73,102 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-	var changed *vibekill.Changed
-	var seen *seenHints
-	if *diff != "" {
-		if changed, err = vibekill.ChangedSince(*diff); err != nil {
-			fail(err)
-		}
-		if seen, err = loadSeen(); err != nil {
-			fail(err)
+	dirs := roots(flag.Args())
+	for _, dir := range dirs {
+		if _, err := os.Stat(dir); err != nil && diff.set && diff.rev == "" {
+			fail(fmt.Errorf("%w; to compare with a revision, write -diff=%s", err, dir))
 		}
 	}
-	dirs := roots(flag.Args())
+	root := repoRoot()
+	var changed *vibekill.Changed
+	var before map[string]bool // findings at the mark
+	since := ""                // what -diff compares with
+	switch {
+	case *mark:
+		commit, err := snapshot()
+		if err != nil {
+			fail(err)
+		}
+		r := run(dirs, langs, checks, nil)
+		var keys []string
+		for _, f := range r.Findings {
+			keys = append(keys, key(f, root))
+		}
+		if err := writeMark(commit, keys); err != nil {
+			fail(err)
+		}
+		fmt.Printf("Marked the session start: %d %s now will not count as new with -diff.\n", len(keys), plural(len(keys), "finding"))
+		return
+	case diff.set && diff.rev == "":
+		var commit string
+		commit, before, err = readMark()
+		switch {
+		case err == nil:
+			since = "the mark"
+			changed, err = vibekill.ChangedFrom(commit)
+		case errors.Is(err, errNoMark):
+			since = "HEAD"
+			changed, err = vibekill.ChangedSince("HEAD")
+		}
+	case diff.set:
+		since = diff.rev
+		changed, err = vibekill.ChangedSince(diff.rev)
+	}
+	if err != nil {
+		fail(err)
+	}
+	if *judgeAt != "" && changed != nil {
+		fail(errors.New("-judge checks the whole tree: leave out -diff"))
+	}
+	r := run(dirs, langs, checks, changed)
+	j, err := loadJudgments(root)
+	if err != nil {
+		fail(err)
+	}
+	if *judgeAt != "" {
+		if err := judge(r, cfg.Checks, *judgeAt, *reason, root, j); err != nil {
+			fail(err)
+		}
+		fmt.Printf("Recorded in %s; commit it with the change.\n", judgedFile)
+		return
+	}
+	live, notes := sift(r, checks, cfg.Checks, j, before, changed != nil, root)
+	if changed == nil {
+		if stale := j.stale(live, inRun(dirs, langs, checks), root); len(stale) > 0 {
+			if *prune {
+				err = j.remove(stale)
+				notes = append(notes, fmt.Sprintf("Removed %d stale %s from %s.", len(stale), plural(len(stale), "judgment"), judgedFile))
+			} else {
+				notes = append(notes, fmt.Sprintf("Stale judgments in %s: %d; -prune removes them.", judgedFile, len(stale)))
+			}
+			if err != nil {
+				fail(err)
+			}
+		}
+	}
+	if !report(r, checks, cfg.Checks, *verbose || diff.set, since, notes) {
+		os.Exit(1)
+	}
+}
+
+// diffFlag is -diff, which takes an optional revision: -diff or -diff=REV.
+type diffFlag struct {
+	set bool
+	rev string
+}
+
+func (d *diffFlag) String() string   { return d.rev }
+func (d *diffFlag) IsBoolFlag() bool { return true }
+
+func (d *diffFlag) Set(s string) error {
+	d.set, d.rev = s != "false", s
+	if s == "true" || s == "false" {
+		d.rev = ""
+	}
+	return nil
+}
+
+func run(dirs []string, langs []vibekill.Language, checks []vibekill.Check, changed *vibekill.Changed) *vibekill.Result {
 	r, err := vibekill.Run(dirs, langs, checks, changed)
 	if err != nil {
 		fail(err)
@@ -86,9 +176,42 @@ func main() {
 	for _, err := range r.Skipped {
 		fmt.Fprintf(os.Stderr, "warning: skipped %v\n", err)
 	}
-	if !report(r, checks, cfg.Checks, *verbose || *diff != "", seen, inRun(dirs, langs, checks), *all) {
-		os.Exit(1)
+	return r
+}
+
+// sift drops judged hints and, with a mark, the findings the mark had, and
+// says how many it dropped. It returns the keys of all findings of the run.
+// With -diff, ratchet findings report growth, so neither drops them.
+func sift(r *vibekill.Result, checks []vibekill.Check, limits map[string]string, j *judgments, before map[string]bool, diff bool, root string) (map[string]bool, []string) {
+	ratchet := map[string]bool{}
+	for _, c := range checks {
+		ratchet[c.Name] = c.Ratchet && diff
 	}
+	live := map[string]bool{}
+	judged, old := 0, 0
+	r.Findings = slices.DeleteFunc(r.Findings, func(f vibekill.Finding) bool {
+		k := key(f, root)
+		live[k] = true
+		switch {
+		case ratchet[f.Check]:
+			return false
+		case limits[f.Check] != "error" && j.keys[k]:
+			judged++
+			return true
+		case before[k]:
+			old++
+			return true
+		}
+		return false
+	})
+	var notes []string
+	if judged > 0 {
+		notes = append(notes, fmt.Sprintf("%d judged %s not shown (%s).", judged, plural(judged, "hint"), judgedFile))
+	}
+	if old > 0 {
+		notes = append(notes, fmt.Sprintf("%d %s from before the mark not shown.", old, plural(old, "finding")))
+	}
+	return live, notes
 }
 
 func allChecks(cfg *config) []vibekill.Check {
@@ -150,6 +273,9 @@ func inRun(dirs []string, langs []vibekill.Language, checks []vibekill.Check) fu
 		}
 		return slices.ContainsFunc(dirs, func(dir string) bool {
 			abs, err := filepath.Abs(dir)
+			if real, err := filepath.EvalSymlinks(abs); err == nil {
+				abs = real
+			}
 			rel, err2 := filepath.Rel(abs, file)
 			return err == nil && err2 == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 		})

@@ -1,0 +1,1 @@
+similar-func	cmd/vibekill/mark.go	gitOutput	code in gitOutput looks like git at diff.go:# (#.#, both call .Output, exec.Command, fmt.Errorf, strings.Join): reuse it if it does the same	the library's git helper is unexported; a git runner does not belong in its API

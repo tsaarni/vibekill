@@ -18,6 +18,9 @@ type Check struct {
 	Doc  string
 	Run  func(*Pass)
 	Repo bool // run once per language with all files of that language
+	// Ratchet marks a check that compares with the base revision itself and,
+	// with Changed, reports only what grew.
+	Ratchet bool
 	// Replaces lists checks whose findings inside this check's findings are
 	// dropped, as this check gives better advice there.
 	Replaces []string

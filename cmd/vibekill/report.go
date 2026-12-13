@@ -2,13 +2,12 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/tsaarni/vibekill"
 )
 
-func report(r *vibekill.Result, checks []vibekill.Check, limits map[string]string, hints bool, seen *seenHints, inRun func(check, file string) bool, all bool) bool {
+func report(r *vibekill.Result, checks []vibekill.Check, limits map[string]string, hints bool, since string, notes []string) bool {
 	counts := map[string]int{}
 	var errs, hinted []vibekill.Finding
 	for _, f := range r.Findings {
@@ -20,18 +19,6 @@ func report(r *vibekill.Result, checks []vibekill.Check, limits map[string]strin
 			hinted = append(hinted, f)
 		}
 	}
-	repeated := 0
-	if seen != nil {
-		fresh, err := seen.update(hinted, inRun)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-		}
-		if !all {
-			repeated = len(hinted) - len(fresh)
-			hinted = fresh
-		}
-	}
-
 	for _, f := range errs {
 		fmt.Printf("%s: error: %s (%s)\n", f.Pos, f.Msg, f.Check)
 	}
@@ -39,18 +26,18 @@ func report(r *vibekill.Result, checks []vibekill.Check, limits map[string]strin
 		if len(errs) > 0 {
 			fmt.Println()
 		}
-		fmt.Println("Hints may be false positives. Judge each one and change the code only where it makes the code better.")
+		fmt.Println("Hints may be false positives. Change the code where it makes the code better; record a false positive with -judge file:line -reason why.")
 		for _, f := range hinted {
 			fmt.Printf("%s: hint: %s (%s)\n", f.Pos, f.Msg, f.Check)
 		}
 	}
-	if repeated > 0 {
-		fmt.Printf("%d %s shown by earlier runs not repeated; -all shows them.\n", repeated, plural(repeated, "hint"))
+	for _, n := range notes {
+		fmt.Println(n)
 	}
 
 	checked := fmt.Sprintf("Checked %d %s, not counting tests", r.Funcs, plural(r.Funcs, "function"))
-	if seen != nil {
-		checked = fmt.Sprintf("Checked %d changed %s, not counting tests", r.Funcs, plural(r.Funcs, "function"))
+	if since != "" {
+		checked = fmt.Sprintf("Checked %d %s changed since %s, not counting tests", r.Funcs, plural(r.Funcs, "function"), since)
 	}
 	if len(counts) == 0 {
 		fmt.Println(checked + ": no findings.")

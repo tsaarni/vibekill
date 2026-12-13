@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"os"
 	"path/filepath"
 	"strings"
@@ -131,12 +132,13 @@ public class App {
 		}
 	}
 
-	// inRun must respect selected languages so -lang ts preserves seen Go hints.
+	// inRun must respect selected languages so -lang ts keeps judgments of Go hints.
 	match := inRun([]string{dir}, tsOnly, checks)
-	if match("separator", filepath.Join(dir, "srv", "srv.go")) {
+	real, _ := filepath.EvalSymlinks(dir) // judgments hold resolved paths
+	if match("separator", filepath.Join(real, "srv", "srv.go")) {
 		t.Error("inRun matched .go file when only ts was selected")
 	}
-	if !match("separator", filepath.Join(dir, "web", "app.ts")) {
+	if !match("separator", filepath.Join(real, "web", "app.ts")) {
 		t.Error("inRun did not match .ts file when ts was selected")
 	}
 }
@@ -199,5 +201,24 @@ func TestSelf(t *testing.T) {
 			lines = append(lines, f.String())
 		}
 		t.Errorf("vibekill fails its own error checks:\n%s", strings.Join(lines, "\n"))
+	}
+}
+
+func TestDiffFlag(t *testing.T) {
+	for args, want := range map[string]diffFlag{
+		"":           {},
+		"-diff":      {set: true},
+		"-diff=main": {set: true, rev: "main"},
+		"-diff=true": {set: true},
+	} {
+		var d diffFlag
+		fs := flag.NewFlagSet("", flag.ContinueOnError)
+		fs.Var(&d, "diff", "")
+		if err := fs.Parse(strings.Fields(args)); err != nil {
+			t.Fatal(err)
+		}
+		if d != want {
+			t.Errorf("%q: got %+v, want %+v", args, d, want)
+		}
 	}
 }

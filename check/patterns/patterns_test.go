@@ -63,7 +63,7 @@ func TestPatternsIR(t *testing.T) {
 				{Name: "Namespace", Kind: "class", Methods: []string{"Help"}, NameSpan: span("a.syn", 10)},
 			},
 			LangFindings: []vibekill.LangFinding{
-				{Check: "empty-catch", Span: span("a.syn", 11), Msg: "catch block swallows error without handling it"},
+				{Check: "empty-catch", Span: span("a.syn", 11), Msg: "catch block swallows error without handling it: handle it or rethrow it"},
 			},
 		},
 		"b.syn": {
@@ -87,14 +87,14 @@ func TestPatternsIR(t *testing.T) {
 		got = append(got, f.Check+":"+f.Msg)
 	}
 	want := []string{
-		"util-package:package name utils says nothing about its contents",
+		"util-package:package name utils says nothing about its contents: move each part to the package it belongs to",
 		"getter:getter GetName only returns a field: name it Name",
-		"pass-through:Forward only passes its parameters on to another function",
+		"pass-through:Forward only passes its parameters on to another function: call that one directly",
 		"single-use-func:tiny is short and called from one place only: inline it",
-		"literal-constructor:newFoo only returns a struct literal",
-		"one-impl-interface:interface Store has one implementation in the repository, SqlStore",
+		"literal-constructor:newFoo only returns a struct literal: write the literal where it is used",
+		"one-impl-interface:interface Store has one implementation in the repository, SqlStore: use the type unless callers need to swap it",
 		"empty-type-methods:Namespace is an empty class with methods: plain functions may do",
-		"empty-catch:catch block swallows error without handling it",
+		"empty-catch:catch block swallows error without handling it: handle it or rethrow it",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

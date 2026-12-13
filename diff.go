@@ -24,6 +24,16 @@ type Changed struct {
 // merge base of base and HEAD. Untracked files count as new. It runs git in
 // the current directory.
 func ChangedSince(base string) (*Changed, error) {
+	mergeBase, err := git("merge-base", base, "HEAD")
+	if err != nil {
+		return nil, err
+	}
+	return ChangedFrom(strings.TrimSpace(string(mergeBase)))
+}
+
+// ChangedFrom returns the lines of the working tree that differ from commit,
+// such as a snapshot of the working tree that is not an ancestor of HEAD.
+func ChangedFrom(commit string) (*Changed, error) {
 	top, err := git("rev-parse", "--show-toplevel")
 	if err != nil {
 		return nil, err
@@ -32,16 +42,12 @@ func ChangedSince(base string) (*Changed, error) {
 	if real, err := filepath.EvalSymlinks(root); err == nil {
 		root = real
 	}
-	mergeBase, err := git("merge-base", base, "HEAD")
-	if err != nil {
-		return nil, err
-	}
 	c := &Changed{
 		lines: map[string]map[int]bool{},
 		dirs:  map[string]bool{},
 		paths: map[string]string{},
 		root:  root,
-		base:  strings.TrimSpace(string(mergeBase)),
+		base:  commit,
 	}
 	diff, err := git("-c", "core.quotePath=false", "diff", "-U0", "--no-color", "--no-ext-diff",
 		"--src-prefix=a/", "--dst-prefix=b/", c.base)

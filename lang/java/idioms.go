@@ -53,7 +53,7 @@ func (p *parser) checkAnnotation(anno *gotreesitter.Node) {
 		p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
 			Check: "nolint",
 			Span:  ts.Span(p.path, anno),
-			Msg:   "linter is silenced: " + anno.Text(p.src),
+			Msg:   "linter is silenced by " + anno.Text(p.src) + ": fix what it reports",
 		})
 		return
 	}
@@ -65,14 +65,14 @@ func (p *parser) checkAnnotation(anno *gotreesitter.Node) {
 		p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
 			Check: "skip-test",
 			Span:  ts.Span(p.path, anno),
-			Msg:   "test is skipped",
+			Msg:   "test is skipped: fix it or delete it",
 		})
 	case "Test":
 		if p.hasDisabledTestArg(anno) {
 			p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
 				Check: "skip-test",
 				Span:  ts.Span(p.path, anno),
-				Msg:   "test is skipped",
+				Msg:   "test is skipped: fix it or delete it",
 			})
 		}
 	}
@@ -155,7 +155,7 @@ func (p *parser) checkFailedTo(expr *gotreesitter.Node) {
 				p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
 					Check: "failed-to",
 					Span:  ts.Span(p.path, expr),
-					Msg:   `error message starts with "failed to"`,
+					Msg:   `error message starts with "failed to": say only what was being done, such as "open config"`,
 				})
 			}
 		}

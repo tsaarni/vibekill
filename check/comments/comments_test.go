@@ -134,10 +134,10 @@ func TestCommentsIR(t *testing.T) {
 	caps := vibekill.Capabilities{HasPackageDoc: true, DocRequiresNamePrefix: true, RequireExportedTypeDoc: true}
 	got := runSynth(t, caps, files, cfg)
 	want := []string{
-		"package-doc:package demo has no package comment",
+		"package-doc:package demo has no package comment: say what the package is for",
 		"separator:comment draws a separator line: let the code structure show the sections",
 		"doc:exported Work has no doc comment: say what it does for the caller",
-		"restate:comment repeats the code on the next line",
+		"restate:comment repeats the code on the next line: delete it",
 		"doc:doc comment of GetUserName should start with GetUserName",
 		"restate:doc comment repeats the names in the declaration: say what it is for",
 		"doc:exported type Store has no doc comment: say what it is for",

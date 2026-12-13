@@ -25,10 +25,10 @@ func pkgDoc(p *vibekill.Pass) {
 	for _, name := range names {
 		switch d := docs[name]; {
 		case len(d) == 0:
-			p.Report(first[name].Span, "package %s has no package comment", name)
+			p.Report(first[name].Span, "package %s has no package comment: say what the package is for", name)
 		case len(d) > 1:
 			for _, f := range d[1:] {
-				p.Report(f.Doc.Span, "package %s has a package comment in more than one file", name)
+				p.Report(f.Doc.Span, "package %s has a package comment in more than one file: keep one", name)
 			}
 		}
 	}
