@@ -516,13 +516,13 @@ func extractClass(decl, outer *gotreesitter.Node, lang *gotreesitter.Language, f
 	}
 
 	typ := &vibekill.Type{
-		Name:       name,
-		Kind:       "class",
-		Span:       ts.Span(filePath, outer),
-		NameSpan:   ts.Span(filePath, nameNode),
-		Doc:        doc,
-		Exported:   exp,
-		DeclIdents: collectClassHeaderIdents(decl, lang, src),
+		Name:          name,
+		Kind:          "class",
+		Span:          ts.Span(filePath, outer),
+		NameSpan:      ts.Span(filePath, nameNode),
+		Doc:           doc,
+		Exported:      exp,
+		DeclIdents:    collectClassHeaderIdents(decl, lang, src),
 		Fields:        fields,
 		Methods:       methods,
 		Implements:    impls,

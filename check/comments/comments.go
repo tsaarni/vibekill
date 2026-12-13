@@ -23,12 +23,9 @@ type DocConfig struct {
 	ExportedLines int `yaml:"exported-lines"`
 }
 
-// LengthConfig holds the max words of a comment by its place.
+// LengthConfig holds the max words of a comment inside a function body.
 type LengthConfig struct {
-	Doc        int `yaml:"doc"`
-	ComplexDoc int `yaml:"complex-doc"`
-	PackageDoc int `yaml:"package-doc"`
-	Body       int `yaml:"body"`
+	Words int `yaml:"words"`
 }
 
 // DensityConfig holds the max comment lines per code line inside functions.
@@ -43,7 +40,7 @@ type DensityConfig struct {
 func Default() Config {
 	return Config{
 		Doc:     DocConfig{Complexity: 20, Lines: 80, ExportedLines: 8},
-		Length:  LengthConfig{Doc: 30, ComplexDoc: 60, PackageDoc: 80, Body: 25},
+		Length:  LengthConfig{Words: 25},
 		Density: DensityConfig{Func: 0.25, File: 0.10, FreeLines: 2, FileMinLines: 40},
 	}
 }
@@ -53,7 +50,7 @@ func Checks(cfg Config) []vibekill.Check {
 	return []vibekill.Check{
 		{Name: "package-doc", Doc: "package has no package comment", Run: pkgDoc},
 		{Name: "doc", Doc: "complex, long or large exported function has no doc comment", Run: cfg.doc},
-		{Name: "comment-length", Doc: "comment has more words than the limit for its place", Run: cfg.length},
+		{Name: "comment-length", Doc: "comments in code are long by habit", Run: cfg.length},
 		{Name: "comment-density", Doc: "too many comment lines per code line in a function or file", Run: cfg.density},
 		{Name: "restate", Doc: "comment only repeats the name or code next to it", Run: restate},
 		{Name: "separator", Doc: "banner or divider comment such as // ----- or // === Section ===", Run: separator},

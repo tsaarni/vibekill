@@ -9,7 +9,7 @@ go run github.com/tsaarni/vibekill/cmd/vibekill@latest -diff HEAD ./...
 ```
 
 ```text
-net/flow.go:9:1: error: comment has 35 words, max 30 (comment-length)
+net/flow.go:21:3: error: comment has 41 words, max 25; 4 of 5 code comments in this change are long: shorten them (comment-length)
 
 Hints may be false positives. Judge each one and change the code only where it makes the code better.
 net/flow.go:12:6: hint: Flow looks like addrPort at net/addr.go:9 (0.72, both call .Unmap, netip.AddrFromSlice, netip.AddrPortFrom): reuse it if it does the same (similar-func)

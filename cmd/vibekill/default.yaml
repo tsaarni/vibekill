@@ -10,9 +10,9 @@
 checks:
   # Comments.
   package-doc: error
-  doc: error
+  doc: hint
   comment-length: error
-  comment-density: error
+  comment-density: hint
   restate: error
   separator: error
 
@@ -53,11 +53,8 @@ settings:
     complexity: 20        #   this cyclomatic complexity,
     lines: 80             #   this many lines,
     exported-lines: 8     #   or this many lines and is exported
-  comment-length:         # max words
-    doc: 30
-    complex-doc: 60       # doc comment of a function that needs one (see doc)
-    package-doc: 80
-    body: 25              # comment inside a function
+  comment-length:         # comments inside function bodies
+    words: 25             # long above this; reported when long ones recur
   comment-density:        # max comment lines per code line inside functions
     func: 0.25
     file: 0.10

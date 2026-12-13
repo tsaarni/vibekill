@@ -57,12 +57,12 @@ func TestReuseIR(t *testing.T) {
 	}
 	funcs = append(funcs,
 		&vibekill.Func{
-			Name:     "writeErr",
-			HasBody:  true,
+			Name:      "writeErr",
+			HasBody:   true,
 			StmtCount: 1,
-			NameSpan: span(100),
-			Span:     span(100),
-			Calls:    []vibekill.Call{{CalleeKey: "http.Error", Span: span(100)}},
+			NameSpan:  span(100),
+			Span:      span(100),
+			Calls:     []vibekill.Call{{CalleeKey: "http.Error", Span: span(100)}},
 		},
 		&vibekill.Func{
 			Name:     "handle",

@@ -104,12 +104,10 @@ func TestCommentsBadGo(t *testing.T) {
 		`bad.go:9:2: comment repeats the code on the next line (restate)`,
 		`bad.go:11:2: comment repeats the code on the next line (restate)`,
 		`bad.go:13:3: comment repeats the code on the next line (restate)`,
-		`bad.go:16:2: comment has 35 words, max 25 (comment-length)`,
 		`bad.go:21:2: comment repeats the code on the next line (restate)`,
 		`bad.go:27:1: complicated has complexity 8 and 17 lines: add a doc comment that explains what is not obvious (doc)`,
 		`bad.go:45:6: exported type Server has no doc comment: say what it is for (doc)`,
 		`bad.go:49:1: doc comment repeats the names in the declaration: say what it is for (restate)`,
-		`bad.go:54:1: comment has 34 words, max 30 (comment-length)`,
 		`bad.go:54:1: doc comment of Serve should start with Serve (doc)`,
 		`bad.go:65:1: exported Send has no doc comment: say what it does for the caller (doc)`,
 		`bad.go:69:1: narrated has 7 comment lines for 7 code lines (1.00), max 0.25: comment only what the code cannot say (comment-density)`,
@@ -390,11 +388,12 @@ func helper() { Dial() }
 	}
 }
 
-func TestCommentLengthSkipsLicenseHeader(t *testing.T) {
-	long := strings.Repeat("word ", 40)
-	src := "// Copyright 2024 The Authors. Licensed under the Apache License.\n// " + long + "\n\n" +
-		"// Package p does a thing.\npackage p\n\n" +
-		"// Copyright notes " + long + "\nfunc F() {}\n"
+func TestCommentLengthInCode(t *testing.T) {
+	long := strings.Repeat("word ", 30)
+	src := "// Package p does a thing.\npackage p\n\n" +
+		"// F " + long + "\nfunc F() {\n\t// " + long + "\n\tprintln()\n\t// " + long + "\n\tprintln()\n}\n\n" +
+		"// T " + long + "\ntype T struct {\n\t// " + long + "\n\tA int\n}\n\n" +
+		"func G() {\n\t// " + long + "\n\tprintln()\n}\n"
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "p.go"), []byte(src), 0o644); err != nil {
 		t.Fatal(err)
@@ -406,10 +405,11 @@ func TestCommentLengthSkipsLicenseHeader(t *testing.T) {
 	var got []string
 	for _, f := range r.Findings {
 		if f.Check == "comment-length" {
-			got = append(got, f.Pos.String())
+			got = append(got, filepath.Base(f.Pos.String()))
 		}
 	}
-	if len(got) != 1 || !strings.HasSuffix(got[0], "p.go:7:1") {
-		t.Fatalf("comment-length findings = %v, want only the doc of F at line 7", got)
+	want := []string{"p.go:6:2", "p.go:8:2", "p.go:19:2"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("comment-length findings = %v, want the comments in F and G but not docs or fields %v", got, want)
 	}
 }

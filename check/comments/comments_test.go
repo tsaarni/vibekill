@@ -136,7 +136,6 @@ func TestCommentsIR(t *testing.T) {
 	want := []string{
 		"package-doc:package demo has no package comment",
 		"separator:comment draws a separator line: let the code structure show the sections",
-		"comment-length:comment has 35 words, max 30",
 		"doc:exported Work has no doc comment: say what it does for the caller",
 		"restate:comment repeats the code on the next line",
 		"doc:doc comment of GetUserName should start with GetUserName",
@@ -145,5 +144,41 @@ func TestCommentsIR(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestCommentLengthRecurs(t *testing.T) {
+	long := strings.Repeat("word ", 31)
+	file := func(longs, shorts int) *vibekill.File {
+		fn := &vibekill.Func{Name: "f"}
+		for i := range longs + shorts {
+			text := "short"
+			if i < longs {
+				text = long
+			}
+			fn.Comments = append(fn.Comments, &vibekill.CommentGroup{Span: span("x", 10*i+1, 10*i+1), Text: text})
+		}
+		return &vibekill.File{Funcs: []*vibekill.Func{fn}, Comments: fn.Comments}
+	}
+	cfg := comments.Default()
+	for _, tc := range []struct {
+		name          string
+		longs, shorts int
+		want          int
+	}{
+		{"one long comment is fine", 1, 0, 0},
+		{"two are not yet a habit", 2, 0, 0},
+		{"three of four are", 3, 1, 3},
+		{"three of seven are not", 3, 4, 0},
+	} {
+		var got []string
+		for _, f := range runSynth(t, vibekill.Capabilities{}, map[string]*vibekill.File{"a.syn": file(tc.longs, tc.shorts)}, cfg) {
+			if strings.HasPrefix(f, "comment-length:") {
+				got = append(got, f)
+			}
+		}
+		if len(got) != tc.want {
+			t.Errorf("%s: got %d findings %v, want %d", tc.name, len(got), got, tc.want)
+		}
 	}
 }

@@ -12,9 +12,9 @@ import (
 	"github.com/tsaarni/vibekill"
 	"github.com/tsaarni/vibekill/check/api"
 	"github.com/tsaarni/vibekill/check/comments"
-	"github.com/tsaarni/vibekill/lang/typescript"
 	"github.com/tsaarni/vibekill/check/patterns"
 	"github.com/tsaarni/vibekill/check/reuse"
+	"github.com/tsaarni/vibekill/lang/typescript"
 )
 
 func writeFiles(t *testing.T, dir string, files map[string]string) {
@@ -408,11 +408,9 @@ func TestCommentsBadTSFixture(t *testing.T) {
 		`bad.ts:7:2: comment repeats the code on the next line (restate)`,
 		`bad.ts:9:2: comment repeats the code on the next line (restate)`,
 		`bad.ts:11:3: comment repeats the code on the next line (restate)`,
-		`bad.ts:14:2: comment has 35 words, max 25 (comment-length)`,
 		`bad.ts:19:2: comment repeats the code on the next line (restate)`,
 		`bad.ts:24:1: complicated has complexity 8 and 17 lines: add a doc comment that explains what is not obvious (doc)`,
 		`bad.ts:46:1: doc comment repeats the names in the declaration: say what it is for (restate)`,
-		`bad.ts:53:1: comment has 35 words, max 30 (comment-length)`,
 		`bad.ts:63:1: exported send has no doc comment: say what it does for the caller (doc)`,
 		`bad.ts:67:1: narrated has 7 comment lines for 7 code lines (1.00), max 0.25: comment only what the code cannot say (comment-density)`,
 		`bad.ts:72:2: comment repeats the code on the next line (restate)`,
