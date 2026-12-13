@@ -1,6 +1,6 @@
 # vibekill
 
-`vibekill` checks Go, TypeScript and Java code for the habits of coding agents: long comments in code, code regenerated instead of reused, functions and files that keep growing, swallowed errors and silenced linters. It parses with Tree-sitter ([`gotreesitter`](https://github.com/odvcencio/gotreesitter)) and runs after each change, on the lines that changed. On [the example](cmd/vibekill/testdata/example), `vibekill -v` prints:
+`vibekill` checks Go, TypeScript (including TSX) and Java code for the habits of coding agents: long comments in code, code regenerated instead of reused, functions and files that keep growing, swallowed errors and silenced linters. It parses with Tree-sitter ([`gotreesitter`](https://github.com/odvcencio/gotreesitter)), checks a repository that mixes these languages in one run, and runs after each change, on the lines that changed. On [the example](cmd/vibekill/testdata/example), `vibekill -v` prints:
 
 ```text
 net/flow.go:12:3: error: comment has 30 words, max 25; 3 of 4 code comments in this file are long: shorten them (comment-length)
@@ -31,70 +31,72 @@ go run github.com/tsaarni/vibekill/cmd/vibekill@latest -diff
 
 The workflow is in the agent skill [skills/vibekill/SKILL.md](skills/vibekill/SKILL.md).
 
-Errors make the exit code 1; hints never fail. Each check is `error`, `hint` or `off` in `.vibekill.yaml`, and the thresholds are set there too. `vibekill -checks` lists the checks and `vibekill -defaults` prints the default configuration ([default.yaml](cmd/vibekill/default.yaml)).
+Errors make the exit code 1; hints never fail. Each check is `error`, `hint` or `off` in `.vibekill.yaml`, and the thresholds are set there too. `vibekill -checks` lists the checks and `vibekill -defaults` prints the default configuration ([default.yaml](cmd/vibekill/default.yaml)). `-lang go,ts` checks only the languages given.
 
 ## Checks
 
-Comments:
+Each check reports `error` (fails the run) or `hint` (worth a look, may be a false positive) by default. With `-diff`, a finding counts only if a line it covers changed. Limits are set in `.vibekill.yaml`; `vibekill -defaults` prints them.
 
-| Check | Default | Finds |
+### Comments
+
+| Check | Default | What it reports, and why |
 |---|---|---|
-| `comment-length` | error | long comments inside function bodies, when they recur |
-| `restate` | error | comments that repeat the code below or the names they document |
-| `separator` | error | banner and divider comments |
-| `package-doc` | error | packages without a package comment |
-| `comment-density` | hint | more comment lines than code needs |
-| `doc` | hint | exported, long or complex functions and types without a doc comment |
-| `file-doc` | hint | files without a comment at the top that says what they are about |
+| `comment-length` | error | Long comments inside function bodies, once several of them make up half or more of the comments in the file (with `-diff`: in the change). One long comment can be needed; long comments everywhere are a habit. Doc comments are not counted. |
+| `restate` | error | A one-line comment whose words only repeat the statement below it (`// increment count` above `count++`), or a doc comment that only repeats the names in its declaration (`// GetUser gets the user`). They add reading without adding information. |
+| `separator` | error | Banner and divider comments such as `// ---------` or `// ===== Helpers =====`. Files, types and functions show the sections already. |
+| `package-doc` | error | Go only: a package without a package comment, or with one in more than one file. |
+| `comment-density` | hint | A function, or the functions of a file, with more comment lines per code line than the limit. A few comment lines are always allowed, and small files are not measured as a whole. |
+| `doc` | hint | No doc comment on a complex or long function, or on an exported function that is more than a few lines (or has no body). In Go also an exported type without a doc, and an exported name whose doc doesn't start with the name. Overrides and well-known methods such as `String` and `Close` are exempt. |
+| `file-doc` | hint | A file without a comment at the top saying what it is about. License headers and tool directives don't count; a doc comment on the file's only type does. |
 
-Reuse:
+### Reuse
 
-| Check | Default | Finds |
+These compare every function with all others of the same language in the run, so they find a copy in a distant package.
+
+| Check | Default | What it reports, and why |
 |---|---|---|
-| `copied-func` | hint | functions that copy or nearly copy another |
-| `copied-block` | hint | runs of lines that repeat in another function, with names renamed or not |
-| `similar-func` | hint | functions that call the same rare functions as one the repository has |
-| `wrapper-bypass` | hint | direct calls to a function the repository mostly calls through a wrapper |
+| `copied-func` | hint | A function whose tokens equal another function's, or that nearly copies a function of the same name. Agents tend to write a small helper again in each file that needs it. Where it reports, `similar-func`, `copied-block` and `single-use-func` stay quiet. |
+| `copied-block` | hint | A run of lines, over the length limit, that repeats in another function, also when names are renamed. Move the shared part into one function. |
+| `similar-func` | hint | A function, or a branch of one, that calls mostly the same functions as an existing function, weighted so that rare calls count more than common ones like `fmt.Errorf`. A strong sign the same job was written twice. |
+| `wrapper-bypass` | hint | A direct call to a function that the repository calls through a short wrapper far more often, so the wrapper's extra work (logging, defaults, error wrapping) is skipped here. |
 
-Size, as ratchets: with `-diff` they report only growth.
+### Size
 
-| Check | Default | Finds |
+These are ratchets: with `-diff` they report only a file, type or function that is over the limit and grew in the change, so code that is already big doesn't block unrelated work.
+
+| Check | Default | What it reports, and why |
 |---|---|---|
-| `big-file` | hint | files over 800 lines |
-| `big-type` | hint | structs and classes over 40 methods, with method groups to move out |
-| `big-func` | hint | functions over complexity 40, not counting nested functions and counting a switch once |
+| `big-file` | hint | A file over the line limit. Move a part that belongs together, such as a type and its functions, to its own file. |
+| `big-type` | hint | A struct or class over the method limit, with a suggestion of method groups to move to their own type. |
+| `big-func` | hint | A function over the cyclomatic complexity limit, not counting nested functions and counting a `switch` once. Give its separate jobs their own functions. |
 
-Structure:
+### Structure
 
-| Check | Default | Finds |
+| Check | Default | What it reports, and why |
 |---|---|---|
-| `long-condition` | hint | `if`, loop and case conditions of more than 4 terms joined with `&&` or `\|\|` |
-| `param-clump` | hint | parameter types that several functions take together, which belong in one struct |
-| `empty-args` | hint | calls that leave several arguments of a long parameter list nil or null |
-| `one-impl-interface` | hint | interfaces with one implementation |
-| `empty-type-methods` | hint | empty structs or classes with methods, used as namespaces |
-| `pass-through` | hint | functions that only pass their parameters on to another |
-| `getter` | hint | `GetX` methods that only return a field |
-| `literal-constructor` | hint | `newX` functions that only return a struct literal |
-| `util-package` | hint | packages named util, helper, common or similar |
-| `api-new` | hint | new exported names that no other package uses |
-| `single-use-func` | off | short functions called from one place |
+| `long-condition` | hint | An `if`, loop or `case` condition joining more terms than the limit with `&&` or `\|\|`. Name what it checks with a function or variables. Returned expressions are not counted. |
+| `param-clump` | hint | A group of parameter types that many free functions all take. The group is one concept and belongs in a struct. |
+| `empty-args` | hint | A call to a function with a long parameter list that passes several arguments as `nil`, `null` or `undefined`. Give it an options struct or split it. |
+| `one-impl-interface` | hint | An interface with exactly one implementing type (in Go, in the same package; elsewhere in the run). Use the type itself unless callers need to swap it. |
+| `empty-type-methods` | hint | A struct or class without fields that has methods but implements no interface, used only as a namespace. Plain functions do the same. |
+| `pass-through` | hint | A function whose body only calls another function with its own parameters. Callers can call that one directly. |
+| `getter` | hint | Go only: a method `GetX` that only returns field `X`. Go names it `X`. |
+| `literal-constructor` | hint | Go only: an unexported `newX` function that only returns a struct literal. Write the literal where it is used. |
+| `util-package` | hint | A package (Go, Java) or file (TypeScript) named exactly `util`, `utils`, `helper`, `helpers`, `common` or `misc`. The name says nothing about the contents, so unrelated code collects there. Move each part to the package it belongs to. |
+| `api-new` | hint | Only with `-diff`: a new exported name in a package that other packages import, which no other package uses yet. Unexport it unless it is meant as API. |
+| `single-use-func` | off | A short unexported function without branches that is called from one place. Off by default because a named helper often reads better than its body inlined. |
 
-Errors and tests:
+### Errors and tests
 
-| Check | Default | Finds |
+| Check | Default | What it reports, and why |
 |---|---|---|
-| `empty-catch` | hint | catch blocks that swallow the error |
-| `blank-err` | hint | errors assigned to `_` |
-| `log-and-return` | hint | errors both logged and returned, so they are reported twice |
-| `failed-to` | hint | error messages starting with "failed to", which pile up when wrapped |
-| `recover` | hint | recovered panics |
-| `nolint` | hint | linters and type checkers silenced with a directive |
-| `skip-test` | hint | skipped tests |
-
-## Languages
-
-Go (`.go`), TypeScript and TSX (`.ts`, `.tsx`, not `.d.ts`), and Java (`.java`). A mixed repository is checked in one run, each language on its own; `-lang go,ts` restricts it.
+| `empty-catch` | hint | TypeScript, Java: a `catch` block with no statements, which hides the error. |
+| `blank-err` | hint | Go: `_ = err`, which throws away an error that was already checked for. |
+| `log-and-return` | hint | An error that is logged and then returned (Go) or rethrown (TypeScript, Java). Each layer that does this logs it again. Log it only where it is handled. |
+| `failed-to` | hint | An error message starting with "failed to". Wrapped a few times it reads "failed to load: failed to open: failed to read". Say only what was being done, such as "open config". |
+| `recover` | hint | Go: a call to `recover()`. Return an error instead, unless this is a crash boundary such as a server's request handler. |
+| `nolint` | hint | A directive that silences a linter or type checker: `//nolint`, `//lint:ignore`, `eslint-disable`, `@ts-ignore`, `@ts-expect-error`, `@SuppressWarnings`, `NOSONAR` and similar. Fix what the tool reports. |
+| `skip-test` | hint | A skipped test: `t.Skip`, `it.skip`, `describe.skip`, `@Disabled`, `@Ignore` and similar. Fix the test or delete it. |
 
 ## Architecture
 
