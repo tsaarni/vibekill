@@ -22,7 +22,7 @@ func wrapperBypass(p *vibekill.Pass, ix *index) {
 		}
 	}
 	for _, w := range ix.fns {
-		if (w.ir.IsMethod && !w.ir.IsStatic) || w.ir.StmtCount > maxWrapperStmts || callCounts[w.key] < minWrapperUses {
+		if (w.ir.IsMethod && !w.ir.IsStatic) || w.ir.StmtCount > maxWrapperStmts || callCounts[w.key] < minWrapperUses || !wrapsOne(w) {
 			continue
 		}
 		for c := range w.calls {
@@ -51,4 +51,17 @@ func wrapperBypass(p *vibekill.Pass, ix *index) {
 			}
 		}
 	}
+}
+
+// wrapsOne reports whether w calls one function besides itself, not counting
+// method calls such as err.Error(). A function that prints and exits wraps
+// neither call.
+func wrapsOne(w *fn) bool {
+	n := 0
+	for c := range w.calls {
+		if c != w.key && !strings.HasPrefix(c, ".") {
+			n++
+		}
+	}
+	return n == 1
 }

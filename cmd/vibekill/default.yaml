@@ -36,6 +36,7 @@ checks:
   recover: hint
 
   # Repeated code, compared across the whole run.
+  copied-func: hint
   similar-func: hint
   wrapper-bypass: hint
 

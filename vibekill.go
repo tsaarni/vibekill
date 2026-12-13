@@ -18,6 +18,9 @@ type Check struct {
 	Doc  string
 	Run  func(*Pass)
 	Repo bool // run once per language with all files of that language
+	// Replaces lists checks whose findings inside this check's findings are
+	// dropped, as this check gives better advice there.
+	Replaces []string
 }
 
 // Finding is one problem reported by a check. It spans from Pos to End inside
@@ -228,6 +231,7 @@ func Run(roots []string, langs []Language, checks []Check, changed *Changed) (*R
 		}
 	}
 
+	r.Findings = dropReplaced(r.Findings, checks)
 	if changed != nil {
 		r.filter(changed.Has)
 	}
@@ -241,6 +245,33 @@ func Run(roots []string, langs []Language, checks []Check, changed *Changed) (*R
 		)
 	})
 	return r, nil
+}
+
+// dropReplaced removes findings that lie inside a finding of a check that
+// lists their check in Replaces.
+func dropReplaced(findings []Finding, checks []Check) []Finding {
+	replaces := map[string][]string{}
+	for _, c := range checks {
+		replaces[c.Name] = c.Replaces
+	}
+	var over []Finding
+	for _, f := range findings {
+		if len(replaces[f.Check]) > 0 {
+			over = append(over, f)
+		}
+	}
+	if len(over) == 0 {
+		return findings
+	}
+	return slices.DeleteFunc(findings, func(f Finding) bool {
+		for _, o := range over {
+			if o.Pos.File == f.Pos.File && o.Pos.Offset <= f.Pos.Offset && f.Pos.Offset < o.End.Offset &&
+				slices.Contains(replaces[o.Check], f.Check) {
+				return true
+			}
+		}
+		return false
+	})
 }
 
 func anySkipDir(langs []Language, name string) bool {

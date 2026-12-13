@@ -56,6 +56,7 @@ func extractMethod(d *gotreesitter.Node, typeName string, typeExported, isInterf
 	stmts := blockStmts(body, lang)
 	fn.StmtCount = len(stmts)
 	fn.Complexity = calcComplexity(body, lang, src)
+	fn.Tokens = ts.Tokens(d.ChildByFieldName("parameters", lang), body, lang, src, params)
 
 	fn.Comments = ts.BodyComments(f.Comments, ts.Span(filePath, body))
 	ts.MarkCodeLines(stmts, lang, isCommentNode, fn.CodeLines)

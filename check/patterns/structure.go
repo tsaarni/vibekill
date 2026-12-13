@@ -4,11 +4,17 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/tsaarni/vibekill"
 )
 
-const maxInlineStmts = 2
+// A function is short enough to inline if it has at most maxInlineStmts
+// top-level statements and maxInlineLines lines; a switch is one statement.
+const (
+	maxInlineStmts = 2
+	maxInlineLines = 8
+)
 
 func getter(p *vibekill.Pass) {
 	for _, f := range code(p.Files) {
@@ -32,6 +38,7 @@ func passThrough(p *vibekill.Pass) {
 
 func singleUseFunc(p *vibekill.Pass) {
 	caps := p.Lang.Caps()
+	called := calledNames(p.Files)
 	for _, f := range code(p.Files) {
 		idents := p.Idents
 		if caps.FileScopedUnexported {
@@ -44,11 +51,26 @@ func singleUseFunc(p *vibekill.Pass) {
 			if fn.IsMethod && !(caps.SingleUsePrivateMethods && fn.Private) {
 				continue
 			}
-			if fn.StmtCount <= maxInlineStmts && idents[fn.Name] == 2 {
+			// A function referenced once but never called is passed as a
+			// value, such as a check registered in a table: nothing to inline.
+			if fn.StmtCount <= maxInlineStmts && fn.Lines <= maxInlineLines && idents[fn.Name] == 2 && called[fn.Name] {
 				p.Report(fn.NameSpan, "%s is short and called from one place only: inline it", fn.Name)
 			}
 		}
 	}
+}
+
+// calledNames returns the last name segment of every callee in files.
+func calledNames(files []*vibekill.File) map[string]bool {
+	out := map[string]bool{}
+	for _, f := range files {
+		for _, fn := range f.Funcs {
+			for _, c := range fn.Calls {
+				out[c.CalleeKey[strings.LastIndex(c.CalleeKey, ".")+1:]] = true
+			}
+		}
+	}
+	return out
 }
 
 func oneImplInterface(p *vibekill.Pass) {
@@ -96,9 +118,21 @@ func checkInterfaces(p *vibekill.Pass, files []*vibekill.File, scope string) {
 func emptyTypeMethods(p *vibekill.Pass) {
 	files := code(p.Files)
 	methods, _ := typeMethodsAndImpls(files)
+	var ifaces [][]string
 	for _, f := range files {
 		for _, t := range f.Types {
-			if (t.Kind == "struct" || t.Kind == "class") && t.FieldCount == 0 && !t.HasSuperclass && len(t.Implements) == 0 && len(methods[t.Name]) > 0 {
+			if t.Kind == "interface" && len(t.Methods) > 0 {
+				ifaces = append(ifaces, t.Methods)
+			}
+		}
+	}
+	implements := func(name string) bool {
+		return slices.ContainsFunc(ifaces, func(want []string) bool { return hasAll(methods[name], want) })
+	}
+	for _, f := range files {
+		for _, t := range f.Types {
+			if (t.Kind == "struct" || t.Kind == "class") && t.FieldCount == 0 && !t.HasSuperclass && len(t.Implements) == 0 &&
+				len(methods[t.Name]) > 0 && !implements(t.Name) {
 				p.Report(t.NameSpan, "%s is an empty %s with methods: plain functions may do", t.Name, t.Kind)
 			}
 		}

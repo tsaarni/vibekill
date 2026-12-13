@@ -10,7 +10,7 @@ func Checks() []vibekill.Check {
 		{Name: "pass-through", Doc: "function that only calls another with the same arguments", Run: passThrough},
 		{Name: "single-use-func", Doc: "short unexported function called from one place only, which could be inlined", Run: singleUseFunc},
 		{Name: "one-impl-interface", Doc: "interface with one implementation", Repo: true, Run: oneImplInterface},
-		{Name: "empty-type-methods", Doc: "empty struct or class with methods, used as a namespace", Run: emptyTypeMethods},
+		{Name: "empty-type-methods", Doc: "empty struct or class with methods, used as a namespace", Repo: true, Run: emptyTypeMethods},
 		{Name: "literal-constructor", Doc: "unexported newX function that only returns a struct literal", Run: literalConstructor},
 		{Name: "util-package", Doc: "package or module named util, helper, common, misc or similar", Run: utilPackage},
 		{Name: "log-and-return", Doc: "error is logged and also returned or rethrown, so it gets reported twice", Run: langCheck("log-and-return")},

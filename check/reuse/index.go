@@ -1,6 +1,7 @@
 // Package reuse finds code that may repeat code the repository already has:
-// functions that call the same rare external functions as another, and direct
-// calls to a function that the repository usually calls through a wrapper.
+// copied functions, functions that call the same rare external functions as
+// another, and direct calls to a function that the repository usually calls
+// through a wrapper.
 package reuse
 
 import (
@@ -32,6 +33,7 @@ func Checks() []vibekill.Check {
 	}
 	return []vibekill.Check{
 		{Name: "similar-func", Doc: "function that looks like one the repository already has", Repo: true, Run: func(p *vibekill.Pass) { similar(p, get(p)) }},
+		{Name: "copied-func", Doc: "function that copies or nearly copies another function in the repository", Repo: true, Replaces: []string{"similar-func", "single-use-func"}, Run: copied},
 		{Name: "wrapper-bypass", Doc: "direct call to a function that the repository mostly calls through a short wrapper", Repo: true, Run: func(p *vibekill.Pass) { wrapperBypass(p, get(p)) }},
 	}
 }

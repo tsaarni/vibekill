@@ -51,7 +51,7 @@ func TestPatternsIR(t *testing.T) {
 			Idents:      map[string]int{"tiny": 2, "unusedHook": 1},
 			Funcs: []*vibekill.Func{
 				{Name: "GetName", GetterField: "Name", NameSpan: span("a.syn", 2)},
-				{Name: "Forward", PassThrough: true, NameSpan: span("a.syn", 3)},
+				{Name: "Forward", PassThrough: true, NameSpan: span("a.syn", 3), Calls: []vibekill.Call{{CalleeKey: ".tiny"}}},
 				{Name: "tiny", Private: true, IsMethod: true, HasBody: true, StmtCount: 1, NameSpan: span("a.syn", 4)},
 				{Name: "unusedHook", Private: true, IsMethod: true, HasBody: true, StmtCount: 1, NameSpan: span("a.syn", 5)},
 				{Name: "newFoo", ReturnsLiteral: true, NameSpan: span("a.syn", 6)},

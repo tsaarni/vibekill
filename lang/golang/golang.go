@@ -57,7 +57,8 @@ var interfaceMethods = map[string]bool{
 }
 
 var genericPackages = map[string]bool{
-	"cmp": true, "errors": true, "fmt": true, "maps": true, "slices": true, "sort": true,
+	"bytes": true, "cmp": true, "errors": true, "fmt": true, "maps": true, "path": true,
+	"path/filepath": true, "slices": true, "sort": true, "strconv": true, "strings": true,
 }
 
 var goLang = gogrammar.Language()

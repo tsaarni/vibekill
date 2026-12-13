@@ -60,6 +60,11 @@ func extractFuncNode(d, outer *gotreesitter.Node, name, receiver string, nameSpa
 		fn.StmtCount = 1
 	}
 	fn.Complexity = calcComplexity(body, lang, src)
+	paramsNode := d.ChildByFieldName("parameters", lang)
+	if paramsNode == nil {
+		paramsNode = d.ChildByFieldName("parameter", lang)
+	}
+	fn.Tokens = ts.Tokens(paramsNode, body, lang, src, params)
 
 	fn.Comments = ts.BodyComments(f.Comments, ts.Span(filePath, body))
 	isComment := func(t string) bool { return t == "comment" }

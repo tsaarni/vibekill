@@ -241,6 +241,67 @@ export function handle(): void {
 	}
 }
 
+func TestCopiedFuncTS(t *testing.T) {
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{
+		"a/dock.ts": `export function onKey(e: KeyboardEvent): boolean {
+	return isEditable(e.target);
+}
+
+function isEditable(target: EventTarget | null): boolean {
+	return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA)$/.test(target.tagName));
+}
+
+function formatPayload(value: unknown): string {
+	if (typeof value === "string") return value;
+	return JSON.stringify(value, null, 2);
+}
+`,
+		"b/timeline.ts": `export function onScroll(e: KeyboardEvent): boolean {
+	return editable(e.target) || formatPayload(e.key) === "";
+}
+
+// Same body as isEditable, other names.
+function editable(el: EventTarget | null): boolean {
+	return el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA)$/.test(el.tagName));
+}
+
+function formatPayload(value: unknown): string {
+	return typeof value === "string" ? value : JSON.stringify(value, null, 2);
+}
+
+export class A {
+	run(x: number): number { return x + 1 + 2 + 3 + 4 + 5 + 6 + 7; }
+}
+
+export class B {
+	run(y: number): number { return y + 1 + 2 + 3 + 4 + 5 + 6 + 8; }
+}
+`,
+	})
+
+	checks := append(patterns.Checks(), reuse.Checks()...)
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{typescript.New()}, checks, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range r.Findings {
+		if f.Check == "copied-func" || f.Check == "single-use-func" {
+			got = append(got, fmt.Sprintf("%s:%d: %s: %s", filepath.Base(f.Pos.File), f.Pos.Line, f.Check, f.Msg))
+		}
+	}
+	want := []string{
+		"dock.ts:5: copied-func: isEditable is a copy of editable at b/timeline.ts:6: keep one and call it",
+		"dock.ts:9: copied-func: formatPayload nearly copies formatPayload at b/timeline.ts:10 (0.85): keep one, or name what differs",
+		"timeline.ts:6: copied-func: editable is a copy of isEditable at a/dock.ts:5: keep one and call it",
+		"timeline.ts:10: copied-func: formatPayload nearly copies formatPayload at a/dock.ts:9 (0.85): keep one, or name what differs",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
 func TestAPINewTS(t *testing.T) {
 	dir := t.TempDir()
 	git := func(args ...string) {

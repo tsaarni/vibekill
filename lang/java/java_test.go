@@ -204,7 +204,7 @@ public class Other {
 `,
 	})
 
-	r, err := vibekill.Run([]string{dir}, []vibekill.Language{java.New()}, reuse.Checks(), nil)
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{java.New()}, callReuseChecks(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +280,7 @@ public class BuilderB {
 `,
 	})
 
-	r, err := vibekill.Run([]string{dir}, []vibekill.Language{java.New()}, reuse.Checks(), nil)
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{java.New()}, callReuseChecks(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -370,4 +370,10 @@ func TestSyntaxErrorJava(t *testing.T) {
 	if !strings.Contains(err.Error(), "Broken.java:") {
 		t.Errorf("error = %q, want file:line:col prefix", err.Error())
 	}
+}
+
+// callReuseChecks returns the reuse checks without copied-func, whose findings
+// on the identical fixtures here would replace the similar-func findings.
+func callReuseChecks() []vibekill.Check {
+	return slices.DeleteFunc(reuse.Checks(), func(c vibekill.Check) bool { return c.Name == "copied-func" })
 }

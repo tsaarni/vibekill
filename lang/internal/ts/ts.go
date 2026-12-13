@@ -5,6 +5,7 @@ package ts
 import (
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/odvcencio/gotreesitter"
 
@@ -165,4 +166,33 @@ func (s *Scope) Has(name string) bool {
 		}
 	}
 	return false
+}
+
+// Tokens returns the leaf tokens of params and body without comments. Each
+// name in paramNames becomes $0, $1, ... so renamed copies stay equal.
+func Tokens(params, body *gotreesitter.Node, lang *gotreesitter.Language, src []byte, paramNames []string) []string {
+	pos := map[string]string{}
+	for i, name := range paramNames {
+		pos[name] = fmt.Sprintf("$%d", i)
+	}
+	var out []string
+	visit := func(n *gotreesitter.Node) bool {
+		if strings.Contains(n.Type(lang), "comment") {
+			return false
+		}
+		if n.ChildCount() > 0 {
+			return true
+		}
+		text := n.Text(src)
+		if p, ok := pos[text]; ok {
+			text = p
+		}
+		if text != "" {
+			out = append(out, text)
+		}
+		return false
+	}
+	Walk(params, visit)
+	Walk(body, visit)
+	return out
 }

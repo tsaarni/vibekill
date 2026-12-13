@@ -145,6 +145,7 @@ type Func struct {
 	PassThrough    bool
 	GetterField    string
 	ReturnsLiteral bool
+	Tokens         []string // parameters and body without comments, parameter names as $0, $1, ...
 }
 
 // Type is a normalized type, struct, interface, class or enum declaration.

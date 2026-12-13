@@ -150,7 +150,6 @@ func TestPatternsGo(t *testing.T) {
 		`p/p.go:15:6: Open only passes its parameters on to another function (pass-through)`,
 		`p/p.go:23:6: helper is short and called from one place only: inline it (single-use-func)`,
 		`p/p.go:31:6: interface Store has one implementation in the package, store (one-impl-interface)`,
-		`p/p.go:33:6: store is an empty struct with methods: plain functions may do (empty-type-methods)`,
 		`p/p.go:48:6: newT only returns a struct literal (literal-constructor)`,
 		`p/p.go:58:2: error is both logged and returned (log-and-return)`,
 		`p/p.go:66:2: error is discarded with _ = err (blank-err)`,

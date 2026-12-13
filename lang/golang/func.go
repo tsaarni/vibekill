@@ -60,6 +60,7 @@ func extractFunc(d *gotreesitter.Node, lang *gotreesitter.Language, path string,
 	stmts := blockStmts(body, lang)
 	fn.StmtCount = len(stmts)
 	fn.Complexity = calcComplexity(body, lang, src)
+	fn.Tokens = ts.Tokens(d.ChildByFieldName("parameters", lang), body, lang, src, fn.Params)
 
 	fn.Comments = ts.BodyComments(f.Comments, ts.Span(path, body))
 	ts.MarkCodeLines(stmts, lang, func(t string) bool { return t == "comment" }, fn.CodeLines)
