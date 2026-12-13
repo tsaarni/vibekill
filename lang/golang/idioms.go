@@ -10,62 +10,62 @@ import (
 	"github.com/tsaarni/vibekill/lang/internal/ts"
 )
 
-func collectIdioms(root *gotreesitter.Node, lang *gotreesitter.Language, path string, src []byte, f *vibekill.File) {
-	ts.Silenced(f, func(c vibekill.Comment) bool {
+func (p *parser) finding(check string, n *gotreesitter.Node, msg string) {
+	p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{Check: check, Span: ts.Span(p.path, n), Msg: msg})
+}
+
+func (p *parser) collectIdioms(root *gotreesitter.Node) {
+	ts.Silenced(p.f, func(c vibekill.Comment) bool {
 		return strings.HasPrefix(c.Raw, "//nolint") || strings.HasPrefix(c.Raw, "//lint:ignore")
 	})
 
 	ts.Walk(root, func(n *gotreesitter.Node) bool {
-		switch n.Type(lang) {
+		switch n.Type(p.lang) {
 		case "if_statement":
-			if !f.Test && isErrCheck(n.ChildByFieldName("condition", lang), lang, src) {
-				if body := n.ChildByFieldName("consequence", lang); body != nil {
-					checkLogAndReturn(n, body, lang, path, src, f)
+			if !p.f.Test && p.isErrCheck(n.ChildByFieldName("condition", p.lang)) {
+				if body := n.ChildByFieldName("consequence", p.lang); body != nil {
+					p.checkLogAndReturn(n, body)
 				}
 			}
 		case "call_expression":
-			checkCallIdioms(n, lang, path, src, f)
+			p.checkCallIdioms(n)
 		case "assignment_statement":
-			checkBlankErr(n, lang, path, src, f)
+			p.checkBlankErr(n)
 		}
 		return true
 	})
 }
 
-func checkLogAndReturn(ifs, body *gotreesitter.Node, lang *gotreesitter.Language, path string, src []byte, f *vibekill.File) {
+func (p *parser) checkLogAndReturn(ifs, body *gotreesitter.Node) {
 	logged, returned := false, false
 	for _, st := range goGrammar.BlockStmts(body) {
-		switch st.Type(lang) {
+		switch st.Type(p.lang) {
 		case "call_expression":
-			if isLoggerCall(st, lang, src) {
+			if p.isLoggerCall(st) {
 				logged = true
 			}
 		case "expression_statement":
-			if c := st.NamedChild(0); c != nil && c.Type(lang) == "call_expression" && isLoggerCall(c, lang, src) {
+			if c := st.NamedChild(0); c != nil && c.Type(p.lang) == "call_expression" && p.isLoggerCall(c) {
 				logged = true
 			}
 		case "return_statement":
-			if mentionsIdent(st, lang, src, "err") {
+			if p.mentionsIdent(st, "err") {
 				returned = true
 			}
 		}
 	}
 	if logged && returned {
-		f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
-			Check: "log-and-return",
-			Span:  ts.Span(path, ifs),
-			Msg:   "error is both logged and returned",
-		})
+		p.finding("log-and-return", ifs, "error is both logged and returned")
 	}
 }
 
-func isLoggerCall(call *gotreesitter.Node, lang *gotreesitter.Language, src []byte) bool {
-	fn := call.ChildByFieldName("function", lang)
-	if fn == nil || fn.Type(lang) != "selector_expression" {
+func (p *parser) isLoggerCall(call *gotreesitter.Node) bool {
+	fn := call.ChildByFieldName("function", p.lang)
+	if fn == nil || fn.Type(p.lang) != "selector_expression" {
 		return false
 	}
-	op := fn.ChildByFieldName("operand", lang)
-	return op != nil && op.Type(lang) == "identifier" && isLogger(op.Text(src))
+	op := fn.ChildByFieldName("operand", p.lang)
+	return op != nil && op.Type(p.lang) == "identifier" && isLogger(op.Text(p.src))
 }
 
 func isLogger(name string) bool {
@@ -76,22 +76,22 @@ func isLogger(name string) bool {
 	return strings.HasSuffix(name, "Log") || strings.HasSuffix(name, "Logger")
 }
 
-func isErrCheck(cond *gotreesitter.Node, lang *gotreesitter.Language, src []byte) bool {
-	if cond == nil || cond.Type(lang) != "binary_expression" {
+func (p *parser) isErrCheck(cond *gotreesitter.Node) bool {
+	if cond == nil || cond.Type(p.lang) != "binary_expression" {
 		return false
 	}
-	op := cond.ChildByFieldName("operator", lang)
-	left := cond.ChildByFieldName("left", lang)
-	return op != nil && op.Text(src) == "!=" && left != nil && left.Type(lang) == "identifier" && left.Text(src) == "err"
+	op := cond.ChildByFieldName("operator", p.lang)
+	left := cond.ChildByFieldName("left", p.lang)
+	return op != nil && op.Text(p.src) == "!=" && left != nil && left.Type(p.lang) == "identifier" && left.Text(p.src) == "err"
 }
 
-func mentionsIdent(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte, target string) bool {
+func (p *parser) mentionsIdent(n *gotreesitter.Node, target string) bool {
 	found := false
 	ts.Walk(n, func(c *gotreesitter.Node) bool {
 		if found {
 			return false
 		}
-		if c.Type(lang) == "identifier" && c.Text(src) == target {
+		if c.Type(p.lang) == "identifier" && c.Text(p.src) == target {
 			found = true
 			return false
 		}
@@ -102,93 +102,77 @@ func mentionsIdent(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte
 
 // checkCallIdioms inspects a call expression for recover(), skipped tests,
 // and "failed to" error-wrapping messages.
-func checkCallIdioms(call *gotreesitter.Node, lang *gotreesitter.Language, path string, src []byte, f *vibekill.File) {
-	fn := call.ChildByFieldName("function", lang)
-	argsNode := call.ChildByFieldName("arguments", lang)
+func (p *parser) checkCallIdioms(call *gotreesitter.Node) {
+	fn := call.ChildByFieldName("function", p.lang)
+	argsNode := call.ChildByFieldName("arguments", p.lang)
 	if fn == nil || argsNode == nil {
 		return
 	}
 	var args []*gotreesitter.Node
 	for i := 0; i < argsNode.ChildCount(); i++ {
 		c := argsNode.Child(i)
-		if c.IsNamed() && c.Type(lang) != "comment" {
+		if c.IsNamed() && c.Type(p.lang) != "comment" {
 			args = append(args, c)
 		}
 	}
 
 	// recover()
-	if fn.Type(lang) == "identifier" && fn.Text(src) == "recover" && len(args) == 0 {
-		f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
-			Check: "recover",
-			Span:  ts.Span(path, call),
-			Msg:   "panic is recovered",
-		})
+	if fn.Type(p.lang) == "identifier" && fn.Text(p.src) == "recover" && len(args) == 0 {
+		p.finding("recover", call, "panic is recovered")
 		return
 	}
 
-	if fn.Type(lang) != "selector_expression" {
+	if fn.Type(p.lang) != "selector_expression" {
 		return
 	}
-	field := fn.ChildByFieldName("field", lang)
+	field := fn.ChildByFieldName("field", p.lang)
 	if field == nil {
 		return
 	}
-	selName := field.Text(src)
+	selName := field.Text(p.src)
 
 	// skip-test (in test files)
-	if f.Test {
+	if p.f.Test {
 		switch selName {
 		case "Skip", "Skipf", "SkipNow":
-			f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
-				Check: "skip-test",
-				Span:  ts.Span(path, call),
-				Msg:   "test is skipped",
-			})
+			p.finding("skip-test", call, "test is skipped")
 		}
 		return
 	}
 
 	// failed-to (non-test files)
 	if (selName == "Errorf" || selName == "New") && len(args) > 0 {
-		if t := args[0].Type(lang); t == "interpreted_string_literal" || t == "raw_string_literal" {
-			if s, err := strconv.Unquote(args[0].Text(src)); err == nil && strings.HasPrefix(s, "failed to") {
-				f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
-					Check: "failed-to",
-					Span:  ts.Span(path, call),
-					Msg:   `error message starts with "failed to"`,
-				})
+		if t := args[0].Type(p.lang); t == "interpreted_string_literal" || t == "raw_string_literal" {
+			if s, err := strconv.Unquote(args[0].Text(p.src)); err == nil && strings.HasPrefix(s, "failed to") {
+				p.finding("failed-to", call, `error message starts with "failed to"`)
 			}
 		}
 	}
 }
 
-func checkBlankErr(assign *gotreesitter.Node, lang *gotreesitter.Language, path string, src []byte, f *vibekill.File) {
-	lhs := assign.ChildByFieldName("left", lang)
-	rhs := assign.ChildByFieldName("right", lang)
+func (p *parser) checkBlankErr(assign *gotreesitter.Node) {
+	lhs := assign.ChildByFieldName("left", p.lang)
+	rhs := assign.ChildByFieldName("right", p.lang)
 	if lhs == nil || rhs == nil {
 		return
 	}
-	lExprs := exprList(lhs, lang)
-	rExprs := exprList(rhs, lang)
+	lExprs := p.exprList(lhs)
+	rExprs := p.exprList(rhs)
 	if len(lExprs) == 1 && len(rExprs) == 1 &&
-		lExprs[0].Type(lang) == "identifier" && lExprs[0].Text(src) == "_" &&
-		rExprs[0].Type(lang) == "identifier" && rExprs[0].Text(src) == "err" {
-		f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
-			Check: "blank-err",
-			Span:  ts.Span(path, assign),
-			Msg:   "error is discarded with _ = err",
-		})
+		lExprs[0].Type(p.lang) == "identifier" && lExprs[0].Text(p.src) == "_" &&
+		rExprs[0].Type(p.lang) == "identifier" && rExprs[0].Text(p.src) == "err" {
+		p.finding("blank-err", assign, "error is discarded with _ = err")
 	}
 }
 
-func exprList(n *gotreesitter.Node, lang *gotreesitter.Language) []*gotreesitter.Node {
-	if n.Type(lang) != "expression_list" {
+func (p *parser) exprList(n *gotreesitter.Node) []*gotreesitter.Node {
+	if n.Type(p.lang) != "expression_list" {
 		return []*gotreesitter.Node{n}
 	}
 	var out []*gotreesitter.Node
 	for i := 0; i < n.ChildCount(); i++ {
 		c := n.Child(i)
-		if c.IsNamed() && c.Type(lang) != "comment" {
+		if c.IsNamed() && c.Type(p.lang) != "comment" {
 			out = append(out, c)
 		}
 	}

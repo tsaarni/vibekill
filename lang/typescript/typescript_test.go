@@ -156,7 +156,7 @@ export function useTwice(x: number): number {
 `,
 	})
 
-	r, err := vibekill.Run([]string{dir}, []vibekill.Language{typescript.New()}, patterns.Checks(), nil)
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{typescript.New()}, patterns.Checks(patterns.Default()), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +280,7 @@ export class B {
 `,
 	})
 
-	checks := append(patterns.Checks(), reuse.Checks()...)
+	checks := append(patterns.Checks(patterns.Default()), reuse.Checks()...)
 	r, err := vibekill.Run([]string{dir}, []vibekill.Language{typescript.New()}, checks, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -439,7 +439,7 @@ func TestCommentsGoodTSFixture(t *testing.T) {
 }
 
 func TestPatternsTSFixture(t *testing.T) {
-	r, err := vibekill.Run([]string{"testdata/patterns"}, []vibekill.Language{typescript.New()}, patterns.Checks(), nil)
+	r, err := vibekill.Run([]string{"testdata/patterns"}, []vibekill.Language{typescript.New()}, patterns.Checks(patterns.Default()), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

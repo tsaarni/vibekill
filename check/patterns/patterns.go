@@ -3,8 +3,26 @@ package patterns
 
 import "github.com/tsaarni/vibekill"
 
-// Checks returns the pattern checks. Each reports every instance it finds.
-func Checks() []vibekill.Check {
+// Config holds the settings of the pattern checks, by check name.
+type Config struct {
+	Clump ClumpConfig `yaml:"param-clump"`
+}
+
+// ClumpConfig says when shared parameters are a clump: at least Params
+// parameter types shared by at least Funcs functions.
+type ClumpConfig struct {
+	Params int `yaml:"params"`
+	Funcs  int `yaml:"funcs"`
+}
+
+// Default returns the settings that the vibekill command uses.
+func Default() Config {
+	return Config{Clump: ClumpConfig{Params: 4, Funcs: 5}}
+}
+
+// Checks returns the pattern checks with the settings in cfg. Each reports
+// every instance it finds.
+func Checks(cfg Config) []vibekill.Check {
 	return []vibekill.Check{
 		{Name: "getter", Doc: "method named GetX that only returns a field", Run: getter},
 		{Name: "pass-through", Doc: "function that only calls another with the same arguments", Run: passThrough},
@@ -12,6 +30,7 @@ func Checks() []vibekill.Check {
 		{Name: "one-impl-interface", Doc: "interface with one implementation", Repo: true, Run: oneImplInterface},
 		{Name: "empty-type-methods", Doc: "empty struct or class with methods, used as a namespace", Repo: true, Run: emptyTypeMethods},
 		{Name: "literal-constructor", Doc: "unexported newX function that only returns a struct literal", Run: literalConstructor},
+		{Name: "param-clump", Doc: "functions that share a group of parameter types, which belong in one struct", Repo: true, Run: cfg.Clump.paramClump},
 		{Name: "util-package", Doc: "package or module named util, helper, common, misc or similar", Run: utilPackage},
 		{Name: "log-and-return", Doc: "error is logged and also returned or rethrown, so it gets reported twice", Run: langCheck("log-and-return")},
 		{Name: "failed-to", Doc: "error message wrapped as \"failed to ...\", which piles up when wrapped", Run: langCheck("failed-to")},

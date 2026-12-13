@@ -51,7 +51,7 @@ func (ix *index) best(uses map[string]bool, calls map[string][]vibekill.Span, sk
 	shared := map[int]float64{}
 	common := map[int]int{}
 	specific := map[int]bool{}
-	for k := range uses {
+	for _, k := range slices.Sorted(maps.Keys(uses)) { // a fixed order keeps float sums, and so ties, stable
 		for _, j := range ix.byUse[k] {
 			if j != skip && calls[ix.fns[j].key] == nil {
 				shared[j] += ix.weight[k]
@@ -76,7 +76,7 @@ func (ix *index) best(uses map[string]bool, calls map[string][]vibekill.Span, sk
 
 func (ix *index) total(uses map[string]bool) float64 {
 	var sum float64
-	for k := range uses {
+	for _, k := range slices.Sorted(maps.Keys(uses)) {
 		sum += ix.weight[k]
 	}
 	return sum

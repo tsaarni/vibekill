@@ -139,6 +139,7 @@ type Func struct {
 	Complexity      int
 	StmtCount       int
 	Params          []string
+	ParamTypes      []string // type of each of Params as written, "" when not written
 	DeclIdents      []string // identifiers in signature for restateDoc
 	Comments        []*CommentGroup
 	CodeLines       map[int]bool

@@ -78,7 +78,7 @@ func TestPatternsIR(t *testing.T) {
 		SingleUsePrivateMethods: true,
 		RepoScopedInterfaces:    true,
 	}
-	r, err := vibekill.Run([]string{dir}, []vibekill.Language{synthLang{caps: caps, files: files}}, patterns.Checks(), nil)
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{synthLang{caps: caps, files: files}}, patterns.Checks(patterns.Default()), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,6 +95,56 @@ func TestPatternsIR(t *testing.T) {
 		"one-impl-interface:interface Store has one implementation in the repository, SqlStore",
 		"empty-type-methods:Namespace is an empty class with methods: plain functions may do",
 		"empty-catch:catch block swallows error without handling it",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestParamClump(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.syn"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fn := func(name string, line int, method bool, params ...string) *vibekill.Func {
+		f := &vibekill.Func{Name: name, DeclName: name, NameSpan: span("a.syn", line), IsMethod: method}
+		for _, p := range params {
+			name, typ, _ := strings.Cut(p, " ")
+			f.Params, f.ParamTypes = append(f.Params, name), append(f.ParamTypes, typ)
+		}
+		return f
+	}
+	file := &vibekill.File{Funcs: []*vibekill.Func{
+		// The same four types under different names and order.
+		fn("a", 1, false, "n *Node", "lang *Lang", "src []byte", "f *File"),
+		fn("b", 2, false, "lang *Lang", "n *Node", "src []byte", "file *File", "path string"),
+		fn("c", 3, false, "f *File", "src []byte", "x *Node", "l *Lang"),
+		// Only three of the four types.
+		fn("d", 4, false, "n *Node", "lang *Lang", "src []byte"),
+		// Methods are left out, so the group has three functions only.
+		fn("e", 5, true, "n *Node", "lang *Lang", "src []byte", "f *File"),
+	}}
+	run := func(cfg patterns.Config) []string {
+		r, err := vibekill.Run([]string{dir}, []vibekill.Language{synthLang{files: map[string]*vibekill.File{"a.syn": file}}}, patterns.Checks(cfg), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, f := range r.Findings {
+			if f.Check == "param-clump" {
+				got = append(got, f.Msg)
+			}
+		}
+		return got
+	}
+	if got := run(patterns.Default()); len(got) != 0 {
+		t.Errorf("default settings: got %v, want none", got)
+	}
+	got := run(patterns.Config{Clump: patterns.ClumpConfig{Params: 4, Funcs: 3}})
+	want := []string{
+		"a takes *File, *Lang, *Node, []byte like b and c: pass them as one struct",
+		"b takes *File, *Lang, *Node, []byte like a and c: pass them as one struct",
+		"c takes *File, *Lang, *Node, []byte like a and b: pass them as one struct",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

@@ -25,6 +25,7 @@ checks:
   empty-type-methods: hint
   literal-constructor: hint
   util-package: hint
+  param-clump: hint
 
   # Errors, silenced linters and skipped tests.
   log-and-return: hint
@@ -60,6 +61,9 @@ settings:
     file: 0.10
     free-lines: 2         # a function may have this many regardless
     file-min-lines: 40    # smaller files skip the file ratio
+  param-clump:            # free functions sharing at least
+    params: 4             #   this many parameter types
+    funcs: 5              #   among this many functions
   big-file:
     lines: 800
   big-type:               # methods of a struct or class

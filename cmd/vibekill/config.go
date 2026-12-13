@@ -13,6 +13,7 @@ import (
 
 	"github.com/tsaarni/vibekill"
 	"github.com/tsaarni/vibekill/check/comments"
+	"github.com/tsaarni/vibekill/check/patterns"
 	"github.com/tsaarni/vibekill/check/size"
 )
 
@@ -27,6 +28,7 @@ type config struct {
 // settings holds the check settings of each package, side by side in YAML.
 type settings struct {
 	Comments comments.Config `yaml:",inline"`
+	Patterns patterns.Config `yaml:",inline"`
 	Size     size.Config     `yaml:",inline"`
 }
 

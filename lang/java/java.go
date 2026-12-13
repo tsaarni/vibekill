@@ -67,17 +67,28 @@ var genericPackages = map[string]bool{
 	"java.util.Optional": true, "java.util.Set": true, "java.util.stream.Collectors": true,
 }
 
+// parser holds one Java file while it is parsed.
+type parser struct {
+	lang    *gotreesitter.Language
+	path    string
+	src     []byte
+	f       *vibekill.File
+	imports importIndex
+	docFor  func(*gotreesitter.Node) *vibekill.CommentGroup
+	public  bool // whether public names are exported from the module
+}
+
 // Parse parses a Java file with Tree-sitter and returns its normalized IR.
 func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (*vibekill.File, error) {
-	lang := javaLang
-	tree, err := ts.Parse(filePath, src, ctx, "java.parser", lang)
+	tree, err := ts.Parse(filePath, src, ctx, "java.parser", javaLang)
 	if err != nil {
 		return nil, err
 	}
 	defer tree.Release()
 	root := tree.RootNode()
 
-	pkgPath := extractPackageName(root, lang, src)
+	p := &parser{lang: javaLang, path: filePath, src: src}
+	pkgPath := p.extractPackageName(root)
 	modPath := pkgPath
 	pkgShort := pkgPath
 	if modPath == "" {
@@ -96,16 +107,45 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 		Span:        ts.Span(filePath, root),
 		Idents:      map[string]int{},
 	}
+	p.f = f
+	p.public = !f.Test
 
-	// Collect all comments and identifier counts in one walk.
+	p.collectComments(root)
+	p.docFor = ts.DocIndex(src, f.Comments)
+
+	// First pass: collect imports.
+	p.imports = importIndex{
+		types:         map[string]string{},
+		staticMembers: map[string]string{},
+	}
+	for i := 0; i < root.ChildCount(); i++ {
+		child := root.Child(i)
+		if child.Type(p.lang) == "import_declaration" {
+			p.extractImport(child)
+		}
+	}
+
+	// Second pass: extract top-level type declarations (and nested members).
+	for i := 0; i < root.ChildCount(); i++ {
+		p.extractTypeDecl(root.Child(i), "", true, true)
+	}
+
+	// Collect Java-specific syntactic idiom findings.
+	p.collectIdioms(root)
+
+	return f, nil
+}
+
+// collectComments collects all comments and identifier counts in one walk.
+func (p *parser) collectComments(root *gotreesitter.Node) {
 	var rawComments []vibekill.Comment
 	ts.Walk(root, func(n *gotreesitter.Node) bool {
-		switch n.Type(lang) {
+		switch n.Type(p.lang) {
 		case "line_comment", "block_comment":
-			raw := n.Text(src)
+			raw := n.Text(p.src)
 			text, isLine := vibekill.StripCommentText(raw)
 			rawComments = append(rawComments, vibekill.Comment{
-				Span:        ts.Span(filePath, n),
+				Span:        ts.Span(p.path, n),
 				Raw:         raw,
 				Text:        text,
 				IsLine:      isLine,
@@ -113,34 +153,11 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 			})
 			return false
 		case "identifier", "type_identifier":
-			f.Idents[n.Text(src)]++
+			p.f.Idents[n.Text(p.src)]++
 		}
 		return true
 	})
-	f.Comments = vibekill.GroupComments(src, rawComments)
-	docFor := ts.DocIndex(src, f.Comments)
-
-	// First pass: collect imports.
-	imports := importIndex{
-		types:         map[string]string{},
-		staticMembers: map[string]string{},
-	}
-	for i := 0; i < root.ChildCount(); i++ {
-		child := root.Child(i)
-		if child.Type(lang) == "import_declaration" {
-			extractImport(child, lang, filePath, src, f, &imports)
-		}
-	}
-
-	// Second pass: extract top-level type declarations (and nested members).
-	for i := 0; i < root.ChildCount(); i++ {
-		extractTypeDecl(root.Child(i), "", true, true, lang, filePath, src, f, &imports, docFor)
-	}
-
-	// Collect Java-specific syntactic idiom findings.
-	collectIdioms(root, lang, filePath, src, f)
-
-	return f, nil
+	p.f.Comments = vibekill.GroupComments(p.src, rawComments)
 }
 
 type importIndex struct {
@@ -178,16 +195,16 @@ func isJavaDirective(raw string) bool {
 	return false
 }
 
-func extractPackageName(root *gotreesitter.Node, lang *gotreesitter.Language, src []byte) string {
+func (p *parser) extractPackageName(root *gotreesitter.Node) string {
 	for i := 0; i < root.ChildCount(); i++ {
 		c := root.Child(i)
-		if c.Type(lang) != "package_declaration" {
+		if c.Type(p.lang) != "package_declaration" {
 			continue
 		}
 		for j := 0; j < c.ChildCount(); j++ {
 			gc := c.Child(j)
-			if t := gc.Type(lang); t == "scoped_identifier" || t == "identifier" {
-				return gc.Text(src)
+			if t := gc.Type(p.lang); t == "scoped_identifier" || t == "identifier" {
+				return gc.Text(p.src)
 			}
 		}
 	}
@@ -196,19 +213,20 @@ func extractPackageName(root *gotreesitter.Node, lang *gotreesitter.Language, sr
 
 // extractImport classifies single-type, package wildcard, static member, and
 // static wildcard imports into Imports, UsedExports, and the local importIndex.
-func extractImport(stmt *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, f *vibekill.File, idx *importIndex) {
+func (p *parser) extractImport(stmt *gotreesitter.Node) {
+	f := p.f
 	isStatic := false
 	isWildcard := false
 	var targetNode *gotreesitter.Node
 	for i := 0; i < stmt.ChildCount(); i++ {
 		c := stmt.Child(i)
-		switch c.Type(lang) {
+		switch c.Type(p.lang) {
 		case "scoped_identifier", "identifier":
 			targetNode = c
 		case "asterisk":
 			isWildcard = true
 		default:
-			if c.Text(src) == "static" {
+			if c.Text(p.src) == "static" {
 				isStatic = true
 			}
 		}
@@ -216,8 +234,8 @@ func extractImport(stmt *gotreesitter.Node, lang *gotreesitter.Language, filePat
 	if targetNode == nil {
 		return
 	}
-	target := targetNode.Text(src)
-	span := ts.Span(filePath, stmt)
+	target := targetNode.Text(p.src)
+	span := ts.Span(p.path, stmt)
 
 	switch {
 	case !isStatic && isWildcard:
@@ -238,7 +256,7 @@ func extractImport(stmt *gotreesitter.Node, lang *gotreesitter.Language, filePat
 		if !ok {
 			return
 		}
-		idx.types[name] = target
+		p.imports.types[name] = target
 		f.Imports = append(f.Imports, vibekill.Import{
 			ModulePath:   pkg,
 			LocalName:    name,
@@ -248,7 +266,7 @@ func extractImport(stmt *gotreesitter.Node, lang *gotreesitter.Language, filePat
 		f.UsedExports = append(f.UsedExports, vibekill.ExportRef{
 			ModulePath: pkg,
 			Name:       name,
-			Span:       ts.Span(filePath, targetNode),
+			Span:       ts.Span(p.path, targetNode),
 		})
 	case isStatic && isWildcard:
 		// import static com.example.foo.Bar.*;
@@ -266,7 +284,7 @@ func extractImport(stmt *gotreesitter.Node, lang *gotreesitter.Language, filePat
 		f.UsedExports = append(f.UsedExports, vibekill.ExportRef{
 			ModulePath: pkg,
 			Name:       typeName,
-			Span:       ts.Span(filePath, targetNode),
+			Span:       ts.Span(p.path, targetNode),
 		})
 	case isStatic && !isWildcard:
 		// import static com.example.foo.Bar.baz;
@@ -274,7 +292,7 @@ func extractImport(stmt *gotreesitter.Node, lang *gotreesitter.Language, filePat
 		if !ok {
 			return
 		}
-		idx.staticMembers[memberName] = target
+		p.imports.staticMembers[memberName] = target
 		pkg, typeName, ok := splitLastDot(typeFQN)
 		if !ok {
 			return
@@ -288,7 +306,7 @@ func extractImport(stmt *gotreesitter.Node, lang *gotreesitter.Language, filePat
 		f.UsedExports = append(f.UsedExports, vibekill.ExportRef{
 			ModulePath: pkg,
 			Name:       typeName,
-			Span:       ts.Span(filePath, targetNode),
+			Span:       ts.Span(p.path, targetNode),
 		})
 	}
 }
@@ -302,34 +320,34 @@ func splitLastDot(s string) (prefix, last string, ok bool) {
 }
 
 // extractTypeDecl normalizes a class, interface, enum, record, or annotation
-// declaration and its methods/nested types into f.
-func extractTypeDecl(decl *gotreesitter.Node, outerName string, outerExported, topLevel bool, lang *gotreesitter.Language, filePath string, src []byte, f *vibekill.File, imports *importIndex, docFor func(*gotreesitter.Node) *vibekill.CommentGroup) {
-	t := decl.Type(lang)
+// declaration and its methods/nested types into the file.
+func (p *parser) extractTypeDecl(decl *gotreesitter.Node, outerName string, outerExported, topLevel bool) {
+	t := decl.Type(p.lang)
 	switch t {
 	case "class_declaration", "interface_declaration", "enum_declaration", "record_declaration", "annotation_type_declaration":
 	default:
 		return
 	}
 
-	nameNode := decl.ChildByFieldName("name", lang)
+	nameNode := decl.ChildByFieldName("name", p.lang)
 	if nameNode == nil {
 		return
 	}
-	simpleName := nameNode.Text(src)
+	simpleName := nameNode.Text(p.src)
 	fullName := simpleName
 	if outerName != "" {
 		fullName = outerName + "." + simpleName
 	}
 
-	isPub := hasModifier(decl, lang, src, "public")
+	isPub := p.hasModifier(decl, "public")
 	// Members of an interface are implicitly public unless marked private.
-	if !topLevel && outerExported && !hasModifier(decl, lang, src, "private") {
-		if parent := decl.Parent(); parent != nil && parent.Type(lang) == "interface_body" {
+	if !topLevel && outerExported && !p.hasModifier(decl, "private") {
+		if parent := decl.Parent(); parent != nil && parent.Type(p.lang) == "interface_body" {
 			isPub = true
 		}
 	}
-	exported := !f.Test && outerExported && isPub
-	doc := docFor(decl)
+	exported := p.public && outerExported && isPub
+	doc := p.docFor(decl)
 
 	var kind string
 	switch t {
@@ -343,33 +361,34 @@ func extractTypeDecl(decl *gotreesitter.Node, outerName string, outerExported, t
 		kind = "type"
 	}
 
-	hasSuperclass := decl.ChildByFieldName("superclass", lang) != nil
-	impls := extractSuperInterfaces(decl, lang, src)
+	hasSuperclass := decl.ChildByFieldName("superclass", p.lang) != nil
+	impls := p.extractSuperInterfaces(decl)
 	var fields []string
 	if t == "record_declaration" {
-		fields = recordComponents(decl, lang, src)
+		fields = p.recordComponents(decl)
 	}
 
 	var methods []string
-	body := decl.ChildByFieldName("body", lang)
+	body := decl.ChildByFieldName("body", p.lang)
 	isInterface := t == "interface_declaration"
 	if body != nil {
-		extractBodyMembers(body, fullName, exported, isInterface, lang, filePath, src, f, imports, docFor, &fields, &methods)
+		p.extractBodyMembers(body, fullName, exported, isInterface, &fields, &methods)
 	}
 
 	typ := &vibekill.Type{
 		Name:          fullName,
 		Kind:          kind,
-		Span:          ts.Span(filePath, decl),
-		NameSpan:      ts.Span(filePath, nameNode),
+		Span:          ts.Span(p.path, decl),
+		NameSpan:      ts.Span(p.path, nameNode),
 		Doc:           doc,
 		Exported:      exported,
-		DeclIdents:    collectTypeHeaderIdents(decl, lang, src),
+		DeclIdents:    p.collectTypeHeaderIdents(decl),
 		Fields:        fields,
 		Methods:       methods,
 		Implements:    impls,
 		HasSuperclass: hasSuperclass,
 	}
+	f := p.f
 	f.Types = append(f.Types, typ)
 	// Append type DeclSpan after its method and nested-type DeclSpans so
 	// Pass.declName matches the innermost declaration first.
@@ -379,53 +398,54 @@ func extractTypeDecl(decl *gotreesitter.Node, outerName string, outerExported, t
 	}
 }
 
-func extractBodyMembers(body *gotreesitter.Node, typeName string, typeExported, isInterface bool, lang *gotreesitter.Language, filePath string, src []byte, f *vibekill.File, imports *importIndex, docFor func(*gotreesitter.Node) *vibekill.CommentGroup, fields *[]string, methods *[]string) {
+func (p *parser) extractBodyMembers(body *gotreesitter.Node, typeName string, typeExported, isInterface bool, fields *[]string, methods *[]string) {
+	f := p.f
 	for i := 0; i < body.ChildCount(); i++ {
 		member := body.Child(i)
-		switch member.Type(lang) {
+		switch member.Type(p.lang) {
 		case "enum_body_declarations":
-			extractBodyMembers(member, typeName, typeExported, false, lang, filePath, src, f, imports, docFor, fields, methods)
+			p.extractBodyMembers(member, typeName, typeExported, false, fields, methods)
 		case "field_declaration":
-			*fields = append(*fields, variableNames(member, lang, src, f)...)
+			*fields = append(*fields, p.variableNames(member)...)
 		case "method_declaration":
-			mNameNode := member.ChildByFieldName("name", lang)
+			mNameNode := member.ChildByFieldName("name", p.lang)
 			if mNameNode == nil {
 				continue
 			}
-			mName := mNameNode.Text(src)
+			mName := mNameNode.Text(p.src)
 			*methods = append(*methods, mName)
 			f.LocalKeys = append(f.LocalKeys, "."+mName, f.ModulePath+"."+typeName+"."+mName)
-			fn := extractMethod(member, typeName, typeExported, isInterface, lang, filePath, src, f, imports, docFor(member))
+			fn := p.extractMethod(member, typeName, typeExported, isInterface)
 			f.Funcs = append(f.Funcs, fn)
 			f.Decls = append(f.Decls, vibekill.DeclSpan{Name: fn.DeclName, Span: fn.Span})
 		case "class_declaration", "interface_declaration", "enum_declaration", "record_declaration", "annotation_type_declaration":
-			extractTypeDecl(member, typeName, typeExported, false, lang, filePath, src, f, imports, docFor)
+			p.extractTypeDecl(member, typeName, typeExported, false)
 		}
 	}
 }
 
 // variableNames returns the names declared by a field declaration and adds
-// them to f.LocalKeys.
-func variableNames(field *gotreesitter.Node, lang *gotreesitter.Language, src []byte, f *vibekill.File) []string {
+// them to the file's LocalKeys.
+func (p *parser) variableNames(field *gotreesitter.Node) []string {
 	var out []string
 	for i := 0; i < field.ChildCount(); i++ {
-		if c := field.Child(i); c.Type(lang) == "variable_declarator" {
-			if nameNode := c.ChildByFieldName("name", lang); nameNode != nil {
-				out = append(out, nameNode.Text(src))
-				f.LocalKeys = append(f.LocalKeys, "."+nameNode.Text(src))
+		if c := field.Child(i); c.Type(p.lang) == "variable_declarator" {
+			if nameNode := c.ChildByFieldName("name", p.lang); nameNode != nil {
+				out = append(out, nameNode.Text(p.src))
+				p.f.LocalKeys = append(p.f.LocalKeys, "."+nameNode.Text(p.src))
 			}
 		}
 	}
 	return out
 }
 
-func recordComponents(decl *gotreesitter.Node, lang *gotreesitter.Language, src []byte) []string {
+func (p *parser) recordComponents(decl *gotreesitter.Node) []string {
 	var out []string
-	if params := decl.ChildByFieldName("parameters", lang); params != nil {
+	if params := decl.ChildByFieldName("parameters", p.lang); params != nil {
 		for i := 0; i < params.ChildCount(); i++ {
-			if c := params.Child(i); c.Type(lang) == "formal_parameter" {
-				if name := c.ChildByFieldName("name", lang); name != nil {
-					out = append(out, name.Text(src))
+			if c := params.Child(i); c.Type(p.lang) == "formal_parameter" {
+				if name := c.ChildByFieldName("name", p.lang); name != nil {
+					out = append(out, name.Text(p.src))
 				}
 			}
 		}
@@ -433,22 +453,22 @@ func recordComponents(decl *gotreesitter.Node, lang *gotreesitter.Language, src 
 	return out
 }
 
-func extractSuperInterfaces(decl *gotreesitter.Node, lang *gotreesitter.Language, src []byte) []string {
-	ifaces := decl.ChildByFieldName("interfaces", lang)
+func (p *parser) extractSuperInterfaces(decl *gotreesitter.Node) []string {
+	ifaces := decl.ChildByFieldName("interfaces", p.lang)
 	if ifaces == nil {
 		return nil
 	}
 	var out []string
 	ts.Walk(ifaces, func(n *gotreesitter.Node) bool {
-		switch n.Type(lang) {
+		switch n.Type(p.lang) {
 		case "type_identifier":
-			out = append(out, n.Text(src))
+			out = append(out, n.Text(p.src))
 			return false
 		case "scoped_type_identifier":
 			// Use the simple interface name (last type_identifier).
 			for i := n.ChildCount() - 1; i >= 0; i-- {
-				if c := n.Child(i); c.Type(lang) == "type_identifier" {
-					out = append(out, c.Text(src))
+				if c := n.Child(i); c.Type(p.lang) == "type_identifier" {
+					out = append(out, c.Text(p.src))
 					break
 				}
 			}
@@ -456,14 +476,14 @@ func extractSuperInterfaces(decl *gotreesitter.Node, lang *gotreesitter.Language
 		case "generic_type":
 			for i := 0; i < n.ChildCount(); i++ {
 				c := n.Child(i)
-				switch c.Type(lang) {
+				switch c.Type(p.lang) {
 				case "type_identifier":
-					out = append(out, c.Text(src))
+					out = append(out, c.Text(p.src))
 					return false
 				case "scoped_type_identifier":
 					for j := c.ChildCount() - 1; j >= 0; j-- {
-						if gc := c.Child(j); gc.Type(lang) == "type_identifier" {
-							out = append(out, gc.Text(src))
+						if gc := c.Child(j); gc.Type(p.lang) == "type_identifier" {
+							out = append(out, gc.Text(p.src))
 							return false
 						}
 					}
@@ -477,29 +497,29 @@ func extractSuperInterfaces(decl *gotreesitter.Node, lang *gotreesitter.Language
 	return out
 }
 
-func hasModifier(decl *gotreesitter.Node, lang *gotreesitter.Language, src []byte, mod string) bool {
-	mods := ts.FindChild(decl, lang, "modifiers")
+func (p *parser) hasModifier(decl *gotreesitter.Node, mod string) bool {
+	mods := ts.FindChild(decl, p.lang, "modifiers")
 	if mods == nil {
 		return false
 	}
 	for i := 0; i < mods.ChildCount(); i++ {
 		c := mods.Child(i)
-		if !c.IsNamed() && c.Text(src) == mod {
+		if !c.IsNamed() && c.Text(p.src) == mod {
 			return true
 		}
 	}
 	return false
 }
 
-func hasAnnotation(decl *gotreesitter.Node, lang *gotreesitter.Language, src []byte, name string) bool {
-	mods := ts.FindChild(decl, lang, "modifiers")
+func (p *parser) hasAnnotation(decl *gotreesitter.Node, name string) bool {
+	mods := ts.FindChild(decl, p.lang, "modifiers")
 	if mods == nil {
 		return false
 	}
 	for i := 0; i < mods.ChildCount(); i++ {
 		c := mods.Child(i)
-		if t := c.Type(lang); t == "marker_annotation" || t == "annotation" {
-			if an := c.ChildByFieldName("name", lang); an != nil && annotationSimpleName(an.Text(src)) == name {
+		if t := c.Type(p.lang); t == "marker_annotation" || t == "annotation" {
+			if an := c.ChildByFieldName("name", p.lang); an != nil && annotationSimpleName(an.Text(p.src)) == name {
 				return true
 			}
 		}
@@ -514,15 +534,15 @@ func annotationSimpleName(s string) string {
 	return s
 }
 
-func collectTypeHeaderIdents(decl *gotreesitter.Node, lang *gotreesitter.Language, src []byte) []string {
+func (p *parser) collectTypeHeaderIdents(decl *gotreesitter.Node) []string {
 	var idents []string
 	for i := 0; i < decl.ChildCount(); i++ {
 		c := decl.Child(i)
-		switch c.Type(lang) {
+		switch c.Type(p.lang) {
 		case "class_body", "interface_body", "enum_body", "annotation_type_body":
 			continue
 		}
-		idents = append(idents, javaGrammar.Idents(c, src)...)
+		idents = append(idents, javaGrammar.Idents(c, p.src)...)
 	}
 	return idents
 }

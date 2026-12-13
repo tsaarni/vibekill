@@ -71,7 +71,7 @@ func TestCommentsGoodJava(t *testing.T) {
 }
 
 func TestPatternsJava(t *testing.T) {
-	r, err := vibekill.Run([]string{"testdata/patterns"}, []vibekill.Language{java.New()}, patterns.Checks(), nil)
+	r, err := vibekill.Run([]string{"testdata/patterns"}, []vibekill.Language{java.New()}, patterns.Checks(patterns.Default()), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ public class Router {
 	}
 
 	// Verify Finding.Decl resolves to Router.route (method before enclosing class).
-	r, err := vibekill.Run([]string{dir}, []vibekill.Language{java.New()}, patterns.Checks(), nil)
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{java.New()}, patterns.Checks(patterns.Default()), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

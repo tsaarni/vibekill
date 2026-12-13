@@ -9,26 +9,26 @@ import (
 	"github.com/tsaarni/vibekill/lang/internal/ts"
 )
 
-func collectIdioms(root *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, f *vibekill.File) {
-	ts.Silenced(f, func(c vibekill.Comment) bool { return isSuppressComment(c.Text) })
+func (p *parser) collectIdioms(root *gotreesitter.Node) {
+	ts.Silenced(p.f, func(c vibekill.Comment) bool { return isSuppressComment(c.Text) })
 
 	ts.Walk(root, func(n *gotreesitter.Node) bool {
-		switch n.Type(lang) {
+		switch n.Type(p.lang) {
 		case "catch_clause":
-			if !f.Test {
-				grammar(lang).CatchClause(n, filePath, f, func(c *gotreesitter.Node) bool {
-					return c.Type(lang) == "call_expression" && isTSLoggerCall(c, lang, src)
+			if !p.f.Test {
+				p.g.CatchClause(n, p.path, p.f, func(c *gotreesitter.Node) bool {
+					return c.Type(p.lang) == "call_expression" && p.isTSLoggerCall(c)
 				})
 			}
 		case "new_expression":
-			if !f.Test {
-				checkFailedTo(n, lang, filePath, src, f)
+			if !p.f.Test {
+				p.checkFailedTo(n)
 			}
 		case "call_expression":
-			if f.Test {
-				checkSkipTest(n, lang, filePath, src, f)
+			if p.f.Test {
+				p.checkSkipTest(n)
 			} else {
-				checkEmptyPromiseCatch(n, lang, filePath, src, f)
+				p.checkEmptyPromiseCatch(n)
 			}
 		}
 		return true
@@ -47,19 +47,19 @@ func isSuppressComment(text string) bool {
 	return false
 }
 
-func isTSLoggerCall(call *gotreesitter.Node, lang *gotreesitter.Language, src []byte) bool {
-	fn := call.ChildByFieldName("function", lang)
-	if fn == nil || fn.Type(lang) != "member_expression" {
+func (p *parser) isTSLoggerCall(call *gotreesitter.Node) bool {
+	fn := call.ChildByFieldName("function", p.lang)
+	if fn == nil || fn.Type(p.lang) != "member_expression" {
 		return false
 	}
-	obj := fn.ChildByFieldName("object", lang)
-	prop := fn.ChildByFieldName("property", lang)
+	obj := fn.ChildByFieldName("object", p.lang)
+	prop := fn.ChildByFieldName("property", p.lang)
 	if obj == nil || prop == nil {
 		return false
 	}
-	objName := obj.Text(src)
+	objName := obj.Text(p.src)
 	if objName == "console" {
-		switch prop.Text(src) {
+		switch prop.Text(p.src) {
 		case "error", "warn", "log", "info", "debug":
 			return true
 		}
@@ -70,25 +70,25 @@ func isTSLoggerCall(call *gotreesitter.Node, lang *gotreesitter.Language, src []
 		strings.HasSuffix(objName, "Log") || strings.HasSuffix(objName, "Logger")
 }
 
-func checkFailedTo(expr *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, f *vibekill.File) {
-	ctor := expr.ChildByFieldName("constructor", lang)
-	if ctor == nil || !strings.HasSuffix(ctor.Text(src), "Error") {
+func (p *parser) checkFailedTo(expr *gotreesitter.Node) {
+	ctor := expr.ChildByFieldName("constructor", p.lang)
+	if ctor == nil || !strings.HasSuffix(ctor.Text(p.src), "Error") {
 		return
 	}
-	argsNode := expr.ChildByFieldName("arguments", lang)
+	argsNode := expr.ChildByFieldName("arguments", p.lang)
 	if argsNode == nil {
 		return
 	}
 	for i := 0; i < argsNode.ChildCount(); i++ {
 		c := argsNode.Child(i)
-		if !c.IsNamed() || c.Type(lang) == "comment" {
+		if !c.IsNamed() || c.Type(p.lang) == "comment" {
 			continue
 		}
-		if t := c.Type(lang); t == "string" || t == "template_string" {
-			if strings.HasPrefix(unquoteString(c.Text(src)), "failed to") {
-				f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
+		if t := c.Type(p.lang); t == "string" || t == "template_string" {
+			if strings.HasPrefix(unquoteString(c.Text(p.src)), "failed to") {
+				p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
 					Check: "failed-to",
-					Span:  ts.Span(filePath, expr),
+					Span:  ts.Span(p.path, expr),
 					Msg:   `error message starts with "failed to"`,
 				})
 			}
@@ -97,29 +97,29 @@ func checkFailedTo(expr *gotreesitter.Node, lang *gotreesitter.Language, filePat
 	}
 }
 
-func checkEmptyPromiseCatch(call *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, f *vibekill.File) {
-	fn := call.ChildByFieldName("function", lang)
-	if fn == nil || fn.Type(lang) != "member_expression" {
+func (p *parser) checkEmptyPromiseCatch(call *gotreesitter.Node) {
+	fn := call.ChildByFieldName("function", p.lang)
+	if fn == nil || fn.Type(p.lang) != "member_expression" {
 		return
 	}
-	prop := fn.ChildByFieldName("property", lang)
-	if prop == nil || prop.Text(src) != "catch" {
+	prop := fn.ChildByFieldName("property", p.lang)
+	if prop == nil || prop.Text(p.src) != "catch" {
 		return
 	}
-	argsNode := call.ChildByFieldName("arguments", lang)
+	argsNode := call.ChildByFieldName("arguments", p.lang)
 	if argsNode == nil {
 		return
 	}
 	for i := 0; i < argsNode.ChildCount(); i++ {
 		c := argsNode.Child(i)
-		if !c.IsNamed() || c.Type(lang) == "comment" {
+		if !c.IsNamed() || c.Type(p.lang) == "comment" {
 			continue
 		}
-		if t := c.Type(lang); t == "arrow_function" || t == "function_expression" {
-			if isEmptyCatchHandler(c.ChildByFieldName("body", lang), lang) {
-				f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
+		if t := c.Type(p.lang); t == "arrow_function" || t == "function_expression" {
+			if p.isEmptyCatchHandler(c.ChildByFieldName("body", p.lang)) {
+				p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
 					Check: "empty-catch",
-					Span:  ts.Span(filePath, call),
+					Span:  ts.Span(p.path, call),
 					Msg:   "catch handler swallows error without handling it",
 				})
 			}
@@ -128,46 +128,46 @@ func checkEmptyPromiseCatch(call *gotreesitter.Node, lang *gotreesitter.Language
 	}
 }
 
-func isEmptyCatchHandler(body *gotreesitter.Node, lang *gotreesitter.Language) bool {
+func (p *parser) isEmptyCatchHandler(body *gotreesitter.Node) bool {
 	if body == nil {
 		return false
 	}
-	switch body.Type(lang) {
+	switch body.Type(p.lang) {
 	case "statement_block":
-		return len(grammar(lang).BlockStmts(body)) == 0
+		return len(p.g.BlockStmts(body)) == 0
 	case "null", "undefined":
 		return true
 	}
 	return false
 }
 
-func checkSkipTest(call *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, f *vibekill.File) {
-	fn := call.ChildByFieldName("function", lang)
+func (p *parser) checkSkipTest(call *gotreesitter.Node) {
+	fn := call.ChildByFieldName("function", p.lang)
 	if fn == nil {
 		return
 	}
-	switch fn.Type(lang) {
+	switch fn.Type(p.lang) {
 	case "identifier":
-		switch fn.Text(src) {
+		switch fn.Text(p.src) {
 		case "xit", "xtest", "xdescribe":
-			f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
+			p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
 				Check: "skip-test",
-				Span:  ts.Span(filePath, call),
+				Span:  ts.Span(p.path, call),
 				Msg:   "test is skipped",
 			})
 		}
 	case "member_expression":
-		obj := fn.ChildByFieldName("object", lang)
-		prop := fn.ChildByFieldName("property", lang)
+		obj := fn.ChildByFieldName("object", p.lang)
+		prop := fn.ChildByFieldName("property", p.lang)
 		if obj == nil || prop == nil {
 			return
 		}
-		switch obj.Text(src) {
+		switch obj.Text(p.src) {
 		case "it", "test", "describe":
-			if prop.Text(src) == "skip" || prop.Text(src) == "todo" {
-				f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
+			if prop.Text(p.src) == "skip" || prop.Text(p.src) == "todo" {
+				p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
 					Check: "skip-test",
-					Span:  ts.Span(filePath, call),
+					Span:  ts.Span(p.path, call),
 					Msg:   "test is skipped",
 				})
 			}

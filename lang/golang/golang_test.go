@@ -135,7 +135,7 @@ func TestCommentsGoodGo(t *testing.T) {
 }
 
 func TestPatternsGo(t *testing.T) {
-	r, err := vibekill.Run([]string{"testdata/patterns"}, []vibekill.Language{golang.New()}, patterns.Checks(), nil)
+	r, err := vibekill.Run([]string{"testdata/patterns"}, []vibekill.Language{golang.New()}, patterns.Checks(patterns.Default()), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

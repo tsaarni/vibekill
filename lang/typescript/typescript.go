@@ -58,6 +58,19 @@ func (Language) Caps() vibekill.Capabilities {
 	}
 }
 
+// parser holds one TypeScript or TSX file while it is parsed.
+type parser struct {
+	lang          *gotreesitter.Language // TypeScript or TSX
+	g             *ts.Grammar
+	path          string
+	src           []byte
+	ctx           *vibekill.ParseContext
+	f             *vibekill.File
+	imports       importIndex
+	docFor        func(*gotreesitter.Node) *vibekill.CommentGroup
+	exportedNames map[string]vibekill.Span // names exported by a local export clause
+}
+
 // Parse parses a TypeScript or TSX file with Tree-sitter and returns its normalized IR.
 func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (*vibekill.File, error) {
 	lang, key := tsLang, "ts.parser"
@@ -81,44 +94,30 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 		Span:        ts.Span(filePath, root),
 		Idents:      map[string]int{},
 	}
-
-	// Collect all comments and identifier counts in one walk.
-	var rawComments []vibekill.Comment
-	ts.Walk(root, func(n *gotreesitter.Node) bool {
-		t := n.Type(lang)
-		switch t {
-		case "comment":
-			raw := n.Text(src)
-			text, isLine := vibekill.StripCommentText(raw)
-			rawComments = append(rawComments, vibekill.Comment{
-				Span:        ts.Span(filePath, n),
-				Raw:         raw,
-				Text:        text,
-				IsLine:      isLine,
-				IsDirective: isTSDirective(raw),
-			})
-			return false
-		case "identifier", "type_identifier", "property_identifier", "shorthand_property_identifier", "shorthand_property_identifier_pattern":
-			f.Idents[n.Text(src)]++
-		}
-		return true
-	})
-	f.Comments = vibekill.GroupComments(src, rawComments)
-	docFor := ts.DocIndex(src, f.Comments)
+	p := &parser{
+		lang: lang,
+		g:    grammar(lang),
+		path: filePath,
+		src:  src,
+		ctx:  ctx,
+		f:    f,
+		imports: importIndex{
+			named:     map[string]importedSym{},
+			namespace: map[string]string{},
+		},
+		exportedNames: map[string]vibekill.Span{},
+	}
+	p.collectComments(root)
+	p.docFor = ts.DocIndex(src, f.Comments)
 
 	// First pass: collect imports and named re-export / export clauses.
-	imports := importIndex{
-		named:     map[string]importedSym{},
-		namespace: map[string]string{},
-	}
-	exportedNames := map[string]vibekill.Span{}
 	for i := 0; i < root.ChildCount(); i++ {
 		child := root.Child(i)
 		switch child.Type(lang) {
 		case "import_statement":
-			extractImport(child, lang, filePath, src, ctx, f, &imports)
+			p.extractImport(child)
 		case "export_statement":
-			extractExportClause(child, lang, filePath, src, ctx, f, exportedNames)
+			p.extractExportClause(child)
 		}
 	}
 
@@ -127,26 +126,51 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 		child := root.Child(i)
 		t := child.Type(lang)
 		if t == "export_statement" {
-			doc := docFor(child)
+			doc := p.docFor(child)
 			decl := child.ChildByFieldName("declaration", lang)
-			isDef := isDefaultExport(child, lang, src)
+			isDef := p.isDefaultExport(child)
 			if decl != nil {
-				extractTopDecl(decl, child, lang, filePath, src, f, &imports, doc, docFor, true, isDef, exportedNames)
+				p.extractTopDecl(decl, child, doc, true, isDef)
 			} else if isDef {
-				extractDefaultExport(child, lang, filePath, src, f, &imports, doc)
+				p.extractDefaultExport(child, doc)
 			}
 			continue
 		}
-		extractTopDecl(child, child, lang, filePath, src, f, &imports, docFor(child), docFor, false, false, exportedNames)
+		p.extractTopDecl(child, child, p.docFor(child), false, false)
 	}
 
 	// Collect namespace export references (e.g. ns.foo) with lexical scope tracking.
-	collectNamespaceRefs(root, lang, filePath, src, &imports, f)
+	p.collectNamespaceRefs(root)
 
 	// Collect TypeScript-specific syntactic idiom findings.
-	collectIdioms(root, lang, filePath, src, f)
+	p.collectIdioms(root)
 
 	return f, nil
+}
+
+// collectComments collects all comments and identifier counts in one walk.
+func (p *parser) collectComments(root *gotreesitter.Node) {
+	var rawComments []vibekill.Comment
+	ts.Walk(root, func(n *gotreesitter.Node) bool {
+		t := n.Type(p.lang)
+		switch t {
+		case "comment":
+			raw := n.Text(p.src)
+			text, isLine := vibekill.StripCommentText(raw)
+			rawComments = append(rawComments, vibekill.Comment{
+				Span:        ts.Span(p.path, n),
+				Raw:         raw,
+				Text:        text,
+				IsLine:      isLine,
+				IsDirective: isTSDirective(raw),
+			})
+			return false
+		case "identifier", "type_identifier", "property_identifier", "shorthand_property_identifier", "shorthand_property_identifier_pattern":
+			p.f.Idents[n.Text(p.src)]++
+		}
+		return true
+	})
+	p.f.Comments = vibekill.GroupComments(p.src, rawComments)
 }
 
 type importedSym struct {
@@ -203,163 +227,163 @@ func isTSDirective(raw string) bool {
 	return false
 }
 
-func extractImport(stmt *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, ctx *vibekill.ParseContext, f *vibekill.File, idx *importIndex) {
-	sourceNode := stmt.ChildByFieldName("source", lang)
+func (p *parser) extractImport(stmt *gotreesitter.Node) {
+	sourceNode := stmt.ChildByFieldName("source", p.lang)
 	if sourceNode == nil {
 		return
 	}
-	spec := unquoteString(sourceNode.Text(src))
+	spec := unquoteString(sourceNode.Text(p.src))
 	if spec == "" {
 		return
 	}
-	mod := resolveImport(filePath, spec, ctx)
-	span := ts.Span(filePath, stmt)
+	mod := resolveImport(p.path, spec, p.ctx)
+	span := ts.Span(p.path, stmt)
 
-	clause := ts.FindChild(stmt, lang, "import_clause")
+	clause := ts.FindChild(stmt, p.lang, "import_clause")
 	if clause == nil {
-		f.Imports = append(f.Imports, vibekill.Import{ModulePath: mod, Span: span})
+		p.f.Imports = append(p.f.Imports, vibekill.Import{ModulePath: mod, Span: span})
 		return
 	}
 
 	foundAny := false
 	for i := 0; i < clause.ChildCount(); i++ {
 		c := clause.Child(i)
-		switch c.Type(lang) {
+		switch c.Type(p.lang) {
 		case "identifier":
-			local := c.Text(src)
-			idx.named[local] = importedSym{mod: mod, name: "default"}
-			f.Imports = append(f.Imports, vibekill.Import{ModulePath: mod, LocalName: local, ImportedName: "default", IsDefault: true, Span: span})
-			f.UsedExports = append(f.UsedExports, vibekill.ExportRef{ModulePath: mod, Name: "default", Span: ts.Span(filePath, c)})
+			local := c.Text(p.src)
+			p.imports.named[local] = importedSym{mod: mod, name: "default"}
+			p.f.Imports = append(p.f.Imports, vibekill.Import{ModulePath: mod, LocalName: local, ImportedName: "default", IsDefault: true, Span: span})
+			p.f.UsedExports = append(p.f.UsedExports, vibekill.ExportRef{ModulePath: mod, Name: "default", Span: ts.Span(p.path, c)})
 			foundAny = true
 		case "namespace_import":
-			if id := ts.FindChild(c, lang, "identifier"); id != nil {
-				local := id.Text(src)
-				idx.namespace[local] = mod
-				f.Imports = append(f.Imports, vibekill.Import{ModulePath: mod, LocalName: local, IsNamespace: true, Span: span})
+			if id := ts.FindChild(c, p.lang, "identifier"); id != nil {
+				local := id.Text(p.src)
+				p.imports.namespace[local] = mod
+				p.f.Imports = append(p.f.Imports, vibekill.Import{ModulePath: mod, LocalName: local, IsNamespace: true, Span: span})
 				foundAny = true
 			}
 		case "named_imports":
 			ts.Walk(c, func(n *gotreesitter.Node) bool {
-				if n.Type(lang) != "import_specifier" {
+				if n.Type(p.lang) != "import_specifier" {
 					return true
 				}
-				nameNode := n.ChildByFieldName("name", lang)
+				nameNode := n.ChildByFieldName("name", p.lang)
 				if nameNode == nil {
 					return false
 				}
-				orig := nameNode.Text(src)
+				orig := nameNode.Text(p.src)
 				local := orig
-				if alias := n.ChildByFieldName("alias", lang); alias != nil {
-					local = alias.Text(src)
+				if alias := n.ChildByFieldName("alias", p.lang); alias != nil {
+					local = alias.Text(p.src)
 				}
-				idx.named[local] = importedSym{mod: mod, name: orig}
-				f.Imports = append(f.Imports, vibekill.Import{ModulePath: mod, LocalName: local, ImportedName: orig, Span: ts.Span(filePath, n)})
-				f.UsedExports = append(f.UsedExports, vibekill.ExportRef{ModulePath: mod, Name: orig, Span: ts.Span(filePath, nameNode)})
+				p.imports.named[local] = importedSym{mod: mod, name: orig}
+				p.f.Imports = append(p.f.Imports, vibekill.Import{ModulePath: mod, LocalName: local, ImportedName: orig, Span: ts.Span(p.path, n)})
+				p.f.UsedExports = append(p.f.UsedExports, vibekill.ExportRef{ModulePath: mod, Name: orig, Span: ts.Span(p.path, nameNode)})
 				foundAny = true
 				return false
 			})
 		}
 	}
 	if !foundAny {
-		f.Imports = append(f.Imports, vibekill.Import{ModulePath: mod, Span: span})
+		p.f.Imports = append(p.f.Imports, vibekill.Import{ModulePath: mod, Span: span})
 	}
 }
 
-func extractExportClause(stmt *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, ctx *vibekill.ParseContext, f *vibekill.File, exportedNames map[string]vibekill.Span) {
-	sourceNode := stmt.ChildByFieldName("source", lang)
+func (p *parser) extractExportClause(stmt *gotreesitter.Node) {
+	sourceNode := stmt.ChildByFieldName("source", p.lang)
 	if sourceNode != nil {
 		// Re-export: `export { a, b as c } from './x'` or `export * from './x'`
-		spec := unquoteString(sourceNode.Text(src))
+		spec := unquoteString(sourceNode.Text(p.src))
 		if spec == "" {
 			return
 		}
-		mod := resolveImport(filePath, spec, ctx)
-		f.Imports = append(f.Imports, vibekill.Import{ModulePath: mod, Span: ts.Span(filePath, stmt)})
-		if clause := ts.FindChild(stmt, lang, "export_clause"); clause != nil {
+		mod := resolveImport(p.path, spec, p.ctx)
+		p.f.Imports = append(p.f.Imports, vibekill.Import{ModulePath: mod, Span: ts.Span(p.path, stmt)})
+		if clause := ts.FindChild(stmt, p.lang, "export_clause"); clause != nil {
 			ts.Walk(clause, func(n *gotreesitter.Node) bool {
-				if n.Type(lang) != "export_specifier" {
+				if n.Type(p.lang) != "export_specifier" {
 					return true
 				}
-				nameNode := n.ChildByFieldName("name", lang)
+				nameNode := n.ChildByFieldName("name", p.lang)
 				if nameNode == nil {
 					return false
 				}
-				orig := nameNode.Text(src)
+				orig := nameNode.Text(p.src)
 				outName := orig
-				if alias := n.ChildByFieldName("alias", lang); alias != nil {
-					outName = alias.Text(src)
+				if alias := n.ChildByFieldName("alias", p.lang); alias != nil {
+					outName = alias.Text(p.src)
 				}
-				f.UsedExports = append(f.UsedExports, vibekill.ExportRef{ModulePath: mod, Name: orig, Span: ts.Span(filePath, nameNode)})
-				if !f.Test {
-					f.Exports = append(f.Exports, vibekill.Export{Name: outName, Kind: "reexport", Span: ts.Span(filePath, n)})
+				p.f.UsedExports = append(p.f.UsedExports, vibekill.ExportRef{ModulePath: mod, Name: orig, Span: ts.Span(p.path, nameNode)})
+				if !p.f.Test {
+					p.f.Exports = append(p.f.Exports, vibekill.Export{Name: outName, Kind: "reexport", Span: ts.Span(p.path, n)})
 				}
 				return false
 			})
 		} else {
-			f.UsedExports = append(f.UsedExports, vibekill.ExportRef{ModulePath: mod, Name: "*", Span: ts.Span(filePath, stmt)})
+			p.f.UsedExports = append(p.f.UsedExports, vibekill.ExportRef{ModulePath: mod, Name: "*", Span: ts.Span(p.path, stmt)})
 		}
 		return
 	}
 	// Local export clause: `export { a, b as c }`
-	if clause := ts.FindChild(stmt, lang, "export_clause"); clause != nil {
+	if clause := ts.FindChild(stmt, p.lang, "export_clause"); clause != nil {
 		ts.Walk(clause, func(n *gotreesitter.Node) bool {
-			if n.Type(lang) != "export_specifier" {
+			if n.Type(p.lang) != "export_specifier" {
 				return true
 			}
-			nameNode := n.ChildByFieldName("name", lang)
+			nameNode := n.ChildByFieldName("name", p.lang)
 			if nameNode == nil {
 				return false
 			}
-			local := nameNode.Text(src)
+			local := nameNode.Text(p.src)
 			outName := local
-			if alias := n.ChildByFieldName("alias", lang); alias != nil {
-				outName = alias.Text(src)
+			if alias := n.ChildByFieldName("alias", p.lang); alias != nil {
+				outName = alias.Text(p.src)
 			}
-			exportedNames[local] = ts.Span(filePath, nameNode)
-			if !f.Test {
-				f.Exports = append(f.Exports, vibekill.Export{Name: outName, Kind: "export", Span: ts.Span(filePath, nameNode)})
+			p.exportedNames[local] = ts.Span(p.path, nameNode)
+			if !p.f.Test {
+				p.f.Exports = append(p.f.Exports, vibekill.Export{Name: outName, Kind: "export", Span: ts.Span(p.path, nameNode)})
 			}
 			return false
 		})
 	}
 }
 
-func isDefaultExport(stmt *gotreesitter.Node, lang *gotreesitter.Language, src []byte) bool {
+func (p *parser) isDefaultExport(stmt *gotreesitter.Node) bool {
 	for i := 0; i < stmt.ChildCount(); i++ {
-		if stmt.Child(i).Text(src) == "default" {
+		if stmt.Child(i).Text(p.src) == "default" {
 			return true
 		}
 	}
 	return false
 }
 
-func extractDefaultExport(stmt *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, f *vibekill.File, imports *importIndex, doc *vibekill.CommentGroup) {
-	if !f.Test {
-		f.Exports = append(f.Exports, vibekill.Export{Name: "default", Kind: "default", Span: ts.Span(filePath, stmt)})
+func (p *parser) extractDefaultExport(stmt *gotreesitter.Node, doc *vibekill.CommentGroup) {
+	if !p.f.Test {
+		p.f.Exports = append(p.f.Exports, vibekill.Export{Name: "default", Kind: "default", Span: ts.Span(p.path, stmt)})
 	}
-	val := stmt.ChildByFieldName("value", lang)
+	val := stmt.ChildByFieldName("value", p.lang)
 	if val == nil {
 		return
 	}
-	switch val.Type(lang) {
+	switch val.Type(p.lang) {
 	case "arrow_function", "function_expression":
-		fn := extractFuncNode(val, stmt, "default", "", ts.Span(filePath, stmt), lang, filePath, src, f, imports, doc, !f.Test)
-		f.Funcs = append(f.Funcs, fn)
-		f.Decls = append(f.Decls, vibekill.DeclSpan{Name: "default", Span: fn.Span})
+		fn := p.extractFuncNode(val, stmt, "default", "", ts.Span(p.path, stmt), doc, !p.f.Test)
+		p.f.Funcs = append(p.f.Funcs, fn)
+		p.f.Decls = append(p.f.Decls, vibekill.DeclSpan{Name: "default", Span: fn.Span})
 	}
 }
 
 // extractTopDecl normalizes a top-level declaration (exported or unexported)
-// into Funcs, Types, Exports, Decls and LocalKeys on f.
-func extractTopDecl(decl, outer *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, f *vibekill.File, imports *importIndex, doc *vibekill.CommentGroup, docFor func(*gotreesitter.Node) *vibekill.CommentGroup, exported, isDefault bool, exportedNames map[string]vibekill.Span) {
+// into Funcs, Types, Exports, Decls and LocalKeys on p.f.
+func (p *parser) extractTopDecl(decl, outer *gotreesitter.Node, doc *vibekill.CommentGroup, exported, isDefault bool) {
 	isExp := func(name string) bool {
-		if f.Test {
+		if p.f.Test {
 			return false
 		}
 		if exported {
 			return true
 		}
-		_, ok := exportedNames[name]
+		_, ok := p.exportedNames[name]
 		return ok
 	}
 	exportName := func(name string) string {
@@ -369,114 +393,114 @@ func extractTopDecl(decl, outer *gotreesitter.Node, lang *gotreesitter.Language,
 		return name
 	}
 
-	switch decl.Type(lang) {
+	switch decl.Type(p.lang) {
 	case "function_declaration":
-		nameNode := decl.ChildByFieldName("name", lang)
+		nameNode := decl.ChildByFieldName("name", p.lang)
 		if nameNode == nil {
 			return
 		}
-		name := nameNode.Text(src)
+		name := nameNode.Text(p.src)
 		exp := isExp(name)
-		fn := extractFuncNode(decl, outer, name, "", ts.Span(filePath, nameNode), lang, filePath, src, f, imports, doc, exp)
-		f.Funcs = append(f.Funcs, fn)
-		f.Decls = append(f.Decls, vibekill.DeclSpan{Name: name, Span: ts.Span(filePath, outer)})
-		f.LocalKeys = append(f.LocalKeys, f.ModulePath+"."+name)
-		if exported && !f.Test {
-			f.Exports = append(f.Exports, vibekill.Export{Name: exportName(name), Kind: "func", Span: fn.NameSpan})
+		fn := p.extractFuncNode(decl, outer, name, "", ts.Span(p.path, nameNode), doc, exp)
+		p.f.Funcs = append(p.f.Funcs, fn)
+		p.f.Decls = append(p.f.Decls, vibekill.DeclSpan{Name: name, Span: ts.Span(p.path, outer)})
+		p.f.LocalKeys = append(p.f.LocalKeys, p.f.ModulePath+"."+name)
+		if exported && !p.f.Test {
+			p.f.Exports = append(p.f.Exports, vibekill.Export{Name: exportName(name), Kind: "func", Span: fn.NameSpan})
 		}
 	case "lexical_declaration", "variable_declaration":
-		extractLexicalDecl(decl, outer, lang, filePath, src, f, imports, doc, exported, isExp)
+		p.extractLexicalDecl(decl, outer, doc, exported, isExp)
 	case "class_declaration", "abstract_class_declaration":
-		extractClass(decl, outer, lang, filePath, src, f, imports, doc, docFor, exported, isDefault, isExp)
+		p.extractClass(decl, outer, doc, exported, isDefault, isExp)
 	case "interface_declaration":
-		extractInterface(decl, outer, lang, filePath, src, f, doc, exported, isExp)
+		p.extractInterface(decl, outer, doc, exported, isExp)
 	case "type_alias_declaration", "enum_declaration":
-		nameNode := decl.ChildByFieldName("name", lang)
+		nameNode := decl.ChildByFieldName("name", p.lang)
 		if nameNode == nil {
 			return
 		}
-		name := nameNode.Text(src)
+		name := nameNode.Text(p.src)
 		kind := "type"
-		if decl.Type(lang) == "enum_declaration" {
+		if decl.Type(p.lang) == "enum_declaration" {
 			kind = "enum"
 		}
 		typ := &vibekill.Type{
 			Name:       name,
 			Kind:       kind,
-			Span:       ts.Span(filePath, outer),
-			NameSpan:   ts.Span(filePath, nameNode),
+			Span:       ts.Span(p.path, outer),
+			NameSpan:   ts.Span(p.path, nameNode),
 			Doc:        doc,
 			Exported:   isExp(name),
-			DeclIdents: grammar(lang).Idents(decl, src),
+			DeclIdents: p.g.Idents(decl, p.src),
 		}
-		f.Types = append(f.Types, typ)
-		f.Decls = append(f.Decls, vibekill.DeclSpan{Name: name, Span: typ.Span})
-		if exported && !f.Test {
-			f.Exports = append(f.Exports, vibekill.Export{Name: exportName(name), Kind: kind, Span: typ.NameSpan})
+		p.f.Types = append(p.f.Types, typ)
+		p.f.Decls = append(p.f.Decls, vibekill.DeclSpan{Name: name, Span: typ.Span})
+		if exported && !p.f.Test {
+			p.f.Exports = append(p.f.Exports, vibekill.Export{Name: exportName(name), Kind: kind, Span: typ.NameSpan})
 		}
 	}
 }
 
-func extractLexicalDecl(decl, outer *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, f *vibekill.File, imports *importIndex, doc *vibekill.CommentGroup, exported bool, isExp func(string) bool) {
+func (p *parser) extractLexicalDecl(decl, outer *gotreesitter.Node, doc *vibekill.CommentGroup, exported bool, isExp func(string) bool) {
 	firstName := ""
 	for i := 0; i < decl.ChildCount(); i++ {
 		c := decl.Child(i)
-		if c.Type(lang) != "variable_declarator" {
+		if c.Type(p.lang) != "variable_declarator" {
 			continue
 		}
-		nameNode := c.ChildByFieldName("name", lang)
-		if nameNode == nil || nameNode.Type(lang) != "identifier" {
+		nameNode := c.ChildByFieldName("name", p.lang)
+		if nameNode == nil || nameNode.Type(p.lang) != "identifier" {
 			continue
 		}
-		name := nameNode.Text(src)
+		name := nameNode.Text(p.src)
 		if firstName == "" {
 			firstName = name
 		}
-		val := c.ChildByFieldName("value", lang)
-		if val != nil && (val.Type(lang) == "arrow_function" || val.Type(lang) == "function_expression") {
+		val := c.ChildByFieldName("value", p.lang)
+		if val != nil && (val.Type(p.lang) == "arrow_function" || val.Type(p.lang) == "function_expression") {
 			exp := isExp(name)
-			fn := extractFuncNode(val, outer, name, "", ts.Span(filePath, nameNode), lang, filePath, src, f, imports, doc, exp)
-			f.Funcs = append(f.Funcs, fn)
-			f.LocalKeys = append(f.LocalKeys, f.ModulePath+"."+name)
-			if exported && !f.Test {
-				f.Exports = append(f.Exports, vibekill.Export{Name: name, Kind: "func", Span: fn.NameSpan})
+			fn := p.extractFuncNode(val, outer, name, "", ts.Span(p.path, nameNode), doc, exp)
+			p.f.Funcs = append(p.f.Funcs, fn)
+			p.f.LocalKeys = append(p.f.LocalKeys, p.f.ModulePath+"."+name)
+			if exported && !p.f.Test {
+				p.f.Exports = append(p.f.Exports, vibekill.Export{Name: name, Kind: "func", Span: fn.NameSpan})
 			}
-		} else if exported && !f.Test {
-			f.Exports = append(f.Exports, vibekill.Export{Name: name, Kind: "var", Span: ts.Span(filePath, nameNode)})
+		} else if exported && !p.f.Test {
+			p.f.Exports = append(p.f.Exports, vibekill.Export{Name: name, Kind: "var", Span: ts.Span(p.path, nameNode)})
 		}
 	}
 	if firstName != "" {
-		f.Decls = append(f.Decls, vibekill.DeclSpan{Name: firstName, Span: ts.Span(filePath, outer)})
+		p.f.Decls = append(p.f.Decls, vibekill.DeclSpan{Name: firstName, Span: ts.Span(p.path, outer)})
 	}
 }
 
 // extractClass normalizes a class declaration, counting fields (including
 // constructor parameter properties), methods, and implemented interfaces.
-func extractClass(decl, outer *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, f *vibekill.File, imports *importIndex, doc *vibekill.CommentGroup, docFor func(*gotreesitter.Node) *vibekill.CommentGroup, exported, isDefault bool, isExp func(string) bool) {
-	nameNode := decl.ChildByFieldName("name", lang)
+func (p *parser) extractClass(decl, outer *gotreesitter.Node, doc *vibekill.CommentGroup, exported, isDefault bool, isExp func(string) bool) {
+	nameNode := decl.ChildByFieldName("name", p.lang)
 	if nameNode == nil {
 		return
 	}
-	name := nameNode.Text(src)
+	name := nameNode.Text(p.src)
 	exp := isExp(name)
 
 	var methods, impls, fields []string
 	hasSuperclass := false
-	if heritage := ts.FindChild(decl, lang, "class_heritage"); heritage != nil {
+	if heritage := ts.FindChild(decl, p.lang, "class_heritage"); heritage != nil {
 		ts.Walk(heritage, func(n *gotreesitter.Node) bool {
-			if n.Type(lang) == "extends_clause" {
+			if n.Type(p.lang) == "extends_clause" {
 				hasSuperclass = true
 				return false
 			}
-			if n.Type(lang) == "implements_clause" {
+			if n.Type(p.lang) == "implements_clause" {
 				for i := 0; i < n.ChildCount(); i++ {
 					c := n.Child(i)
-					switch c.Type(lang) {
+					switch c.Type(p.lang) {
 					case "type_identifier":
-						impls = append(impls, c.Text(src))
+						impls = append(impls, c.Text(p.src))
 					case "generic_type":
-						if tn := c.ChildByFieldName("name", lang); tn != nil {
-							impls = append(impls, tn.Text(src))
+						if tn := c.ChildByFieldName("name", p.lang); tn != nil {
+							impls = append(impls, tn.Text(p.src))
 						}
 					}
 				}
@@ -486,31 +510,31 @@ func extractClass(decl, outer *gotreesitter.Node, lang *gotreesitter.Language, f
 		})
 	}
 
-	if body := decl.ChildByFieldName("body", lang); body != nil {
+	if body := decl.ChildByFieldName("body", p.lang); body != nil {
 		for i := 0; i < body.ChildCount(); i++ {
 			member := body.Child(i)
-			switch member.Type(lang) {
+			switch member.Type(p.lang) {
 			case "public_field_definition", "field_definition":
-				if fn := member.ChildByFieldName("name", lang); fn != nil {
-					fields = append(fields, fn.Text(src))
-					f.LocalKeys = append(f.LocalKeys, "."+fn.Text(src))
+				if fn := member.ChildByFieldName("name", p.lang); fn != nil {
+					fields = append(fields, fn.Text(p.src))
+					p.f.LocalKeys = append(p.f.LocalKeys, "."+fn.Text(p.src))
 				}
 			case "method_definition":
-				mNameNode := member.ChildByFieldName("name", lang)
+				mNameNode := member.ChildByFieldName("name", p.lang)
 				if mNameNode == nil {
 					continue
 				}
-				mName := mNameNode.Text(src)
+				mName := mNameNode.Text(p.src)
 				if mName == "constructor" {
-					fields = append(fields, constructorParamProps(member, lang, src)...)
+					fields = append(fields, p.constructorParamProps(member)...)
 					continue
 				}
 				methods = append(methods, mName)
-				f.LocalKeys = append(f.LocalKeys, "."+mName)
-				mDoc := docFor(member)
-				mExp := exp && !strings.HasPrefix(mName, "#") && !isPrivateMember(member, lang, src)
-				fn := extractFuncNode(member, member, mName, name, ts.Span(filePath, mNameNode), lang, filePath, src, f, imports, mDoc, mExp)
-				f.Funcs = append(f.Funcs, fn)
+				p.f.LocalKeys = append(p.f.LocalKeys, "."+mName)
+				mDoc := p.docFor(member)
+				mExp := exp && !strings.HasPrefix(mName, "#") && !p.isPrivateMember(member)
+				fn := p.extractFuncNode(member, member, mName, name, ts.Span(p.path, mNameNode), mDoc, mExp)
+				p.f.Funcs = append(p.f.Funcs, fn)
 			}
 		}
 	}
@@ -518,44 +542,44 @@ func extractClass(decl, outer *gotreesitter.Node, lang *gotreesitter.Language, f
 	typ := &vibekill.Type{
 		Name:          name,
 		Kind:          "class",
-		Span:          ts.Span(filePath, outer),
-		NameSpan:      ts.Span(filePath, nameNode),
+		Span:          ts.Span(p.path, outer),
+		NameSpan:      ts.Span(p.path, nameNode),
 		Doc:           doc,
 		Exported:      exp,
-		DeclIdents:    collectClassHeaderIdents(decl, lang, src),
+		DeclIdents:    p.collectClassHeaderIdents(decl),
 		Fields:        fields,
 		Methods:       methods,
 		Implements:    impls,
 		HasSuperclass: hasSuperclass,
 	}
-	f.Types = append(f.Types, typ)
-	f.Decls = append(f.Decls, vibekill.DeclSpan{Name: name, Span: typ.Span})
-	if exported && !f.Test {
+	p.f.Types = append(p.f.Types, typ)
+	p.f.Decls = append(p.f.Decls, vibekill.DeclSpan{Name: name, Span: typ.Span})
+	if exported && !p.f.Test {
 		exName := name
 		if isDefault {
 			exName = "default"
 		}
-		f.Exports = append(f.Exports, vibekill.Export{Name: exName, Kind: "class", Span: typ.NameSpan})
+		p.f.Exports = append(p.f.Exports, vibekill.Export{Name: exName, Kind: "class", Span: typ.NameSpan})
 	}
 }
 
 // constructorParamProps returns the constructor parameters declared as
 // fields with an accessibility modifier or readonly.
-func constructorParamProps(ctor *gotreesitter.Node, lang *gotreesitter.Language, src []byte) []string {
-	params := ctor.ChildByFieldName("parameters", lang)
+func (p *parser) constructorParamProps(ctor *gotreesitter.Node) []string {
+	params := ctor.ChildByFieldName("parameters", p.lang)
 	if params == nil {
 		return nil
 	}
 	var out []string
 	ts.Walk(params, func(c *gotreesitter.Node) bool {
-		t := c.Type(lang)
+		t := c.Type(p.lang)
 		if t != "required_parameter" && t != "optional_parameter" {
 			return true
 		}
 		for i := 0; i < c.ChildCount(); i++ {
-			if ct := c.Child(i).Type(lang); ct == "accessibility_modifier" || ct == "readonly" {
-				if p := c.ChildByFieldName("pattern", lang); p != nil {
-					out = append(out, p.Text(src))
+			if ct := c.Child(i).Type(p.lang); ct == "accessibility_modifier" || ct == "readonly" {
+				if pat := c.ChildByFieldName("pattern", p.lang); pat != nil {
+					out = append(out, pat.Text(p.src))
 				}
 				break
 			}
@@ -565,40 +589,40 @@ func constructorParamProps(ctor *gotreesitter.Node, lang *gotreesitter.Language,
 	return out
 }
 
-func isPrivateMember(member *gotreesitter.Node, lang *gotreesitter.Language, src []byte) bool {
+func (p *parser) isPrivateMember(member *gotreesitter.Node) bool {
 	for i := 0; i < member.ChildCount(); i++ {
 		c := member.Child(i)
-		if c.Type(lang) == "accessibility_modifier" && c.Text(src) == "private" {
+		if c.Type(p.lang) == "accessibility_modifier" && c.Text(p.src) == "private" {
 			return true
 		}
 	}
 	return false
 }
 
-func collectClassHeaderIdents(decl *gotreesitter.Node, lang *gotreesitter.Language, src []byte) []string {
+func (p *parser) collectClassHeaderIdents(decl *gotreesitter.Node) []string {
 	var idents []string
 	for i := 0; i < decl.ChildCount(); i++ {
 		c := decl.Child(i)
-		if c.Type(lang) == "class_body" {
+		if c.Type(p.lang) == "class_body" {
 			continue
 		}
-		idents = append(idents, grammar(lang).Idents(c, src)...)
+		idents = append(idents, p.g.Idents(c, p.src)...)
 	}
 	return idents
 }
 
-func extractInterface(decl, outer *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, f *vibekill.File, doc *vibekill.CommentGroup, exported bool, isExp func(string) bool) {
-	nameNode := decl.ChildByFieldName("name", lang)
+func (p *parser) extractInterface(decl, outer *gotreesitter.Node, doc *vibekill.CommentGroup, exported bool, isExp func(string) bool) {
+	nameNode := decl.ChildByFieldName("name", p.lang)
 	if nameNode == nil {
 		return
 	}
-	name := nameNode.Text(src)
+	name := nameNode.Text(p.src)
 	var methods []string
-	if body := decl.ChildByFieldName("body", lang); body != nil {
+	if body := decl.ChildByFieldName("body", p.lang); body != nil {
 		ts.Walk(body, func(n *gotreesitter.Node) bool {
-			if n.Type(lang) == "method_signature" {
-				if mn := n.ChildByFieldName("name", lang); mn != nil {
-					methods = append(methods, mn.Text(src))
+			if n.Type(p.lang) == "method_signature" {
+				if mn := n.ChildByFieldName("name", p.lang); mn != nil {
+					methods = append(methods, mn.Text(p.src))
 				}
 				return false
 			}
@@ -608,38 +632,38 @@ func extractInterface(decl, outer *gotreesitter.Node, lang *gotreesitter.Languag
 	typ := &vibekill.Type{
 		Name:       name,
 		Kind:       "interface",
-		Span:       ts.Span(filePath, outer),
-		NameSpan:   ts.Span(filePath, nameNode),
+		Span:       ts.Span(p.path, outer),
+		NameSpan:   ts.Span(p.path, nameNode),
 		Doc:        doc,
 		Exported:   isExp(name),
-		DeclIdents: grammar(lang).Idents(decl, src),
+		DeclIdents: p.g.Idents(decl, p.src),
 		Methods:    methods,
 	}
-	f.Types = append(f.Types, typ)
-	f.Decls = append(f.Decls, vibekill.DeclSpan{Name: name, Span: typ.Span})
-	if exported && !f.Test {
-		f.Exports = append(f.Exports, vibekill.Export{Name: name, Kind: "interface", Span: typ.NameSpan})
+	p.f.Types = append(p.f.Types, typ)
+	p.f.Decls = append(p.f.Decls, vibekill.DeclSpan{Name: name, Span: typ.Span})
+	if exported && !p.f.Test {
+		p.f.Exports = append(p.f.Exports, vibekill.Export{Name: name, Kind: "interface", Span: typ.NameSpan})
 	}
 }
 
-func collectNamespaceRefs(root *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, imports *importIndex, f *vibekill.File) {
-	if len(imports.namespace) == 0 {
+func (p *parser) collectNamespaceRefs(root *gotreesitter.Node) {
+	if len(p.imports.namespace) == 0 {
 		return
 	}
-	walkScoped(root, lang, src, &ts.Scope{}, func(n *gotreesitter.Node, sc *ts.Scope) {
-		if n.Type(lang) != "member_expression" {
+	p.walkScoped(root, &ts.Scope{}, func(n *gotreesitter.Node, sc *ts.Scope) {
+		if n.Type(p.lang) != "member_expression" {
 			return
 		}
-		obj := n.ChildByFieldName("object", lang)
-		prop := n.ChildByFieldName("property", lang)
-		if obj != nil && prop != nil && obj.Type(lang) == "identifier" {
-			ns := obj.Text(src)
+		obj := n.ChildByFieldName("object", p.lang)
+		prop := n.ChildByFieldName("property", p.lang)
+		if obj != nil && prop != nil && obj.Type(p.lang) == "identifier" {
+			ns := obj.Text(p.src)
 			if !sc.Has(ns) {
-				if mod, ok := imports.namespace[ns]; ok {
-					f.UsedExports = append(f.UsedExports, vibekill.ExportRef{
+				if mod, ok := p.imports.namespace[ns]; ok {
+					p.f.UsedExports = append(p.f.UsedExports, vibekill.ExportRef{
 						ModulePath: mod,
-						Name:       prop.Text(src),
-						Span:       ts.Span(filePath, n),
+						Name:       prop.Text(p.src),
+						Span:       ts.Span(p.path, n),
 					})
 				}
 			}

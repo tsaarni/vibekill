@@ -9,22 +9,22 @@ import (
 	"github.com/tsaarni/vibekill/lang/internal/ts"
 )
 
-func collectIdioms(root *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, f *vibekill.File) {
-	ts.Silenced(f, func(c vibekill.Comment) bool { return isSuppressComment(c.Text) })
+func (p *parser) collectIdioms(root *gotreesitter.Node) {
+	ts.Silenced(p.f, func(c vibekill.Comment) bool { return isSuppressComment(c.Text) })
 
 	ts.Walk(root, func(n *gotreesitter.Node) bool {
-		switch n.Type(lang) {
+		switch n.Type(p.lang) {
 		case "annotation", "marker_annotation":
-			checkAnnotation(n, lang, filePath, src, f)
+			p.checkAnnotation(n)
 		case "catch_clause":
-			if !f.Test {
-				javaGrammar.CatchClause(n, filePath, f, func(c *gotreesitter.Node) bool {
-					return c.Type(lang) == "method_invocation" && isJavaLoggerCall(c, lang, src)
+			if !p.f.Test {
+				javaGrammar.CatchClause(n, p.path, p.f, func(c *gotreesitter.Node) bool {
+					return c.Type(p.lang) == "method_invocation" && p.isJavaLoggerCall(c)
 				})
 			}
 		case "object_creation_expression":
-			if !f.Test {
-				checkFailedTo(n, lang, filePath, src, f)
+			if !p.f.Test {
+				p.checkFailedTo(n)
 			}
 		}
 		return true
@@ -43,52 +43,52 @@ func isSuppressComment(text string) bool {
 	return false
 }
 
-func checkAnnotation(anno *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, f *vibekill.File) {
-	nameNode := anno.ChildByFieldName("name", lang)
+func (p *parser) checkAnnotation(anno *gotreesitter.Node) {
+	nameNode := anno.ChildByFieldName("name", p.lang)
 	if nameNode == nil {
 		return
 	}
-	name := annotationSimpleName(nameNode.Text(src))
+	name := annotationSimpleName(nameNode.Text(p.src))
 	if name == "SuppressWarnings" {
-		f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
+		p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
 			Check: "nolint",
-			Span:  ts.Span(filePath, anno),
-			Msg:   "linter is silenced: " + anno.Text(src),
+			Span:  ts.Span(p.path, anno),
+			Msg:   "linter is silenced: " + anno.Text(p.src),
 		})
 		return
 	}
-	if !f.Test {
+	if !p.f.Test {
 		return
 	}
 	switch name {
 	case "Disabled", "Ignore":
-		f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
+		p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
 			Check: "skip-test",
-			Span:  ts.Span(filePath, anno),
+			Span:  ts.Span(p.path, anno),
 			Msg:   "test is skipped",
 		})
 	case "Test":
-		if hasDisabledTestArg(anno, lang, src) {
-			f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
+		if p.hasDisabledTestArg(anno) {
+			p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
 				Check: "skip-test",
-				Span:  ts.Span(filePath, anno),
+				Span:  ts.Span(p.path, anno),
 				Msg:   "test is skipped",
 			})
 		}
 	}
 }
 
-func hasDisabledTestArg(anno *gotreesitter.Node, lang *gotreesitter.Language, src []byte) bool {
-	args := anno.ChildByFieldName("arguments", lang)
+func (p *parser) hasDisabledTestArg(anno *gotreesitter.Node) bool {
+	args := anno.ChildByFieldName("arguments", p.lang)
 	if args == nil {
 		return false
 	}
 	found := false
 	ts.Walk(args, func(n *gotreesitter.Node) bool {
-		if n.Type(lang) == "element_value_pair" {
-			k := n.ChildByFieldName("key", lang)
-			v := n.ChildByFieldName("value", lang)
-			if k != nil && v != nil && k.Text(src) == "enabled" && v.Text(src) == "false" {
+		if n.Type(p.lang) == "element_value_pair" {
+			k := n.ChildByFieldName("key", p.lang)
+			v := n.ChildByFieldName("value", p.lang)
+			if k != nil && v != nil && k.Text(p.src) == "enabled" && v.Text(p.src) == "false" {
 				found = true
 				return false
 			}
@@ -98,17 +98,17 @@ func hasDisabledTestArg(anno *gotreesitter.Node, lang *gotreesitter.Language, sr
 	return found
 }
 
-func isJavaLoggerCall(call *gotreesitter.Node, lang *gotreesitter.Language, src []byte) bool {
-	nameNode := call.ChildByFieldName("name", lang)
-	obj := call.ChildByFieldName("object", lang)
+func (p *parser) isJavaLoggerCall(call *gotreesitter.Node) bool {
+	nameNode := call.ChildByFieldName("name", p.lang)
+	obj := call.ChildByFieldName("object", p.lang)
 	if nameNode == nil || obj == nil {
 		return false
 	}
-	method := nameNode.Text(src)
+	method := nameNode.Text(p.src)
 	if method == "printStackTrace" {
 		return true
 	}
-	objText := obj.Text(src)
+	objText := obj.Text(p.src)
 	if objText == "System.err" || objText == "System.out" {
 		return strings.HasPrefix(method, "print")
 	}
@@ -121,40 +121,40 @@ func isJavaLoggerCall(call *gotreesitter.Node, lang *gotreesitter.Language, src 
 		strings.HasSuffix(objText, "_LOG") || strings.HasSuffix(objText, "_LOGGER")
 }
 
-func checkFailedTo(expr *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, f *vibekill.File) {
-	typ := expr.ChildByFieldName("type", lang)
+func (p *parser) checkFailedTo(expr *gotreesitter.Node) {
+	typ := expr.ChildByFieldName("type", p.lang)
 	if typ == nil {
 		return
 	}
-	typeName := typ.Text(src)
+	typeName := typ.Text(p.src)
 	if i := strings.Index(typeName, "<"); i >= 0 {
 		typeName = typeName[:i]
 	}
 	if !strings.HasSuffix(typeName, "Exception") && !strings.HasSuffix(typeName, "Error") {
 		return
 	}
-	argsNode := expr.ChildByFieldName("arguments", lang)
+	argsNode := expr.ChildByFieldName("arguments", p.lang)
 	if argsNode == nil {
 		return
 	}
 	for i := 0; i < argsNode.ChildCount(); i++ {
 		c := argsNode.Child(i)
-		if !c.IsNamed() || javaGrammar.IsComment(c.Type(lang)) {
+		if !c.IsNamed() || javaGrammar.IsComment(c.Type(p.lang)) {
 			continue
 		}
 		first := c
-		for first != nil && first.Type(lang) == "binary_expression" {
-			op := first.ChildByFieldName("operator", lang)
-			if op == nil || op.Text(src) != "+" {
+		for first != nil && first.Type(p.lang) == "binary_expression" {
+			op := first.ChildByFieldName("operator", p.lang)
+			if op == nil || op.Text(p.src) != "+" {
 				break
 			}
-			first = first.ChildByFieldName("left", lang)
+			first = first.ChildByFieldName("left", p.lang)
 		}
-		if first != nil && first.Type(lang) == "string_literal" {
-			if strings.HasPrefix(unquoteJavaString(first.Text(src)), "failed to") {
-				f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
+		if first != nil && first.Type(p.lang) == "string_literal" {
+			if strings.HasPrefix(unquoteJavaString(first.Text(p.src)), "failed to") {
+				p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
 					Check: "failed-to",
-					Span:  ts.Span(filePath, expr),
+					Span:  ts.Span(p.path, expr),
 					Msg:   `error message starts with "failed to"`,
 				})
 			}
