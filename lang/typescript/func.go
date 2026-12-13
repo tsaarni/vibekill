@@ -7,6 +7,33 @@ import (
 	"github.com/tsaarni/vibekill/lang/internal/ts"
 )
 
+// tsGrammar describes TypeScript; TSX has the same node types.
+var tsGrammar = &ts.Grammar{
+	Lang:         tsLang,
+	CommentTypes: ts.Set("comment"),
+	BlockTypes:   ts.Set("statement_block", "switch_case", "switch_default"),
+	BranchTypes: ts.Set("if_statement", "for_statement", "for_in_statement", "while_statement", "do_statement",
+		"switch_case", "catch_clause", "ternary_expression"),
+	BoolOps: ts.Set("&&", "||", "??"),
+	IdentTypes: ts.Set("identifier", "type_identifier", "property_identifier", "shorthand_property_identifier",
+		"true", "false", "null", "undefined"),
+	OpaqueTypes: ts.Set("arrow_function", "function_expression"),
+	StmtTypes: ts.Set("if_statement", "for_statement", "for_in_statement", "while_statement", "do_statement",
+		"switch_statement", "return_statement", "throw_statement", "lexical_declaration",
+		"variable_declaration", "expression_statement"),
+	Walk: walkScoped,
+}
+
+var tsxGrammar = tsGrammar.WithLang(tsxLang)
+
+// grammar returns the Grammar of lang, TypeScript or TSX.
+func grammar(lang *gotreesitter.Language) *ts.Grammar {
+	if lang == tsxLang {
+		return tsxGrammar
+	}
+	return tsGrammar
+}
+
 // extractFuncNode normalizes a function declaration, method definition, arrow
 // function, or function expression into a vibekill.Func.
 func extractFuncNode(d, outer *gotreesitter.Node, name, receiver string, nameSpan vibekill.Span, lang *gotreesitter.Language, filePath string, src []byte, f *vibekill.File, imports *importIndex, doc *vibekill.CommentGroup, exported bool) *vibekill.Func {
@@ -51,15 +78,16 @@ func extractFuncNode(d, outer *gotreesitter.Node, name, receiver string, nameSpa
 		return fn
 	}
 
+	g := grammar(lang)
 	isBlock := body.Type(lang) == "statement_block"
 	var stmts []*gotreesitter.Node
 	if isBlock {
-		stmts = blockStmts(body, lang)
+		stmts = g.BlockStmts(body)
 		fn.StmtCount = len(stmts)
 	} else {
 		fn.StmtCount = 1
 	}
-	fn.Complexity = calcComplexity(body, lang, src)
+	fn.Complexity = g.Complexity(body, src)
 	paramsNode := d.ChildByFieldName("parameters", lang)
 	if paramsNode == nil {
 		paramsNode = d.ChildByFieldName("parameter", lang)
@@ -67,22 +95,29 @@ func extractFuncNode(d, outer *gotreesitter.Node, name, receiver string, nameSpa
 	fn.Tokens = ts.Tokens(paramsNode, body, lang, src, params)
 
 	fn.Comments = ts.BodyComments(f.Comments, ts.Span(filePath, body))
-	isComment := func(t string) bool { return t == "comment" }
 	if isBlock {
-		ts.MarkCodeLines(stmts, lang, isComment, fn.CodeLines)
+		ts.MarkCodeLines(stmts, lang, g.IsComment, fn.CodeLines)
 	} else {
-		ts.MarkCodeLines([]*gotreesitter.Node{body}, lang, isComment, fn.CodeLines)
+		ts.MarkCodeLines([]*gotreesitter.Node{body}, lang, g.IsComment, fn.CodeLines)
 	}
 
 	sc := &ts.Scope{}
 	addParamsToScope(d, lang, src, sc)
 
-	fn.Calls = collectCalls(body, lang, filePath, src, f.ModulePath, imports, sc)
-	if isBlock {
-		fn.Blocks = collectBlocks(body, lang, filePath, src, f.ModulePath, imports, sc)
-		collectStmts(body, lang, src, fn.StmtsByLine)
+	key := func(n *gotreesitter.Node, sc *ts.Scope) string {
+		if n.Type(lang) != "call_expression" {
+			return ""
+		}
+		return calleeKey(n, lang, src, f.ModulePath, imports, sc)
 	}
-	fn.PassThrough = isPassThrough(body, stmts, fn.Params, lang, src)
+	fn.Calls = g.Calls(body, filePath, src, sc, key)
+	if isBlock {
+		fn.Blocks = g.Blocks(body, filePath, src, sc, key)
+		g.StmtInfos(body, fn.StmtsByLine, func(n *gotreesitter.Node) vibekill.StmtInfo {
+			return vibekill.StmtInfo{HeadIdents: tsStmtHeadIdents(n, lang, src), KindWords: tsStmtKinds(n, lang, src)}
+		})
+	}
+	fn.PassThrough = g.PassesParams(passThroughCall(body, stmts, lang), fn.Params, src)
 
 	return fn
 }
@@ -125,7 +160,7 @@ func funcSigIdents(d *gotreesitter.Node, name, receiver string, lang *gotreesitt
 	}
 	for _, field := range []string{"type_parameters", "parameters", "parameter", "return_type"} {
 		if n := d.ChildByFieldName(field, lang); n != nil {
-			idents = append(idents, collectIdents(n, lang, src)...)
+			idents = append(idents, grammar(lang).Idents(n, src)...)
 		}
 	}
 	return idents
@@ -163,37 +198,6 @@ func addPatternIdents(pat *gotreesitter.Node, lang *gotreesitter.Language, src [
 	})
 }
 
-func blockStmts(block *gotreesitter.Node, lang *gotreesitter.Language) []*gotreesitter.Node {
-	var out []*gotreesitter.Node
-	for i := 0; i < block.ChildCount(); i++ {
-		c := block.Child(i)
-		if c.IsNamed() && c.Type(lang) != "comment" {
-			out = append(out, c)
-		}
-	}
-	return out
-}
-
-func calcComplexity(body *gotreesitter.Node, lang *gotreesitter.Language, src []byte) int {
-	c := 1
-	ts.Walk(body, func(n *gotreesitter.Node) bool {
-		switch n.Type(lang) {
-		case "if_statement", "for_statement", "for_in_statement", "while_statement", "do_statement",
-			"switch_case", "catch_clause", "ternary_expression":
-			c++
-		case "binary_expression":
-			if op := n.ChildByFieldName("operator", lang); op != nil {
-				switch op.Text(src) {
-				case "&&", "||", "??":
-					c++
-				}
-			}
-		}
-		return true
-	})
-	return c
-}
-
 // walkScoped traverses n with lexical scope tracking, visiting initializer
 // expressions before binding declared identifiers.
 func walkScoped(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte, sc *ts.Scope, fn func(*gotreesitter.Node, *ts.Scope)) {
@@ -221,46 +225,6 @@ func walkScoped(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte, s
 	for i := 0; i < n.ChildCount(); i++ {
 		walkScoped(n.Child(i), lang, src, sc, fn)
 	}
-}
-
-func collectCalls(root *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, mod string, imports *importIndex, base *ts.Scope) []vibekill.Call {
-	var calls []vibekill.Call
-	walkScoped(root, lang, src, base, func(n *gotreesitter.Node, sc *ts.Scope) {
-		if n.Type(lang) == "call_expression" {
-			if k := calleeKey(n, lang, src, mod, imports, sc); k != "" {
-				calls = append(calls, vibekill.Call{CalleeKey: k, Span: ts.Span(filePath, n)})
-			}
-		}
-	})
-	return calls
-}
-
-func collectBlocks(body *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, mod string, imports *importIndex, base *ts.Scope) []vibekill.Block {
-	var blocks []vibekill.Block
-	walkScoped(body, lang, src, base, func(n *gotreesitter.Node, sc *ts.Scope) {
-		switch n.Type(lang) {
-		case "statement_block", "switch_case", "switch_default":
-			stmts := blockStmts(n, lang)
-			if len(stmts) == 0 {
-				return
-			}
-			b := vibekill.Block{Span: ts.Span(filePath, n), IsBody: n == body}
-			stmtScope := sc.Push()
-			for _, st := range stmts {
-				var uses []string
-				walkScoped(st, lang, src, stmtScope, func(c *gotreesitter.Node, inner *ts.Scope) {
-					if c.Type(lang) == "call_expression" {
-						if k := calleeKey(c, lang, src, mod, imports, inner); k != "" {
-							uses = append(uses, k)
-						}
-					}
-				})
-				b.Stmts = append(b.Stmts, vibekill.StmtUses{Span: ts.Span(filePath, st), Uses: uses})
-			}
-			blocks = append(blocks, b)
-		}
-	})
-	return blocks
 }
 
 func calleeKey(call *gotreesitter.Node, lang *gotreesitter.Language, src []byte, mod string, imports *importIndex, sc *ts.Scope) string {
@@ -313,38 +277,11 @@ var tsBuiltins = map[string]bool{
 	"structuredClone": true,
 }
 
-func collectStmts(body *gotreesitter.Node, lang *gotreesitter.Language, src []byte, out map[int]vibekill.StmtInfo) {
-	ts.Walk(body, func(n *gotreesitter.Node) bool {
-		t := n.Type(lang)
-		if !isTSStmt(t) {
-			return true
-		}
-		line := int(n.StartPoint().Row) + 1
-		if _, exists := out[line]; !exists {
-			out[line] = vibekill.StmtInfo{
-				HeadIdents: tsStmtHeadIdents(n, lang, src),
-				KindWords:  tsStmtKinds(n, lang, src),
-			}
-		}
-		return true
-	})
-}
-
-func isTSStmt(t string) bool {
-	switch t {
-	case "if_statement", "for_statement", "for_in_statement", "while_statement", "do_statement",
-		"switch_statement", "return_statement", "throw_statement", "lexical_declaration",
-		"variable_declaration", "expression_statement":
-		return true
-	}
-	return false
-}
-
 func tsStmtHeadIdents(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte) []string {
 	var idents []string
 	add := func(c *gotreesitter.Node) {
 		if c != nil {
-			idents = append(idents, collectIdents(c, lang, src)...)
+			idents = append(idents, grammar(lang).Idents(c, src)...)
 		}
 	}
 	switch n.Type(lang) {
@@ -410,50 +347,23 @@ func tsStmtKinds(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte) 
 	return nil
 }
 
-// isPassThrough reports whether a function body only calls another function
-// with its own parameters in the same order.
-func isPassThrough(body *gotreesitter.Node, stmts []*gotreesitter.Node, params []string, lang *gotreesitter.Language, src []byte) bool {
-	if len(params) == 0 {
-		return false
-	}
-	var call *gotreesitter.Node
+// passThroughCall returns the call that a body made of one call or one
+// return of a call makes, or nil.
+func passThroughCall(body *gotreesitter.Node, stmts []*gotreesitter.Node, lang *gotreesitter.Language) *gotreesitter.Node {
 	if body.Type(lang) != "statement_block" {
 		if body.Type(lang) == "call_expression" {
-			call = body
+			return body
 		}
-	} else if len(stmts) == 1 {
-		switch stmts[0].Type(lang) {
-		case "return_statement":
-			if c := stmts[0].NamedChild(0); c != nil && c.Type(lang) == "call_expression" {
-				call = c
-			}
-		case "expression_statement":
-			if c := stmts[0].NamedChild(0); c != nil && c.Type(lang) == "call_expression" {
-				call = c
-			}
-		}
+		return nil
 	}
-	if call == nil {
-		return false
+	if len(stmts) != 1 {
+		return nil
 	}
-	argsNode := call.ChildByFieldName("arguments", lang)
-	if argsNode == nil {
-		return false
-	}
-	var args []*gotreesitter.Node
-	for i := 0; i < argsNode.ChildCount(); i++ {
-		c := argsNode.Child(i)
-		if c.IsNamed() && c.Type(lang) != "comment" {
-			args = append(args, c)
+	switch stmts[0].Type(lang) {
+	case "return_statement", "expression_statement":
+		if c := stmts[0].NamedChild(0); c != nil && c.Type(lang) == "call_expression" {
+			return c
 		}
 	}
-	if len(args) != len(params) {
-		return false
-	}
-	for i, a := range args {
-		if a.Type(lang) != "identifier" || a.Text(src) != params[i] {
-			return false
-		}
-	}
-	return true
+	return nil
 }

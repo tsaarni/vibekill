@@ -10,18 +10,7 @@ import (
 )
 
 func collectIdioms(root *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, f *vibekill.File) {
-	// nolint: linter suppression comments.
-	for _, cg := range f.Comments {
-		for _, c := range cg.List {
-			if isSuppressComment(c.Text) {
-				f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
-					Check: "nolint",
-					Span:  c.Span,
-					Msg:   "linter is silenced: " + c.Raw,
-				})
-			}
-		}
-	}
+	ts.Silenced(f, func(c vibekill.Comment) bool { return isSuppressComment(c.Text) })
 
 	ts.Walk(root, func(n *gotreesitter.Node) bool {
 		switch n.Type(lang) {
@@ -29,7 +18,9 @@ func collectIdioms(root *gotreesitter.Node, lang *gotreesitter.Language, filePat
 			checkAnnotation(n, lang, filePath, src, f)
 		case "catch_clause":
 			if !f.Test {
-				checkCatchClause(n, lang, filePath, src, f)
+				javaGrammar.CatchClause(n, filePath, f, func(c *gotreesitter.Node) bool {
+					return c.Type(lang) == "method_invocation" && isJavaLoggerCall(c, lang, src)
+				})
 			}
 		case "object_creation_expression":
 			if !f.Test {
@@ -107,40 +98,6 @@ func hasDisabledTestArg(anno *gotreesitter.Node, lang *gotreesitter.Language, sr
 	return found
 }
 
-func checkCatchClause(clause *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, f *vibekill.File) {
-	body := clause.ChildByFieldName("body", lang)
-	if body == nil {
-		return
-	}
-	stmts := blockStmts(body, lang)
-	if len(stmts) == 0 {
-		f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
-			Check: "empty-catch",
-			Span:  ts.Span(filePath, clause),
-			Msg:   "catch block swallows error without handling it",
-		})
-		return
-	}
-	logged, rethrown := false, false
-	for _, st := range stmts {
-		switch st.Type(lang) {
-		case "expression_statement":
-			if c := st.NamedChild(0); c != nil && c.Type(lang) == "method_invocation" && isJavaLoggerCall(c, lang, src) {
-				logged = true
-			}
-		case "throw_statement":
-			rethrown = true
-		}
-	}
-	if logged && rethrown {
-		f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
-			Check: "log-and-return",
-			Span:  ts.Span(filePath, clause),
-			Msg:   "error is both logged and rethrown",
-		})
-	}
-}
-
 func isJavaLoggerCall(call *gotreesitter.Node, lang *gotreesitter.Language, src []byte) bool {
 	nameNode := call.ChildByFieldName("name", lang)
 	obj := call.ChildByFieldName("object", lang)
@@ -182,7 +139,7 @@ func checkFailedTo(expr *gotreesitter.Node, lang *gotreesitter.Language, filePat
 	}
 	for i := 0; i < argsNode.ChildCount(); i++ {
 		c := argsNode.Child(i)
-		if !c.IsNamed() || isCommentNode(c.Type(lang)) {
+		if !c.IsNamed() || javaGrammar.IsComment(c.Type(lang)) {
 			continue
 		}
 		first := c

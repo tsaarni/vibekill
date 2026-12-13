@@ -9,6 +9,23 @@ import (
 	"github.com/tsaarni/vibekill/lang/internal/ts"
 )
 
+var javaGrammar = &ts.Grammar{
+	Lang:         javaLang,
+	CommentTypes: ts.Set("line_comment", "block_comment"),
+	LabelTypes:   ts.Set("switch_label"),
+	BlockTypes:   ts.Set("block", "switch_block_statement_group", "switch_rule"),
+	BranchTypes: ts.Set("if_statement", "for_statement", "enhanced_for_statement", "while_statement",
+		"do_statement", "catch_clause", "ternary_expression", "switch_block_statement_group", "switch_rule"),
+	BoolOps:     ts.Set("&&", "||"),
+	SkipBranch:  isDefaultSwitchBranch,
+	IdentTypes:  ts.Set("identifier", "type_identifier", "true", "false", "null_literal"),
+	OpaqueTypes: ts.Set("lambda_expression", "class_body"),
+	StmtTypes: ts.Set("if_statement", "for_statement", "enhanced_for_statement", "while_statement",
+		"do_statement", "switch_expression", "return_statement", "throw_statement",
+		"local_variable_declaration", "expression_statement"),
+	Walk: walkScoped,
+}
+
 // extractMethod normalizes a Java method declaration into a vibekill.Func.
 func extractMethod(d *gotreesitter.Node, typeName string, typeExported, isInterface bool, lang *gotreesitter.Language, filePath string, src []byte, f *vibekill.File, imports *importIndex, doc *vibekill.CommentGroup) *vibekill.Func {
 	nameNode := d.ChildByFieldName("name", lang)
@@ -53,29 +70,30 @@ func extractMethod(d *gotreesitter.Node, typeName string, typeExported, isInterf
 		return fn
 	}
 
-	stmts := blockStmts(body, lang)
+	stmts := javaGrammar.BlockStmts(body)
 	fn.StmtCount = len(stmts)
-	fn.Complexity = calcComplexity(body, lang, src)
+	fn.Complexity = javaGrammar.Complexity(body, src)
 	fn.Tokens = ts.Tokens(d.ChildByFieldName("parameters", lang), body, lang, src, params)
 
 	fn.Comments = ts.BodyComments(f.Comments, ts.Span(filePath, body))
-	ts.MarkCodeLines(stmts, lang, isCommentNode, fn.CodeLines)
+	ts.MarkCodeLines(stmts, lang, javaGrammar.IsComment, fn.CodeLines)
 
 	sc := &ts.Scope{}
 	for _, p := range params {
 		sc.Add(p)
 	}
 
-	fn.Calls = collectCalls(body, lang, filePath, src, f.ModulePath, typeName, imports, sc)
-	fn.Blocks = collectBlocks(body, lang, filePath, src, f.ModulePath, typeName, imports, sc)
-	collectStmts(body, lang, src, fn.StmtsByLine)
+	key := func(n *gotreesitter.Node, sc *ts.Scope) string {
+		return callNodeKey(n, lang, src, f.ModulePath, typeName, imports, sc)
+	}
+	fn.Calls = javaGrammar.Calls(body, filePath, src, sc, key)
+	fn.Blocks = javaGrammar.Blocks(body, filePath, src, sc, key)
+	javaGrammar.StmtInfos(body, fn.StmtsByLine, func(n *gotreesitter.Node) vibekill.StmtInfo {
+		return vibekill.StmtInfo{HeadIdents: javaStmtHeadIdents(n, lang, src), KindWords: javaStmtKinds(n, lang, src)}
+	})
 	fn.PassThrough = isPassThrough(stmts, params, lang, src)
 
 	return fn
-}
-
-func isCommentNode(t string) bool {
-	return t == "line_comment" || t == "block_comment"
 }
 
 func paramNames(params *gotreesitter.Node, lang *gotreesitter.Language, src []byte) []string {
@@ -111,45 +129,10 @@ func methodSigIdents(d *gotreesitter.Node, name, typeName string, lang *gotreesi
 	}
 	for _, field := range []string{"type_parameters", "type", "parameters"} {
 		if n := d.ChildByFieldName(field, lang); n != nil {
-			idents = append(idents, collectIdents(n, lang, src)...)
+			idents = append(idents, javaGrammar.Idents(n, src)...)
 		}
 	}
 	return idents
-}
-
-func blockStmts(block *gotreesitter.Node, lang *gotreesitter.Language) []*gotreesitter.Node {
-	var out []*gotreesitter.Node
-	for i := 0; i < block.ChildCount(); i++ {
-		c := block.Child(i)
-		t := c.Type(lang)
-		if c.IsNamed() && !isCommentNode(t) && t != "switch_label" {
-			out = append(out, c)
-		}
-	}
-	return out
-}
-
-func calcComplexity(body *gotreesitter.Node, lang *gotreesitter.Language, src []byte) int {
-	c := 1
-	ts.Walk(body, func(n *gotreesitter.Node) bool {
-		switch n.Type(lang) {
-		case "if_statement", "for_statement", "enhanced_for_statement", "while_statement",
-			"do_statement", "catch_clause", "ternary_expression":
-			c++
-		case "switch_block_statement_group", "switch_rule":
-			if !isDefaultSwitchBranch(n, lang, src) {
-				c++
-			}
-		case "binary_expression":
-			if op := n.ChildByFieldName("operator", lang); op != nil {
-				if text := op.Text(src); text == "&&" || text == "||" {
-					c++
-				}
-			}
-		}
-		return true
-	})
-	return c
 }
 
 func isDefaultSwitchBranch(branch *gotreesitter.Node, lang *gotreesitter.Language, src []byte) bool {
@@ -231,42 +214,6 @@ func addLambdaParams(params *gotreesitter.Node, lang *gotreesitter.Language, src
 			sc.Add(p)
 		}
 	}
-}
-
-func collectCalls(root *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, mod, typeName string, imports *importIndex, base *ts.Scope) []vibekill.Call {
-	var calls []vibekill.Call
-	walkScoped(root, lang, src, base, func(n *gotreesitter.Node, sc *ts.Scope) {
-		if k := callNodeKey(n, lang, src, mod, typeName, imports, sc); k != "" {
-			calls = append(calls, vibekill.Call{CalleeKey: k, Span: ts.Span(filePath, n)})
-		}
-	})
-	return calls
-}
-
-func collectBlocks(body *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, mod, typeName string, imports *importIndex, base *ts.Scope) []vibekill.Block {
-	var blocks []vibekill.Block
-	walkScoped(body, lang, src, base, func(n *gotreesitter.Node, sc *ts.Scope) {
-		switch n.Type(lang) {
-		case "block", "switch_block_statement_group", "switch_rule":
-			stmts := blockStmts(n, lang)
-			if len(stmts) == 0 {
-				return
-			}
-			b := vibekill.Block{Span: ts.Span(filePath, n), IsBody: n == body}
-			stmtScope := sc.Push()
-			for _, st := range stmts {
-				var uses []string
-				walkScoped(st, lang, src, stmtScope, func(c *gotreesitter.Node, inner *ts.Scope) {
-					if k := callNodeKey(c, lang, src, mod, typeName, imports, inner); k != "" {
-						uses = append(uses, k)
-					}
-				})
-				b.Stmts = append(b.Stmts, vibekill.StmtUses{Span: ts.Span(filePath, st), Uses: uses})
-			}
-			blocks = append(blocks, b)
-		}
-	})
-	return blocks
 }
 
 func callNodeKey(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte, mod, typeName string, imports *importIndex, sc *ts.Scope) string {
@@ -373,38 +320,11 @@ var javaBuiltins = map[string]bool{
 	"System": true, "Thread": true, "Throwable": true,
 }
 
-func collectStmts(body *gotreesitter.Node, lang *gotreesitter.Language, src []byte, out map[int]vibekill.StmtInfo) {
-	ts.Walk(body, func(n *gotreesitter.Node) bool {
-		t := n.Type(lang)
-		if !isJavaStmt(t) {
-			return true
-		}
-		line := int(n.StartPoint().Row) + 1
-		if _, exists := out[line]; !exists {
-			out[line] = vibekill.StmtInfo{
-				HeadIdents: javaStmtHeadIdents(n, lang, src),
-				KindWords:  javaStmtKinds(n, lang, src),
-			}
-		}
-		return true
-	})
-}
-
-func isJavaStmt(t string) bool {
-	switch t {
-	case "if_statement", "for_statement", "enhanced_for_statement", "while_statement",
-		"do_statement", "switch_expression", "return_statement", "throw_statement",
-		"local_variable_declaration", "expression_statement":
-		return true
-	}
-	return false
-}
-
 func javaStmtHeadIdents(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte) []string {
 	var idents []string
 	add := func(c *gotreesitter.Node) {
 		if c != nil {
-			idents = append(idents, collectIdents(c, lang, src)...)
+			idents = append(idents, javaGrammar.Idents(c, src)...)
 		}
 	}
 	switch n.Type(lang) {
@@ -466,7 +386,7 @@ func javaStmtKinds(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte
 // isPassThrough reports whether a method body only calls another method with
 // its own parameters in the same order.
 func isPassThrough(stmts []*gotreesitter.Node, params []string, lang *gotreesitter.Language, src []byte) bool {
-	if len(params) == 0 || len(stmts) != 1 {
+	if len(stmts) != 1 {
 		return false
 	}
 	var call *gotreesitter.Node
@@ -476,27 +396,5 @@ func isPassThrough(stmts []*gotreesitter.Node, params []string, lang *gotreesitt
 			call = c
 		}
 	}
-	if call == nil {
-		return false
-	}
-	argsNode := call.ChildByFieldName("arguments", lang)
-	if argsNode == nil {
-		return false
-	}
-	var args []*gotreesitter.Node
-	for i := 0; i < argsNode.ChildCount(); i++ {
-		c := argsNode.Child(i)
-		if c.IsNamed() && !isCommentNode(c.Type(lang)) {
-			args = append(args, c)
-		}
-	}
-	if len(args) != len(params) {
-		return false
-	}
-	for i, a := range args {
-		if a.Type(lang) != "identifier" || a.Text(src) != params[i] {
-			return false
-		}
-	}
-	return true
+	return javaGrammar.PassesParams(call, params, src)
 }

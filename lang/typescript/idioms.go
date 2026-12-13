@@ -10,24 +10,15 @@ import (
 )
 
 func collectIdioms(root *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, f *vibekill.File) {
-	// nolint: linter and typechecker suppression comments.
-	for _, cg := range f.Comments {
-		for _, c := range cg.List {
-			if isSuppressComment(c.Text) {
-				f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
-					Check: "nolint",
-					Span:  c.Span,
-					Msg:   "linter is silenced: " + c.Raw,
-				})
-			}
-		}
-	}
+	ts.Silenced(f, func(c vibekill.Comment) bool { return isSuppressComment(c.Text) })
 
 	ts.Walk(root, func(n *gotreesitter.Node) bool {
 		switch n.Type(lang) {
 		case "catch_clause":
 			if !f.Test {
-				checkCatchClause(n, lang, filePath, src, f)
+				grammar(lang).CatchClause(n, filePath, f, func(c *gotreesitter.Node) bool {
+					return c.Type(lang) == "call_expression" && isTSLoggerCall(c, lang, src)
+				})
 			}
 		case "new_expression":
 			if !f.Test {
@@ -54,40 +45,6 @@ func isSuppressComment(text string) bool {
 		}
 	}
 	return false
-}
-
-func checkCatchClause(clause *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, f *vibekill.File) {
-	body := clause.ChildByFieldName("body", lang)
-	if body == nil {
-		return
-	}
-	stmts := blockStmts(body, lang)
-	if len(stmts) == 0 {
-		f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
-			Check: "empty-catch",
-			Span:  ts.Span(filePath, clause),
-			Msg:   "catch block swallows error without handling it",
-		})
-		return
-	}
-	logged, rethrown := false, false
-	for _, st := range stmts {
-		switch st.Type(lang) {
-		case "expression_statement":
-			if c := st.NamedChild(0); c != nil && c.Type(lang) == "call_expression" && isTSLoggerCall(c, lang, src) {
-				logged = true
-			}
-		case "throw_statement":
-			rethrown = true
-		}
-	}
-	if logged && rethrown {
-		f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
-			Check: "log-and-return",
-			Span:  ts.Span(filePath, clause),
-			Msg:   "error is both logged and rethrown",
-		})
-	}
 }
 
 func isTSLoggerCall(call *gotreesitter.Node, lang *gotreesitter.Language, src []byte) bool {
@@ -177,7 +134,7 @@ func isEmptyCatchHandler(body *gotreesitter.Node, lang *gotreesitter.Language) b
 	}
 	switch body.Type(lang) {
 	case "statement_block":
-		return len(blockStmts(body, lang)) == 0
+		return len(grammar(lang).BlockStmts(body)) == 0
 	case "null", "undefined":
 		return true
 	}

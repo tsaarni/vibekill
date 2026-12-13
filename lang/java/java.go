@@ -525,21 +525,7 @@ func collectTypeHeaderIdents(decl *gotreesitter.Node, lang *gotreesitter.Languag
 		case "class_body", "interface_body", "enum_body", "annotation_type_body":
 			continue
 		}
-		idents = append(idents, collectIdents(c, lang, src)...)
+		idents = append(idents, javaGrammar.Idents(c, src)...)
 	}
-	return idents
-}
-
-func collectIdents(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte) []string {
-	var idents []string
-	ts.Walk(n, func(c *gotreesitter.Node) bool {
-		switch c.Type(lang) {
-		case "lambda_expression", "class_body":
-			return false
-		case "identifier", "type_identifier", "true", "false", "null_literal":
-			idents = append(idents, c.Text(src))
-		}
-		return true
-	})
 	return idents
 }

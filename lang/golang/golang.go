@@ -271,7 +271,7 @@ func extractTypes(decl *gotreesitter.Node, lang *gotreesitter.Language, path str
 			NameSpan:   ts.Span(path, nameNode),
 			Doc:        doc,
 			Exported:   public && isExported(name),
-			DeclIdents: collectIdents(n, lang, src),
+			DeclIdents: goGrammar.Idents(n, src),
 			FieldCount: fieldCount,
 			Methods:    methods,
 		}
@@ -344,40 +344,25 @@ func extractValues(decl *gotreesitter.Node, lang *gotreesitter.Language, path st
 	}
 }
 
-func collectIdents(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte) []string {
-	var idents []string
-	ts.Walk(n, func(c *gotreesitter.Node) bool {
-		t := c.Type(lang)
-		if t == "func_literal" {
-			return false
-		}
-		switch t {
-		case "identifier", "type_identifier", "field_identifier", "package_identifier":
-			idents = append(idents, c.Text(src))
-		}
-		return true
-	})
-	return idents
-}
-
 func collectUsedExports(root *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, importNames map[string]string, f *vibekill.File) {
 	walkScoped(root, lang, src, &ts.Scope{}, func(n *gotreesitter.Node, sc *ts.Scope) {
-		if n.Type(lang) != "selector_expression" {
+		// pkg.Name is a selector_expression in values and a qualified_type in types.
+		var pkg, name *gotreesitter.Node
+		switch n.Type(lang) {
+		case "selector_expression":
+			pkg, name = n.ChildByFieldName("operand", lang), n.ChildByFieldName("field", lang)
+		case "qualified_type":
+			pkg, name = n.ChildByFieldName("package", lang), n.ChildByFieldName("name", lang)
+		}
+		if pkg == nil || name == nil || pkg.Type(lang) != "identifier" && pkg.Type(lang) != "package_identifier" || sc.Has(pkg.Text(src)) {
 			return
 		}
-		op := n.ChildByFieldName("operand", lang)
-		field := n.ChildByFieldName("field", lang)
-		if op != nil && field != nil && op.Type(lang) == "identifier" {
-			pkgName := op.Text(src)
-			if !sc.Has(pkgName) {
-				if mod, ok := importNames[pkgName]; ok {
-					f.UsedExports = append(f.UsedExports, vibekill.ExportRef{
-						ModulePath: mod,
-						Name:       field.Text(src),
-						Span:       ts.Span(filePath, n),
-					})
-				}
-			}
+		if mod, ok := importNames[pkg.Text(src)]; ok {
+			f.UsedExports = append(f.UsedExports, vibekill.ExportRef{
+				ModulePath: mod,
+				Name:       name.Text(src),
+				Span:       ts.Span(filePath, n),
+			})
 		}
 	})
 }

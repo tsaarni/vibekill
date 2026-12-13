@@ -11,18 +11,9 @@ import (
 )
 
 func collectIdioms(root *gotreesitter.Node, lang *gotreesitter.Language, path string, src []byte, f *vibekill.File) {
-	// nolint directives across all files.
-	for _, cg := range f.Comments {
-		for _, c := range cg.List {
-			if strings.HasPrefix(c.Raw, "//nolint") || strings.HasPrefix(c.Raw, "//lint:ignore") {
-				f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
-					Check: "nolint",
-					Span:  c.Span,
-					Msg:   "linter is silenced: " + c.Raw,
-				})
-			}
-		}
-	}
+	ts.Silenced(f, func(c vibekill.Comment) bool {
+		return strings.HasPrefix(c.Raw, "//nolint") || strings.HasPrefix(c.Raw, "//lint:ignore")
+	})
 
 	ts.Walk(root, func(n *gotreesitter.Node) bool {
 		switch n.Type(lang) {
@@ -43,7 +34,7 @@ func collectIdioms(root *gotreesitter.Node, lang *gotreesitter.Language, path st
 
 func checkLogAndReturn(ifs, body *gotreesitter.Node, lang *gotreesitter.Language, path string, src []byte, f *vibekill.File) {
 	logged, returned := false, false
-	for _, st := range blockStmts(body, lang) {
+	for _, st := range goGrammar.BlockStmts(body) {
 		switch st.Type(lang) {
 		case "call_expression":
 			if isLoggerCall(st, lang, src) {

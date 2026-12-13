@@ -407,7 +407,7 @@ func extractTopDecl(decl, outer *gotreesitter.Node, lang *gotreesitter.Language,
 			NameSpan:   ts.Span(filePath, nameNode),
 			Doc:        doc,
 			Exported:   isExp(name),
-			DeclIdents: collectIdents(decl, lang, src),
+			DeclIdents: grammar(lang).Idents(decl, src),
 		}
 		f.Types = append(f.Types, typ)
 		f.Decls = append(f.Decls, vibekill.DeclSpan{Name: name, Span: typ.Span})
@@ -580,7 +580,7 @@ func collectClassHeaderIdents(decl *gotreesitter.Node, lang *gotreesitter.Langua
 		if c.Type(lang) == "class_body" {
 			continue
 		}
-		idents = append(idents, collectIdents(c, lang, src)...)
+		idents = append(idents, grammar(lang).Idents(c, src)...)
 	}
 	return idents
 }
@@ -610,7 +610,7 @@ func extractInterface(decl, outer *gotreesitter.Node, lang *gotreesitter.Languag
 		NameSpan:   ts.Span(filePath, nameNode),
 		Doc:        doc,
 		Exported:   isExp(name),
-		DeclIdents: collectIdents(decl, lang, src),
+		DeclIdents: grammar(lang).Idents(decl, src),
 		Methods:    methods,
 	}
 	f.Types = append(f.Types, typ)
@@ -650,21 +650,4 @@ func unquoteString(s string) string {
 		return s[1 : len(s)-1]
 	}
 	return s
-}
-
-func collectIdents(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte) []string {
-	var idents []string
-	ts.Walk(n, func(c *gotreesitter.Node) bool {
-		t := c.Type(lang)
-		if t == "arrow_function" || t == "function_expression" {
-			return false
-		}
-		switch t {
-		case "identifier", "type_identifier", "property_identifier", "shorthand_property_identifier",
-			"true", "false", "null", "undefined":
-			idents = append(idents, c.Text(src))
-		}
-		return true
-	})
-	return idents
 }

@@ -9,6 +9,23 @@ import (
 	"github.com/tsaarni/vibekill/lang/internal/ts"
 )
 
+var goGrammar = &ts.Grammar{
+	Lang:         goLang,
+	CommentTypes: ts.Set("comment"),
+	FlattenType:  "statement_list",
+	BlockTypes:   ts.Set("block", "expression_case", "default_case", "type_case", "communication_case"),
+	BranchTypes:  ts.Set("if_statement", "for_statement", "expression_case", "type_case", "communication_case"),
+	BoolOps:      ts.Set("&&", "||"),
+	IdentTypes:   ts.Set("identifier", "type_identifier", "field_identifier", "package_identifier"),
+	OpaqueTypes:  ts.Set("func_literal"),
+	StmtTypes: ts.Set("if_statement", "for_statement", "expression_switch_statement", "type_switch_statement",
+		"select_statement", "return_statement", "defer_statement", "go_statement",
+		"assignment_statement", "short_var_declaration", "inc_statement", "dec_statement",
+		"send_statement", "var_declaration", "const_declaration", "labeled_statement",
+		"call_expression", "expression_statement"),
+	Walk: walkScoped,
+}
+
 // extractFunc normalizes a function or method declaration into a Func,
 // computing complexity, body comments, code lines, calls, blocks and body shapes.
 func extractFunc(d *gotreesitter.Node, lang *gotreesitter.Language, path string, src []byte, f *vibekill.File, importNames map[string]string, doc *vibekill.CommentGroup, public bool) *vibekill.Func {
@@ -57,22 +74,30 @@ func extractFunc(d *gotreesitter.Node, lang *gotreesitter.Language, path string,
 		return fn
 	}
 
-	stmts := blockStmts(body, lang)
+	stmts := goGrammar.BlockStmts(body)
 	fn.StmtCount = len(stmts)
-	fn.Complexity = calcComplexity(body, lang, src)
+	fn.Complexity = goGrammar.Complexity(body, src)
 	fn.Tokens = ts.Tokens(d.ChildByFieldName("parameters", lang), body, lang, src, fn.Params)
 
 	fn.Comments = ts.BodyComments(f.Comments, ts.Span(path, body))
-	ts.MarkCodeLines(stmts, lang, func(t string) bool { return t == "comment" }, fn.CodeLines)
+	ts.MarkCodeLines(stmts, lang, goGrammar.IsComment, fn.CodeLines)
 
 	// Build initial lexical scope from receiver and parameters.
 	sc := &ts.Scope{}
 	addParamsToScope(d, lang, src, sc)
 
 	// Extract calls, blocks for reuse, and statement metadata for restate.
-	fn.Calls = collectCalls(body, lang, path, src, f.ModulePath, importNames, sc)
-	fn.Blocks = collectBlocks(body, lang, path, src, f.ModulePath, importNames, sc)
-	collectStmts(body, lang, src, fn.StmtsByLine)
+	key := func(n *gotreesitter.Node, sc *ts.Scope) string {
+		if n.Type(lang) != "call_expression" {
+			return ""
+		}
+		return calleeKey(n, lang, src, f.ModulePath, importNames, sc)
+	}
+	fn.Calls = goGrammar.Calls(body, path, src, sc, key)
+	fn.Blocks = goGrammar.Blocks(body, path, src, sc, key)
+	goGrammar.StmtInfos(body, fn.StmtsByLine, func(n *gotreesitter.Node) vibekill.StmtInfo {
+		return vibekill.StmtInfo{HeadIdents: goStmtHeadIdents(n, lang, src), KindWords: goStmtKinds(n, lang)}
+	})
 
 	// Body shape summaries for patterns checks.
 	if isMethod && len(name) >= 4 && strings.HasPrefix(name, "Get") && isExported(name[3:]) {
@@ -144,7 +169,7 @@ func funcSigIdents(d *gotreesitter.Node, lang *gotreesitter.Language, src []byte
 	var idents []string
 	for _, field := range []string{"receiver", "name", "type_parameters", "parameters", "result"} {
 		if n := d.ChildByFieldName(field, lang); n != nil {
-			idents = append(idents, collectIdents(n, lang, src)...)
+			idents = append(idents, goGrammar.Idents(n, src)...)
 		}
 	}
 	return idents
@@ -181,45 +206,6 @@ func addLHSIdents(lhs *gotreesitter.Node, lang *gotreesitter.Language, src []byt
 		}
 		return true
 	})
-}
-
-func blockStmts(block *gotreesitter.Node, lang *gotreesitter.Language) []*gotreesitter.Node {
-	var out []*gotreesitter.Node
-	for i := 0; i < block.ChildCount(); i++ {
-		c := block.Child(i)
-		t := c.Type(lang)
-		if t == "statement_list" {
-			for j := 0; j < c.ChildCount(); j++ {
-				sc := c.Child(j)
-				if sc.IsNamed() && sc.Type(lang) != "comment" {
-					out = append(out, sc)
-				}
-			}
-			continue
-		}
-		if c.IsNamed() && t != "comment" {
-			out = append(out, c)
-		}
-	}
-	return out
-}
-
-func calcComplexity(body *gotreesitter.Node, lang *gotreesitter.Language, src []byte) int {
-	c := 1
-	ts.Walk(body, func(n *gotreesitter.Node) bool {
-		switch n.Type(lang) {
-		case "if_statement", "for_statement", "expression_case", "type_case", "communication_case":
-			c++
-		case "binary_expression":
-			if op := n.ChildByFieldName("operator", lang); op != nil {
-				if op.Text(src) == "&&" || op.Text(src) == "||" {
-					c++
-				}
-			}
-		}
-		return true
-	})
-	return c
 }
 
 // walkScoped traverses n with lexical scope tracking, visiting RHS expressions
@@ -260,46 +246,6 @@ func walkScoped(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte, s
 	for i := 0; i < n.ChildCount(); i++ {
 		walkScoped(n.Child(i), lang, src, sc, fn)
 	}
-}
-
-func collectCalls(root *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, pkg string, imports map[string]string, base *ts.Scope) []vibekill.Call {
-	var calls []vibekill.Call
-	walkScoped(root, lang, src, base, func(n *gotreesitter.Node, sc *ts.Scope) {
-		if n.Type(lang) == "call_expression" {
-			if k := calleeKey(n, lang, src, pkg, imports, sc); k != "" {
-				calls = append(calls, vibekill.Call{CalleeKey: k, Span: ts.Span(filePath, n)})
-			}
-		}
-	})
-	return calls
-}
-
-func collectBlocks(body *gotreesitter.Node, lang *gotreesitter.Language, filePath string, src []byte, pkg string, imports map[string]string, base *ts.Scope) []vibekill.Block {
-	var blocks []vibekill.Block
-	walkScoped(body, lang, src, base, func(n *gotreesitter.Node, sc *ts.Scope) {
-		switch n.Type(lang) {
-		case "block", "expression_case", "default_case", "type_case", "communication_case":
-			stmts := blockStmts(n, lang)
-			if len(stmts) == 0 {
-				return
-			}
-			b := vibekill.Block{Span: ts.Span(filePath, n), IsBody: n == body}
-			stmtScope := sc.Push()
-			for _, st := range stmts {
-				var uses []string
-				walkScoped(st, lang, src, stmtScope, func(c *gotreesitter.Node, inner *ts.Scope) {
-					if c.Type(lang) == "call_expression" {
-						if k := calleeKey(c, lang, src, pkg, imports, inner); k != "" {
-							uses = append(uses, k)
-						}
-					}
-				})
-				b.Stmts = append(b.Stmts, vibekill.StmtUses{Span: ts.Span(filePath, st), Uses: uses})
-			}
-			blocks = append(blocks, b)
-		}
-	})
-	return blocks
 }
 
 func calleeKey(call *gotreesitter.Node, lang *gotreesitter.Language, src []byte, pkg string, imports map[string]string, sc *ts.Scope) string {
@@ -343,40 +289,11 @@ var builtins = map[string]bool{
 	"any": true,
 }
 
-func collectStmts(body *gotreesitter.Node, lang *gotreesitter.Language, src []byte, out map[int]vibekill.StmtInfo) {
-	ts.Walk(body, func(n *gotreesitter.Node) bool {
-		t := n.Type(lang)
-		if !isGoStmt(t) {
-			return true
-		}
-		line := int(n.StartPoint().Row) + 1
-		if _, exists := out[line]; !exists {
-			out[line] = vibekill.StmtInfo{
-				HeadIdents: goStmtHeadIdents(n, lang, src),
-				KindWords:  goStmtKinds(n, lang),
-			}
-		}
-		return true
-	})
-}
-
-func isGoStmt(t string) bool {
-	switch t {
-	case "if_statement", "for_statement", "expression_switch_statement", "type_switch_statement",
-		"select_statement", "return_statement", "defer_statement", "go_statement",
-		"assignment_statement", "short_var_declaration", "inc_statement", "dec_statement",
-		"send_statement", "var_declaration", "const_declaration", "labeled_statement",
-		"call_expression", "expression_statement":
-		return true
-	}
-	return false
-}
-
 func goStmtHeadIdents(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte) []string {
 	var idents []string
 	add := func(c *gotreesitter.Node) {
 		if c != nil {
-			idents = append(idents, collectIdents(c, lang, src)...)
+			idents = append(idents, goGrammar.Idents(c, src)...)
 		}
 	}
 	switch n.Type(lang) {
@@ -458,7 +375,7 @@ func isSingleReturnLiteral(stmts []*gotreesitter.Node, lang *gotreesitter.Langua
 }
 
 func isPassThrough(stmts []*gotreesitter.Node, params []string, lang *gotreesitter.Language, src []byte) bool {
-	if len(stmts) != 1 || len(params) == 0 {
+	if len(stmts) != 1 {
 		return false
 	}
 	var call *gotreesitter.Node
@@ -475,29 +392,7 @@ func isPassThrough(stmts []*gotreesitter.Node, params []string, lang *gotreesitt
 			call = c
 		}
 	}
-	if call == nil {
-		return false
-	}
-	argsNode := call.ChildByFieldName("arguments", lang)
-	if argsNode == nil {
-		return false
-	}
-	var args []*gotreesitter.Node
-	for i := 0; i < argsNode.ChildCount(); i++ {
-		c := argsNode.Child(i)
-		if c.IsNamed() && c.Type(lang) != "comment" {
-			args = append(args, c)
-		}
-	}
-	if len(args) != len(params) {
-		return false
-	}
-	for i, a := range args {
-		if a.Type(lang) != "identifier" || a.Text(src) != params[i] {
-			return false
-		}
-	}
-	return true
+	return goGrammar.PassesParams(call, params, src)
 }
 
 func returnExprs(ret *gotreesitter.Node, lang *gotreesitter.Language) []*gotreesitter.Node {
