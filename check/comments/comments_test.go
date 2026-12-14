@@ -182,3 +182,59 @@ func TestCommentLengthRecurs(t *testing.T) {
 		}
 	}
 }
+
+// TestStrayDoc checks that a doc comment that starts with the name of another
+// declaration is reported, and that the identifiers of the declaration,
+// labels, linknames, shared docs, default exports and English words are not
+// taken for one.
+func TestStrayDoc(t *testing.T) {
+	doc := func(line int, text string) *vibekill.CommentGroup {
+		return &vibekill.CommentGroup{Span: span("a.syn", line, line), Text: text}
+	}
+	fn := func(line int, name, text string, declIdents ...string) *vibekill.Func {
+		return &vibekill.Func{Name: name, DeclIdents: append(declIdents, name), Complexity: 1, Doc: doc(line, text)}
+	}
+	files := map[string]*vibekill.File{"a.syn": {
+		PackageName: "demo",
+		Funcs: []*vibekill.Func{
+			fn(1, "addFunc", "collectComments collects the comments of the file."),
+			fn(2, "addFunc", "addFunc adds fn to the file."),
+			fn(3, "send", "maxRetries is how often send tries again.", "req", "maxRetries"),
+			fn(4, "Read", "blockReader must implement io.Reader.", "blockReader", "p"),
+			fn(5, "cvtInt", "convertOp: intXX -> uintXX"),
+			fn(6, "runtime_readProfile", "readProfile returns the next chunk."),
+			fn(7, "dial", "iOS and gRPC clients dial here."),
+			fn(8, "parse", "parse_args splits the arguments."),
+			fn(9, "bind", "jQuery, iPhone and eBay apps call this."),
+			fn(11, "loadProfile", "`fetchUser()` loads the user."),
+			fn(10, "decSyscall", "decGSsyscall leaves the call."),
+			fn(12, "splitAddr", "base64Encode encodes the address."),
+			fn(13, "default", "handleRequest serves the page."),
+		},
+		Types: []*vibekill.Type{
+			{Name: "importIndex", DeclIdents: []string{"importIndex"}, Doc: doc(20, "The collectComments method collects all comments.")},
+			{Name: "cache", DeclIdents: []string{"cache", "maxSize"}, Doc: doc(21, "The maxSize field caps the cache.")},
+		},
+	}}
+	shared := doc(14, "parseArgs splits argv.")
+	files["a.syn"].Funcs = append(files["a.syn"].Funcs,
+		&vibekill.Func{Name: "parseArgs", DeclIdents: []string{"parseArgs"}, Complexity: 1, Doc: shared},
+		&vibekill.Func{Name: "joinArgs", DeclIdents: []string{"joinArgs"}, Complexity: 1, Doc: shared})
+	var got []string
+	for _, f := range runSynth(t, vibekill.Capabilities{}, files, comments.Default()) {
+		if strings.HasPrefix(f, "doc:") {
+			got = append(got, f)
+		}
+	}
+	want := []string{
+		"doc:doc comment of addFunc starts with collectComments: move it to collectComments, or rewrite it for addFunc",
+		"doc:doc comment of parse starts with parse_args: move it to parse_args, or rewrite it for parse",
+		"doc:doc comment of decSyscall starts with decGSsyscall: move it to decGSsyscall, or rewrite it for decSyscall",
+		"doc:doc comment of loadProfile starts with fetchUser: move it to fetchUser, or rewrite it for loadProfile",
+		"doc:doc comment of splitAddr starts with base64Encode: move it to base64Encode, or rewrite it for splitAddr",
+		"doc:doc comment of importIndex starts with collectComments: move it to collectComments, or rewrite it for importIndex",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}

@@ -97,7 +97,7 @@ Each check has a default setting: `error` makes the run fail, and `hint` is show
 | `separator` | error | Comments that draw lines or banners, such as `// ---------` or `// ===== Helpers =====`. Files, types and functions already show the sections. |
 | `package-doc` | error | Go only: a package with no package comment, or with package comments in more than one file. |
 | `comment-density` | hint | A function, or all functions of a file, with too many comment lines for each line of code. A few comment lines are always allowed. Small files are not measured as a whole. |
-| `doc` | hint | No doc comment on a function that is complex or long, or on an exported function with more than a few lines (or with no body). In Go also: an exported type with no doc comment, and an exported name whose doc comment does not start with the name. Overrides and well-known methods, such as `String` and `Close`, are not reported. |
+| `doc` | hint | No doc comment on a function that is complex or long, or on an exported function with more than a few lines (or with no body). In Go also: an exported type with no doc comment, and an exported name whose doc comment does not start with the name. In all languages: a doc comment that starts with the name of another function or variable, such as a doc left behind when its function was renamed or moved. Overrides and well-known methods, such as `String` and `Close`, are not reported. |
 | `file-doc` | hint | A file with no comment at the top that tells what the file is about. License headers and tool directives are not counted. If the file has only one type, a doc comment on that type is enough. |
 
 ### Reuse
