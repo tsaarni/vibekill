@@ -13,7 +13,7 @@ import (
 )
 
 // synthLang parses tiny line-based directives ("mod", "export", "import", "use")
-// into IR so check/api tests stay completely independent of language adapters.
+// into IR so check/api tests stay independent of language adapters.
 type synthLang struct{}
 
 func (synthLang) Name() string                { return "synth" }

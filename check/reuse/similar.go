@@ -1,5 +1,5 @@
-// The similar-func check: functions that call the same things as one the
-// repository already has.
+// The similar-func check reports functions that call the same things as a
+// function the repository already has.
 
 package reuse
 
@@ -54,7 +54,8 @@ func (ix *index) best(uses map[string]bool, calls map[string][]vibekill.Span, sk
 	shared := map[int]float64{}
 	common := map[int]int{}
 	specific := map[int]bool{}
-	for _, k := range slices.Sorted(maps.Keys(uses)) { // a fixed order keeps float sums, and so ties, stable
+	// A fixed order keeps float sums, and so ties, stable.
+	for _, k := range slices.Sorted(maps.Keys(uses)) {
 		for _, j := range ix.byUse[k] {
 			if j != skip && calls[ix.fns[j].key] == nil {
 				shared[j] += ix.weight[k]

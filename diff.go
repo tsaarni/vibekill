@@ -14,11 +14,17 @@ import (
 
 // Changed holds the lines that differ from a git revision.
 type Changed struct {
-	lines map[string]map[int]bool // by absolute path, nil for a new file
-	dirs  map[string]bool         // with new, changed or deleted files, by absolute path
-	paths map[string]string       // file as given to Has, resolved
-	root  string                  // of the repository
-	base  string                  // merge base commit
+	// lines holds the changed lines by absolute path. A new file has nil lines.
+	lines map[string]map[int]bool
+	// dirs holds the absolute paths of directories with new, changed or
+	// deleted files.
+	dirs map[string]bool
+	// paths maps a file as given to Has to its resolved path.
+	paths map[string]string
+	// root is the root of the repository.
+	root string
+	// base is the merge base commit.
+	base string
 }
 
 // ChangedSince returns the lines of the working tree that differ from the

@@ -1,5 +1,5 @@
-// Loading .vibekill.yaml over the defaults, choosing the enabled checks, and
-// applying the overrides for each language and directory.
+// This file loads .vibekill.yaml over the defaults, chooses the enabled checks,
+// and applies the overrides for each language and directory.
 
 package main
 
@@ -30,15 +30,20 @@ import (
 var defaultConfig []byte
 
 type config struct {
-	Checks    map[string]string `yaml:"checks"`
-	Settings  settings          `yaml:"settings"`
-	Prompt    string            `yaml:"prompt"` // printed after findings, for the agent
-	Overrides []override        `yaml:"overrides"`
+	Checks   map[string]string `yaml:"checks"`
+	Settings settings          `yaml:"settings"`
+	// Prompt is printed after the findings, for the agent.
+	Prompt    string     `yaml:"prompt"`
+	Overrides []override `yaml:"overrides"`
 
-	layers   [][]byte           // the defaults and the config file, decoded in order
-	disabled []string           // checks turned off everywhere, by -disable
-	cache    map[string]*config // by the indexes of the matching overrides
-	on       []vibekill.Check   // the enabled checks, made once by dirChecks
+	// layers holds the defaults and the config file, decoded in order.
+	layers [][]byte
+	// disabled holds the checks that -disable turns off everywhere.
+	disabled []string
+	// cache holds the configs by the indexes of the matching overrides.
+	cache map[string]*config
+	// on holds the enabled checks, which dirChecks makes once.
+	on []vibekill.Check
 }
 
 // settings holds the check settings of each package, side by side in YAML.
@@ -55,8 +60,11 @@ type settings struct {
 // match.
 type override struct {
 	Paths []string
-	Langs []string // names of languages, all if none were given
-	body  []byte   // the checks and settings, as YAML
+	// Langs holds the names of the languages. Without Langs, all languages
+	// match.
+	Langs []string
+	// body holds the checks and settings as YAML.
+	body []byte
 }
 
 // overlay is the part of a config that an override changes.
@@ -277,7 +285,8 @@ func (c *config) checks() ([]vibekill.Check, error) {
 func (c *config) dirChecks(lang vibekill.Language, dir string) []vibekill.Check {
 	r := c.at(lang, dir)
 	if r.on == nil {
-		r.on, _ = enabled(allChecks(r), r.Checks) // validated in checks
+		// The checks method has validated the checks, so this cannot fail.
+		r.on, _ = enabled(allChecks(r), r.Checks)
 	}
 	return r.on
 }

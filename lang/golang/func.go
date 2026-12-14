@@ -1,4 +1,5 @@
-// Go functions: signatures, parameters, calls and identifiers in their bodies.
+// This file extracts the signatures and parameters of Go functions, and the
+// calls and identifiers in their bodies.
 
 package golang
 
@@ -75,7 +76,7 @@ func (p *parser) extractFunc(d *gotreesitter.Node) *vibekill.Func {
 		},
 	})
 
-	// What the body does, for the patterns checks.
+	// The patterns checks use these facts about what the body does.
 	if isMethod && len(name) >= 4 && strings.HasPrefix(name, "Get") && isExported(name[3:]) {
 		if p.isSingleReturnSelector(stmts) {
 			fn.GetterField = name[3:]

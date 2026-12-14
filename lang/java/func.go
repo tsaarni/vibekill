@@ -1,4 +1,5 @@
-// Java methods: signatures, parameters, calls and identifiers in their bodies.
+// This file extracts the signatures and parameters of Java methods, and the
+// calls and identifiers in their bodies.
 
 package java
 

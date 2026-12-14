@@ -1,5 +1,5 @@
-// The copied-block check: runs of lines that repeat in another function, with
-// names renamed or not.
+// The copied-block check reports runs of lines that repeat in another function,
+// with or without renamed names.
 
 package reuse
 
@@ -22,8 +22,9 @@ type BlockConfig struct {
 }
 
 type blockAt struct {
-	fn    int
-	start int // token index of a line start
+	fn int
+	// start is the token index where a line starts.
+	start int
 }
 
 // region is the part of a function, in tokens, from the first to the last
@@ -43,7 +44,8 @@ func (c BlockConfig) copiedBlock(p *vibekill.Pass) {
 			fns = append(fns, slices.DeleteFunc(slices.Clone(f.Funcs), func(fn *vibekill.Func) bool { return len(fn.Code) < c.Tokens })...)
 		}
 	}
-	regions := map[int]map[int]*region{} // by function and the function it repeats in
+	// regions holds the regions by function and by the function they repeat in.
+	regions := map[int]map[int]*region{}
 	for _, at := range c.windows(fns) {
 		for _, x := range at {
 			for _, y := range at {

@@ -1,5 +1,5 @@
-// The doc check: complex, long or exported functions and types need a doc
-// comment that starts with their name.
+// The doc check reports complex, long or exported functions and types that lack
+// a doc comment that starts with their name.
 
 package comments
 

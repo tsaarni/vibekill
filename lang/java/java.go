@@ -75,7 +75,8 @@ type parser struct {
 	f       *vibekill.File
 	imports importIndex
 	docFor  func(*gotreesitter.Node) *vibekill.CommentGroup
-	public  bool // whether public names are exported from the module
+	// public reports whether public names are exported from the module.
+	public bool
 }
 
 // Parse parses a Java file with Tree-sitter and returns its normalized IR.
@@ -113,7 +114,7 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 	p.f.Comments = javaGrammar.Comments(root, p.path, p.src, isJavaDirective, p.f.Idents)
 	p.docFor = ts.DocIndex(src, f.Comments)
 
-	// First pass: collect imports.
+	// The first pass collects the imports.
 	p.imports = importIndex{
 		types:         map[string]string{},
 		staticMembers: map[string]string{},
@@ -125,21 +126,26 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 		}
 	}
 
-	// Second pass: extract top-level type declarations (and nested members).
+	// The second pass extracts the top-level type declarations and their nested
+	// members.
 	for i := 0; i < root.ChildCount(); i++ {
 		p.extractTypeDecl(root.Child(i), "", true, true)
 	}
 
-	// Collect Java-specific syntactic idiom findings.
+	// The last pass collects the idiom findings of Java.
 	p.collectIdioms(root)
 
 	return f, nil
 }
 
-// collectComments collects all comments and identifier counts in one walk.
+// importIndex holds the names that the imports of a file bring into scope.
 type importIndex struct {
-	types         map[string]string // simpleName -> fully qualified type (pkg.Type)
-	staticMembers map[string]string // memberName -> fully qualified member (pkg.Type.member)
+	// types maps a simple type name to its fully qualified name, such as
+	// pkg.Type.
+	types map[string]string
+	// staticMembers maps a member name to its fully qualified name, such as
+	// pkg.Type.member.
+	staticMembers map[string]string
 }
 
 func isTestFile(p string) bool {
@@ -216,7 +222,7 @@ func (p *parser) extractImport(stmt *gotreesitter.Node) {
 
 	switch {
 	case !isStatic && isWildcard:
-		// import com.example.foo.*;
+		// This case handles import com.example.foo.*;
 		f.Imports = append(f.Imports, vibekill.Import{
 			ModulePath:  target,
 			IsNamespace: true,
@@ -228,7 +234,7 @@ func (p *parser) extractImport(stmt *gotreesitter.Node) {
 			Span:       span,
 		})
 	case !isStatic && !isWildcard:
-		// import com.example.foo.Bar;
+		// This case handles import com.example.foo.Bar;
 		pkg, name, ok := splitLastDot(target)
 		if !ok {
 			return
@@ -246,7 +252,7 @@ func (p *parser) extractImport(stmt *gotreesitter.Node) {
 			Span:       ts.Span(p.path, targetNode),
 		})
 	case isStatic && isWildcard:
-		// import static com.example.foo.Bar.*;
+		// This case handles import static com.example.foo.Bar.*;
 		pkg, typeName, ok := splitLastDot(target)
 		if !ok {
 			return
@@ -264,7 +270,7 @@ func (p *parser) extractImport(stmt *gotreesitter.Node) {
 			Span:       ts.Span(p.path, targetNode),
 		})
 	case isStatic && !isWildcard:
-		// import static com.example.foo.Bar.baz;
+		// This case handles import static com.example.foo.Bar.baz;
 		typeFQN, memberName, ok := splitLastDot(target)
 		if !ok {
 			return
@@ -367,8 +373,8 @@ func (p *parser) extractTypeDecl(decl *gotreesitter.Node, outerName string, oute
 	}
 	f := p.f
 	f.Types = append(f.Types, typ)
-	// Append type DeclSpan after its method and nested-type DeclSpans so
-	// Pass.declName matches the innermost declaration first.
+	// The type DeclSpan goes after the DeclSpans of its methods and nested
+	// types, so that Pass.declName matches the innermost declaration first.
 	f.Decls = append(f.Decls, vibekill.DeclSpan{Name: fullName, Span: typ.Span})
 	if topLevel && exported {
 		f.Exports = append(f.Exports, vibekill.Export{Name: simpleName, Kind: kind, Span: typ.NameSpan})
@@ -442,7 +448,7 @@ func (p *parser) extractSuperInterfaces(decl *gotreesitter.Node) []string {
 			out = append(out, n.Text(p.src))
 			return false
 		case "scoped_type_identifier":
-			// Use the simple interface name (last type_identifier).
+			// The simple interface name is the last type_identifier.
 			for i := n.ChildCount() - 1; i >= 0; i-- {
 				if c := n.Child(i); c.Type(p.lang) == "type_identifier" {
 					out = append(out, c.Text(p.src))

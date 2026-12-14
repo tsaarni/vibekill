@@ -1,5 +1,5 @@
-// The wrapper-bypass check: direct calls to a function the repository mostly
-// calls through a wrapper.
+// The wrapper-bypass check reports direct calls to a function that the
+// repository mostly calls through a wrapper.
 
 package reuse
 

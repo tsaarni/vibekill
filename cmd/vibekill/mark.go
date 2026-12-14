@@ -1,5 +1,5 @@
-// The session mark: a snapshot of the working tree and its findings that -diff
-// compares with.
+// The session mark is a snapshot of the working tree and its findings that
+// -diff compares with.
 
 package main
 

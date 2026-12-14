@@ -1,4 +1,4 @@
-// The .vibekill-judged file: hints recorded as false positives, keyed so that
+// The .vibekill-judged file records hints as false positives, keyed so that
 // they survive line moves and changes to the message.
 
 package main
@@ -44,9 +44,12 @@ func relPath(file, root string) string {
 const keyFields = 4
 
 type judgments struct {
-	path  string
-	lines []string          // as in the file, so that rewriting it keeps comments and order
-	keys  map[string]string // reason by key
+	path string
+	// lines holds the lines as in the file, so that rewriting it keeps
+	// comments and order.
+	lines []string
+	// keys maps a finding key to its reason.
+	keys map[string]string
 }
 
 func loadJudgments(root string) (*judgments, error) {

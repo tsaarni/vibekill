@@ -1,5 +1,6 @@
-// What every language adapter extracts the same way: functions from their
-// span and body, and the comments and identifiers of a file.
+// This file extracts what every language adapter extracts the same way:
+// functions from their span and body, and the comments and identifiers of a
+// file.
 
 package ts
 
@@ -30,12 +31,15 @@ func NewFunc(path string, outer, body *gotreesitter.Node) *vibekill.Func {
 
 // Body is a function body with what the language adapter knows about it.
 type Body struct {
-	Node     *gotreesitter.Node
-	Params   *gotreesitter.Node // the parameter list, or the one parameter
-	Path     string
-	Src      []byte
-	Comments []*vibekill.CommentGroup // all of the file
-	Scope    *Scope                   // the names the parameters bind
+	Node *gotreesitter.Node
+	// Params is the parameter list, or the one parameter.
+	Params *gotreesitter.Node
+	Path   string
+	Src    []byte
+	// Comments holds all comments of the file.
+	Comments []*vibekill.CommentGroup
+	// Scope holds the names that the parameters bind.
+	Scope *Scope
 	// Key returns the callee key of a call node, or "".
 	Key func(*gotreesitter.Node, *Scope) string
 	// Info describes a statement for restate.

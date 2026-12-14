@@ -1,4 +1,4 @@
-// Go idioms that agents overuse: logged and returned errors, discarded errors,
+// This file reports Go idioms that agents overuse: logged and returned errors, discarded errors,
 // recover, skipped tests and "failed to" messages.
 
 package golang
@@ -113,7 +113,7 @@ func (p *parser) checkCallIdioms(call *gotreesitter.Node) {
 	}
 	args := goGrammar.Named(argsNode)
 
-	// recover()
+	// A call of recover() recovers a panic.
 	if fn.Type(p.lang) == "identifier" && fn.Text(p.src) == "recover" && len(args) == 0 {
 		p.finding("recover", call, "panic is recovered: return an error instead, unless this is a crash boundary")
 		return
@@ -128,7 +128,7 @@ func (p *parser) checkCallIdioms(call *gotreesitter.Node) {
 	}
 	selName := field.Text(p.src)
 
-	// skip-test (in test files)
+	// The skip-test finding applies to test files.
 	if p.f.Test {
 		switch selName {
 		case "Skip", "Skipf", "SkipNow":
@@ -137,7 +137,7 @@ func (p *parser) checkCallIdioms(call *gotreesitter.Node) {
 		return
 	}
 
-	// failed-to (non-test files)
+	// The failed-to finding applies to files other than tests.
 	if (selName == "Errorf" || selName == "New") && len(args) > 0 {
 		if t := args[0].Type(p.lang); t == "interpreted_string_literal" || t == "raw_string_literal" {
 			if s, err := strconv.Unquote(args[0].Text(p.src)); err == nil && strings.HasPrefix(s, "failed to") {

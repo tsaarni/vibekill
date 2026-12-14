@@ -27,7 +27,8 @@ func TestOverrides(t *testing.T) {
 	tests := []struct {
 		name string
 		yaml string
-		want []string // check:setting of each finding
+		// want holds check:setting of each finding.
+		want []string
 	}{
 		{"none", "", []string{"comment-length:error", "empty-catch:hint"}},
 		{"off by path", `

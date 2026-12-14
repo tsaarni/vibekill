@@ -1,5 +1,5 @@
-// Resolving TypeScript import specifiers to files, with tsconfig paths and
-// baseUrl.
+// This file resolves TypeScript import specifiers to files, with tsconfig paths
+// and baseUrl.
 
 package typescript
 

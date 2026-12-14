@@ -1,5 +1,5 @@
-// The empty-args check: calls that leave several arguments of a long parameter
-// list empty.
+// The empty-args check reports calls that leave several arguments of a long
+// parameter list empty.
 
 package patterns
 

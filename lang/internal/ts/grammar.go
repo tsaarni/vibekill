@@ -11,18 +11,35 @@ import (
 type Grammar struct {
 	Lang         *gotreesitter.Language
 	CommentTypes map[string]bool
-	LabelTypes   map[string]bool // named block children that are not statements, such as case labels
-	FlattenType  string          // block child whose children are the statements, such as Go statement_list
-	BlockTypes   map[string]bool // statement sequences indexed for reuse
-	BranchTypes  map[string]bool // nodes that add a path to cyclomatic complexity
-	BoolOps      map[string]bool // binary operators that add a path
-	IdentTypes   map[string]bool // nodes collected as identifiers
-	OpaqueTypes  map[string]bool // nested functions or classes whose identifiers are skipped
-	NestedTypes  map[string]bool // other nested functions or classes, left out of own complexity
-	CaseTypes    map[string]bool // switch cases among BranchTypes
-	StmtTypes    map[string]bool // statements described for restate
-	EmptyTypes   map[string]bool // literals for no value, such as nil or null
-	CallTypes    map[string]bool // calls, including constructor calls and method references
+	// LabelTypes are the named block children that are not statements, such as
+	// case labels.
+	LabelTypes map[string]bool
+	// FlattenType is the block child whose children are the statements, such
+	// as Go statement_list.
+	FlattenType string
+	// BlockTypes are the statement sequences indexed for reuse.
+	BlockTypes map[string]bool
+	// BranchTypes are the nodes that add a path to cyclomatic complexity.
+	BranchTypes map[string]bool
+	// BoolOps are the binary operators that add a path.
+	BoolOps map[string]bool
+	// IdentTypes are the nodes collected as identifiers.
+	IdentTypes map[string]bool
+	// OpaqueTypes are the nested functions or classes whose identifiers are
+	// skipped.
+	OpaqueTypes map[string]bool
+	// NestedTypes are the other nested functions or classes, which own
+	// complexity leaves out.
+	NestedTypes map[string]bool
+	// CaseTypes are the switch cases among BranchTypes.
+	CaseTypes map[string]bool
+	// StmtTypes are the statements described for restate.
+	StmtTypes map[string]bool
+	// EmptyTypes are the literals for no value, such as nil or null.
+	EmptyTypes map[string]bool
+	// CallTypes are the calls, including constructor calls and method
+	// references.
+	CallTypes map[string]bool
 	// SkipBranch, if set, keeps a branch node out of complexity, such as a
 	// default case.
 	SkipBranch func(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte) bool
@@ -62,8 +79,8 @@ func (g *Grammar) Complexity(body *gotreesitter.Node, src []byte) int {
 }
 
 // OwnComplexity returns the cyclomatic complexity of body without the
-// functions and classes nested in it, and with a switch counting once: a
-// switch with many cases is a table, not many decisions.
+// functions and classes nested in it. A switch counts once, because a switch
+// with many cases reads as one table.
 func (g *Grammar) OwnComplexity(body *gotreesitter.Node, src []byte) int {
 	return g.complexity(body, src, true)
 }

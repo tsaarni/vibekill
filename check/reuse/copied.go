@@ -1,5 +1,5 @@
-// The copied-func check: functions that copy or nearly copy another one token
-// by token.
+// The copied-func check reports functions that copy or nearly copy another one
+// token by token.
 
 package reuse
 

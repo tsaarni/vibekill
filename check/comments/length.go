@@ -1,4 +1,4 @@
-// The comment-length check: long comments inside function bodies, reported when
+// The comment-length check reports long comments inside function bodies when
 // they recur.
 
 package comments

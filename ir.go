@@ -89,8 +89,11 @@ type ExportRef struct {
 type Call struct {
 	CalleeKey string
 	Span      Span
-	Args      int // arguments passed
-	EmptyArgs int // arguments that are nil, null or undefined literals
+	// Args is the number of arguments passed.
+	Args int
+	// EmptyArgs is the number of arguments that are nil, null or undefined
+	// literals.
+	EmptyArgs int
 }
 
 // StmtUses holds the external callee keys referenced by one statement.
@@ -114,7 +117,7 @@ type StmtInfo struct {
 	KindWords  []string
 }
 
-// LangFinding is a purely syntactic finding emitted by a language adapter for
+// LangFinding is a syntactic finding emitted by a language adapter for
 // language-specific idioms such as nolint, skip-test or blank-err.
 type LangFinding struct {
 	Check string
@@ -124,8 +127,9 @@ type LangFinding struct {
 
 // Func is a normalized function or method declaration with precomputed facts.
 type Func struct {
-	Name            string
-	DeclName        string // such as Dial or T.Get
+	Name string
+	// DeclName is the declaration name, such as Dial or T.Get.
+	DeclName        string
 	Receiver        string
 	Span            Span
 	NameSpan        Span
@@ -139,22 +143,30 @@ type Func struct {
 	IsStatic        bool
 	Lines           int
 	Complexity      int
-	OwnComplexity   int // complexity without nested functions and classes
-	StmtCount       int
-	Params          []string
-	ParamTypes      []string // type of each of Params as written, "" when not written
-	DeclIdents      []string // identifiers in signature for restateDoc
-	Comments        []*CommentGroup
-	CodeLines       map[int]bool
-	Calls           []Call
-	Blocks          []Block
-	StmtsByLine     map[int]StmtInfo
-	PassThrough     bool
-	GetterField     string
-	ReturnsLiteral  bool
-	Tokens          []string // parameters and body without comments, parameter names as $0, $1, ...
-	Code            []Token  // body without comments, for finding copied blocks
-	Conditions      []Condition
+	// OwnComplexity is the complexity without nested functions and classes.
+	OwnComplexity int
+	StmtCount     int
+	Params        []string
+	// ParamTypes holds the type of each of Params as written, or "" for a type
+	// not written.
+	ParamTypes []string
+	// DeclIdents holds the identifiers in the signature, for restateDoc.
+	DeclIdents     []string
+	Comments       []*CommentGroup
+	CodeLines      map[int]bool
+	Calls          []Call
+	Blocks         []Block
+	StmtsByLine    map[int]StmtInfo
+	PassThrough    bool
+	GetterField    string
+	ReturnsLiteral bool
+	// Tokens holds the tokens of the parameters and body without comments,
+	// with parameter names as $0, $1, and so on.
+	Tokens []string
+	// Code holds the tokens of the body without comments, for finding copied
+	// blocks.
+	Code       []Token
+	Conditions []Condition
 }
 
 // Condition is a boolean expression of at least three terms joined by && or ||.
@@ -174,14 +186,17 @@ type Token struct {
 
 // Type is a normalized type, struct, interface, class or enum declaration.
 type Type struct {
-	Name          string
-	Kind          string // struct, interface, class, type, enum
-	Span          Span
-	NameSpan      Span
-	Doc           *CommentGroup
-	Exported      bool
-	DeclIdents    []string // identifiers in declaration for restateDoc
-	Fields        []string // field names, or the type name of an embedded field
+	Name string
+	// Kind is struct, interface, class, type or enum.
+	Kind     string
+	Span     Span
+	NameSpan Span
+	Doc      *CommentGroup
+	Exported bool
+	// DeclIdents holds the identifiers in the declaration, for restateDoc.
+	DeclIdents []string
+	// Fields holds the field names, or the type name of an embedded field.
+	Fields        []string
 	Methods       []string
 	Implements    []string
 	HasSuperclass bool

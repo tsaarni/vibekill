@@ -1,4 +1,5 @@
-// The file-doc check: each file starts with a comment that says what it is about.
+// The file-doc check reports files that do not start with a comment that says
+// what the file is about.
 
 package comments
 

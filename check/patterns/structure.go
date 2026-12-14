@@ -1,6 +1,6 @@
-// Checks on how code is split into functions, types and packages: getters,
-// pass-throughs, single-use functions, one-implementation interfaces, namespace
-// types, literal constructors and util packages.
+// The structure checks report how code is split into functions, types and
+// packages: getters, pass-throughs, single-use functions, one-implementation
+// interfaces, namespace types, literal constructors and util packages.
 
 package patterns
 

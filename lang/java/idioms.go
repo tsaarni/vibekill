@@ -1,4 +1,4 @@
-// Java idioms that agents overuse: suppressed warnings, disabled tests, empty
+// This file reports Java idioms that agents overuse: suppressed warnings, disabled tests, empty
 // catches and "failed to" messages.
 
 package java

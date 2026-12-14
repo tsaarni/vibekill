@@ -1,5 +1,5 @@
-// The comment-density check: too many comment lines per code line in a function
-// or file.
+// The comment-density check reports functions and files with too many comment
+// lines per code line.
 
 package comments
 

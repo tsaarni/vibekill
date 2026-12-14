@@ -1,4 +1,4 @@
-// The long-condition check: boolean expressions with many terms.
+// The long-condition check reports boolean expressions with many terms.
 
 package patterns
 

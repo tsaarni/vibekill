@@ -1,4 +1,4 @@
-// Printing findings and the summary table.
+// This file prints the findings and the summary table.
 
 package main
 
@@ -15,7 +15,8 @@ import (
 // if any finding was printed. It returns whether no finding is an error.
 func report(w io.Writer, r *vibekill.Result, checks []vibekill.Check, level levels, hints bool, since string, notes []string, prompt string) bool {
 	counts := map[string]int{}
-	set := map[string][]string{} // the settings of each check's findings
+	// set holds the settings of the findings of each check.
+	set := map[string][]string{}
 	var errs, hinted []vibekill.Finding
 	for _, f := range r.Findings {
 		counts[f.Check]++
@@ -55,7 +56,8 @@ func report(w io.Writer, r *vibekill.Result, checks []vibekill.Check, level leve
 	}
 	fmt.Fprintf(w, "\n%s.\n", checked)
 	fmt.Fprintf(w, "  %-22s %8s  %s\n", "check", "findings", "setting")
-	width := 5 // the widest setting, such as error/hint with overrides
+	// width fits the widest setting, such as error/hint with overrides.
+	width := 5
 	for _, lv := range set {
 		slices.Sort(lv)
 		width = max(width, len(strings.Join(lv, "/")))

@@ -65,13 +65,15 @@ var goLang = gogrammar.Language()
 
 // parser holds one Go file while it is parsed.
 type parser struct {
-	lang    *gotreesitter.Language
-	path    string
-	src     []byte
-	f       *vibekill.File
-	imports map[string]string // import path by local package name
+	lang *gotreesitter.Language
+	path string
+	src  []byte
+	f    *vibekill.File
+	// imports maps a local package name to its import path.
+	imports map[string]string
 	docFor  func(*gotreesitter.Node) *vibekill.CommentGroup
-	public  bool // whether exported names are exported from the module
+	// public reports whether exported names are exported from the module.
+	public bool
 }
 
 // Parse parses a Go source file with Tree-sitter and returns its normalized IR.
@@ -126,7 +128,8 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 	return f, nil
 }
 
-// collectComments collects the comments and identifier counts of the file.
+// addFunc adds fn to the file with its declaration and local key, and exports
+// it if the module exports its name.
 func (p *parser) addFunc(fn *vibekill.Func) {
 	f := p.f
 	f.Funcs = append(f.Funcs, fn)

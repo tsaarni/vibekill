@@ -1,5 +1,5 @@
-// TypeScript functions: signatures, parameters, calls and identifiers in their
-// bodies.
+// This file extracts the signatures and parameters of TypeScript functions, and
+// the calls and identifiers in their bodies.
 
 package typescript
 

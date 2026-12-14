@@ -123,7 +123,7 @@ public class Router {
 `,
 	})
 
-	// Parse directly to verify complexity (1 base + 2 cases + 1 catch = 4, not 5).
+	// A direct parse checks the complexity: 1 base, 2 cases and 1 catch make 4.
 	src, err := os.ReadFile(filepath.Join(dir, "Router.java"))
 	if err != nil {
 		t.Fatal(err)
@@ -139,7 +139,7 @@ public class Router {
 		t.Errorf("route complexity = %d, want 4 (default branch must not increment complexity)", f.Funcs[0].Complexity)
 	}
 
-	// Verify Finding.Decl resolves to Router.route (method before enclosing class).
+	// Finding.Decl resolves to the method Router.route before its class.
 	r, err := vibekill.Run([]string{dir}, []vibekill.Language{java.New()}, patterns.Checks(patterns.Default()), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -331,7 +331,8 @@ public class App {
 	git("add", ".")
 	git("commit", "-m", "init")
 
-	// Add a new unused public class in the already-imported package com.example.lib.
+	// The change adds an unused public class to com.example.lib, which is
+	// already imported.
 	writeFiles(t, dir, map[string]string{
 		"com/example/lib/UnusedNew.java": `package com.example.lib;
 

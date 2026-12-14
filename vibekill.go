@@ -1,4 +1,5 @@
-// Checks, findings and the run that parses files and passes them to the checks.
+// This file defines checks and findings, and the run that parses files and
+// passes them to the checks.
 
 package vibekill
 
@@ -19,7 +20,9 @@ type Check struct {
 	Name string
 	Doc  string
 	Run  func(*Pass)
-	Repo bool // run once per language with all files of that language
+	// Repo marks a check that runs once per language with all files of that
+	// language.
+	Repo bool
 	// Ratchet marks a check that compares with the base revision itself and,
 	// with Changed, reports only what grew.
 	Ratchet bool
@@ -35,8 +38,12 @@ type Finding struct {
 	End   Pos
 	Check string
 	Msg   string
-	Decl  string // such as Dial or T.Get, "" outside declarations
-	About Ref    // what else the finding is about, such as the function it copies
+	// Decl is the declaration name, such as Dial or T.Get, or "" outside
+	// declarations.
+	Decl string
+	// About says what else the finding is about, such as the function it
+	// copies.
+	About Ref
 }
 
 // Ref names what a finding is about besides its own place: a declaration in
@@ -118,7 +125,9 @@ func (p *Pass) run(checks []Check, repo bool) []Finding {
 type Result struct {
 	Findings []Finding
 	Funcs    int
-	Skipped  []error // files that did not parse, such as newer syntax than the grammar knows
+	// Skipped holds the errors of files that did not parse, such as files with
+	// newer syntax than the grammar knows.
+	Skipped []error
 
 	funcs []lineSpan
 }

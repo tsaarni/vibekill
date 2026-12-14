@@ -1,4 +1,4 @@
-// The separator check: banner and divider comments that mark sections.
+// The separator check reports banner and divider comments that mark sections.
 
 package comments
 

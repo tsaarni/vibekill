@@ -115,11 +115,12 @@ func TestParamClump(t *testing.T) {
 		return f
 	}
 	file := &vibekill.File{Funcs: []*vibekill.Func{
-		// The same four types under different names and order.
+		// These functions take the same four types under other names and in
+		// another order.
 		fn("a", 1, false, "n *Node", "lang *Lang", "src []byte", "f *File"),
 		fn("b", 2, false, "lang *Lang", "n *Node", "src []byte", "file *File", "path string"),
 		fn("c", 3, false, "f *File", "src []byte", "x *Node", "l *Lang"),
-		// Only three of the four types.
+		// This function takes only three of the four types.
 		fn("d", 4, false, "n *Node", "lang *Lang", "src []byte"),
 		// Methods are left out, so the group has three functions only.
 		fn("e", 5, true, "n *Node", "lang *Lang", "src []byte", "f *File"),
@@ -162,10 +163,14 @@ func TestEmptyArgs(t *testing.T) {
 	file := &vibekill.File{
 		LocalKeys: []string{"m.record", ".Session.New"},
 		Funcs: []*vibekill.Func{{Name: "f", Calls: []vibekill.Call{
-			call("m.record", 1, 6, 2),       // reported
-			call("m.record", 2, 6, 1),       // one empty argument
-			call("m.record", 3, 4, 2),       // short parameter list
-			call("lib.Cookie.new", 4, 8, 3), // not in the repository
+			// This call is reported.
+			call("m.record", 1, 6, 2),
+			// This call has one empty argument.
+			call("m.record", 2, 6, 1),
+			// This call has a short parameter list.
+			call("m.record", 3, 4, 2),
+			// This callee is not in the repository.
+			call("lib.Cookie.new", 4, 8, 3),
 		}}},
 	}
 	r, err := vibekill.Run([]string{dir}, []vibekill.Language{synthLang{files: map[string]*vibekill.File{"a.syn": file}}}, patterns.Checks(patterns.Default()), nil)

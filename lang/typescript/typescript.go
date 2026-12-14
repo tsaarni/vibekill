@@ -60,15 +60,17 @@ func (Language) Caps() vibekill.Capabilities {
 
 // parser holds one TypeScript or TSX file while it is parsed.
 type parser struct {
-	lang          *gotreesitter.Language // TypeScript or TSX
-	g             *ts.Grammar
-	path          string
-	src           []byte
-	ctx           *vibekill.ParseContext
-	f             *vibekill.File
-	imports       importIndex
-	docFor        func(*gotreesitter.Node) *vibekill.CommentGroup
-	exportedNames map[string]vibekill.Span // names exported by a local export clause
+	// lang is TypeScript or TSX.
+	lang    *gotreesitter.Language
+	g       *ts.Grammar
+	path    string
+	src     []byte
+	ctx     *vibekill.ParseContext
+	f       *vibekill.File
+	imports importIndex
+	docFor  func(*gotreesitter.Node) *vibekill.CommentGroup
+	// exportedNames holds the names that a local export clause exports.
+	exportedNames map[string]vibekill.Span
 }
 
 // Parse parses a TypeScript or TSX file with Tree-sitter and returns its normalized IR.
@@ -110,7 +112,7 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 	p.f.Comments = p.g.Comments(root, p.path, p.src, isTSDirective, p.f.Idents)
 	p.docFor = ts.DocIndex(src, f.Comments)
 
-	// First pass: collect imports and named re-export / export clauses.
+	// The first pass collects the imports and the export clauses.
 	for i := 0; i < root.ChildCount(); i++ {
 		child := root.Child(i)
 		switch child.Type(lang) {
@@ -121,7 +123,8 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 		}
 	}
 
-	// Second pass: extract top-level functions, classes, interfaces, types, enums, and values.
+	// The second pass extracts the top-level functions, classes, interfaces,
+	// types, enums and values.
 	for i := 0; i < root.ChildCount(); i++ {
 		child := root.Child(i)
 		t := child.Type(lang)
@@ -139,24 +142,29 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 		p.extractTopDecl(child, child, p.docFor(child), false, false)
 	}
 
-	// Collect namespace export references (e.g. ns.foo) with lexical scope tracking.
+	// The third pass collects references through namespace imports, such as
+	// ns.foo, with lexical scope tracking.
 	p.collectNamespaceRefs(root)
 
-	// Collect TypeScript-specific syntactic idiom findings.
+	// The last pass collects the idiom findings of TypeScript.
 	p.collectIdioms(root)
 
 	return f, nil
 }
 
-// collectComments collects all comments and identifier counts in one walk.
+// importedSym records where an imported local name comes from, so that a call
+// of it gets the callee key of the module that declares it.
 type importedSym struct {
 	mod  string
 	name string
 }
 
+// importIndex holds the names that the imports of a file bring into scope.
 type importIndex struct {
-	named     map[string]importedSym // localName -> {mod, origName}
-	namespace map[string]string      // localName -> mod
+	// named maps a local name to the symbol it imports.
+	named map[string]importedSym
+	// namespace maps the local name of a namespace import to its module.
+	namespace map[string]string
 }
 
 func isTestFile(p string) bool {
@@ -255,7 +263,8 @@ func (p *parser) extractImport(stmt *gotreesitter.Node) {
 func (p *parser) extractExportClause(stmt *gotreesitter.Node) {
 	sourceNode := stmt.ChildByFieldName("source", p.lang)
 	if sourceNode != nil {
-		// Re-export: `export { a, b as c } from './x'` or `export * from './x'`
+		// A re-export looks like `export { a, b as c } from './x'` or
+		// `export * from './x'`.
 		spec := unquoteString(sourceNode.Text(p.src))
 		if spec == "" {
 			return
@@ -274,7 +283,7 @@ func (p *parser) extractExportClause(stmt *gotreesitter.Node) {
 		}
 		return
 	}
-	// Local export clause: `export { a, b as c }`
+	// A local export clause looks like `export { a, b as c }`.
 	if clause := ts.FindChild(stmt, p.lang, "export_clause"); clause != nil {
 		p.specifiers(clause, "export_specifier", func(_, nameNode *gotreesitter.Node, local, outName string) {
 			p.exportedNames[local] = ts.Span(p.path, nameNode)

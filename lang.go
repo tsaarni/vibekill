@@ -1,5 +1,5 @@
-// The Language interface that adapters implement, and comment helpers they
-// share.
+// This file defines the Language interface that adapters implement, and the
+// comment helpers they share.
 
 package vibekill
 
@@ -74,7 +74,8 @@ func IsGenerated(src []byte) bool {
 			}
 			continue
 		}
-		// Stop at the first non-comment line so comments inside code never trigger.
+		// The scan stops at the first non-comment line, so comments inside code
+		// never count.
 		return false
 	}
 	return false

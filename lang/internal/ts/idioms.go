@@ -1,5 +1,5 @@
-// Idiom findings shared by adapters: silenced linters and empty or logging
-// catch clauses.
+// This file reports the idioms that all adapters find: silenced linters and
+// empty or logging catch clauses.
 
 package ts
 

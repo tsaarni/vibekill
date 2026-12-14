@@ -134,7 +134,8 @@ public class App {
 
 	// inRun must respect selected languages so -lang ts keeps judgments of Go hints.
 	match := inRun([]string{dir}, tsOnly, checks)
-	real, _ := filepath.EvalSymlinks(dir) // judgments hold resolved paths
+	// Judgments hold resolved paths.
+	real, _ := filepath.EvalSymlinks(dir)
 	if match("separator", filepath.Join(real, "srv", "srv.go")) {
 		t.Error("inRun matched .go file when only ts was selected")
 	}
