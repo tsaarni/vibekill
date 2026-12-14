@@ -38,29 +38,32 @@ vibekill -v checks the whole tree, hints included.
 go run github.com/tsaarni/vibekill/cmd/vibekill@latest -diff
 ```
 
-Errors make the exit code 1. Each check is set to `error`, `hint` or `off` in `.vibekill.yaml`, together with its limits and the prompt. `.vibekill.yaml` and `.vibekill-judged` are at the repository root, and the paths in them are relative to it. `vibekill -defaults` prints the default configuration and `vibekill -checks` lists the checks. `-mark` hides the findings that exist now from `-diff`, and `-diff=main` checks a branch.
+Errors make the exit code 1. `-mark` hides the findings that exist now from `-diff`, and `-diff=main` checks a branch.
 
-### Overrides
+### Configuration
 
-Other checks and settings can be given for some directories or languages:
+`.vibekill.yaml` at the repository root changes the defaults in [default.yaml](cmd/vibekill/default.yaml) entry by entry. `vibekill -defaults` prints the defaults, `vibekill -checks` lists the checks, and `-config` reads another file.
 
 ```yaml
+checks:
+  doc: error
+settings:
+  big-file: {lines: 1000}
 overrides:
   - paths: ["**/testdata", examples]
-    checks:
-      doc: off
-      comment-length: hint
+    checks: {doc: off, comment-length: hint}
   - langs: [typescript]
     settings:
       comment-length: {words: 40}
 ```
 
-An override has the same `checks` and `settings` as the top level, for some `paths`, `langs` or both:
-
-- `paths`: directories relative to the repository root, with their subdirectories. `**` matches any number of directories.
-- `langs`: `go`, `typescript` or `java`.
-- With both, a file must match both. A later override wins.
-- `copied-block`, `param-clump` and `empty-args` compare files across directories, so their settings are only at the top level.
+- `checks`: each check is `error`, `hint` or `off`.
+- `settings`: the limits of the checks, by check name.
+- `prompt`: printed after the findings, for the coding agent. An empty prompt prints nothing.
+- `overrides`: `checks` and `settings` for some `paths`, `langs` or both. With both, a file must match both, and a later override wins.
+  - `paths`: directories relative to the repository root, with their subdirectories. `**` matches any number of directories.
+  - `langs`: `go`, `typescript` or `java`.
+  - `copied-block`, `param-clump` and `empty-args` compare files across directories, so their settings are only at the top level.
 
 ### Judging hints
 
@@ -68,7 +71,7 @@ An override has the same `checks` and `settings` as the top level, for some `pat
 vibekill -judge net/addr.go:6:similar-func -reason "parses a flow key, not an address"
 ```
 
-adds an entry to `.vibekill-judged`, which can be committed for review:
+adds an entry to `.vibekill-judged` at the repository root, which can be committed for review:
 
 ```text
 similar-func	net/addr.go	addrPort	net/flow.go:Flow	parses a flow key, not an address
@@ -83,7 +86,7 @@ net/addr.go:6:1: addrPort looks like Flow at net/flow.go:8 (1.00, both call .Unm
 
 ## Checks
 
-Each check has a default setting: `error` makes the run fail, and `hint` is shown but can be a false positive. With `-diff`, a finding is shown only if one of its lines changed. The limits are set in `.vibekill.yaml`. `vibekill -defaults` prints them.
+Each check has a default setting: `error` makes the run fail, and `hint` is shown but can be a false positive. With `-diff`, a finding is shown only if one of its lines changed. The setting and limits of each check can be changed in the [configuration](#configuration).
 
 ### Comments
 
