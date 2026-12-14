@@ -11,7 +11,7 @@ import (
 )
 
 func TestLoadDefaultConfig(t *testing.T) {
-	cfg, err := load("")
+	cfg, err := load("", ".")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ public class App {
 		}
 	}
 
-	cfg, err := load("")
+	cfg, err := load("", ".")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +177,7 @@ func TestSelectLangsAliases(t *testing.T) {
 }
 
 func TestSelf(t *testing.T) {
-	cfg, err := load("")
+	cfg, err := load("", ".")
 	if err != nil {
 		t.Fatal(err)
 	}

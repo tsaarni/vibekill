@@ -34,7 +34,7 @@ import (
 // main reads the flags and configuration, then marks the session start,
 // judges a hint, or checks the code.
 func main() {
-	configPath := flag.String("config", "", "YAML file with checks and settings (default .vibekill.yaml if it exists)")
+	configPath := flag.String("config", "", "YAML file with checks and settings (default .vibekill.yaml at the repository root, if it exists)")
 	defaults := flag.Bool("defaults", false, "print the default configuration and exit")
 	list := flag.Bool("checks", false, "list the checks with their settings and descriptions, and exit")
 	disable := flag.String("disable", "", "comma-separated checks to skip")
@@ -53,7 +53,8 @@ func main() {
 		return
 	}
 
-	cfg, err := load(*configPath)
+	root := repoRoot()
+	cfg, err := load(*configPath, root)
 	if err != nil {
 		fail(err)
 	}
@@ -78,7 +79,7 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-	s := scope{dirs: roots(flag.Args()), langs: langs, checks: checks, cfg: cfg, root: repoRoot()}
+	s := scope{dirs: roots(flag.Args()), langs: langs, checks: checks, cfg: cfg, root: root}
 	for _, dir := range s.dirs {
 		if _, err := os.Stat(dir); err != nil && diff.set && diff.rev == "" {
 			fail(fmt.Errorf("%w; to compare with a revision, write -diff=%s", err, dir))

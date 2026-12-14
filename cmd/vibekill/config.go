@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -165,11 +166,13 @@ func layer(v any, data []byte) error {
 	return nil
 }
 
-func load(path string) (*config, error) {
+// load reads the config file at path over the defaults. Without path it reads
+// .vibekill.yaml at root, if there is one.
+func load(path, root string) (*config, error) {
 	cfg := &config{layers: [][]byte{defaultConfig}, cache: map[string]*config{}}
 	name := path
 	if name == "" {
-		name = ".vibekill.yaml"
+		name = filepath.Join(root, ".vibekill.yaml")
 	}
 	data, err := os.ReadFile(name)
 	switch {
@@ -180,10 +183,27 @@ func load(path string) (*config, error) {
 	}
 	for _, data := range cfg.layers {
 		if err := layer(cfg, data); err != nil {
+			if path == "" {
+				name = fromWorkDir(name)
+			}
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 	}
 	return cfg, nil
+}
+
+// fromWorkDir returns name relative to the working directory, as the user
+// would write it, or name if that fails.
+func fromWorkDir(name string) string {
+	wd, err := os.Getwd()
+	if err == nil {
+		wd, err = filepath.EvalSymlinks(wd)
+	}
+	rel, err2 := filepath.Rel(wd, name)
+	if err != nil || err2 != nil {
+		return name
+	}
+	return rel
 }
 
 // disable turns off the named checks everywhere, overrides included.

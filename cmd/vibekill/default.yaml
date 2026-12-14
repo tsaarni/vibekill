@@ -1,5 +1,6 @@
-# vibekill configuration. Put changes in .vibekill.yaml, or a file given
-# with -config; it overrides these defaults entry by entry.
+# vibekill configuration. Put changes in .vibekill.yaml at the repository
+# root, or a file given with -config; it overrides these defaults entry by
+# entry.
 #
 # Each check is one of:
 #   error   any finding fails
@@ -99,7 +100,7 @@ settings:
 # the top level in order:
 #
 # overrides:
-#   - paths: ["**/testdata", examples]   # these directories and those under them
+#   - paths: ["**/testdata", examples]   # from the repository root, with subdirectories
 #     langs: [go]                        # optional, as is paths
 #     checks:
 #       doc: off

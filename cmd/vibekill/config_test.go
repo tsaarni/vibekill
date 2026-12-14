@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/tsaarni/vibekill"
+	"github.com/tsaarni/vibekill/lang/golang"
 )
 
 // loadYAML loads the config in text over the defaults.
@@ -17,7 +18,7 @@ func loadYAML(t *testing.T, text string) (*config, error) {
 	if err := os.WriteFile(name, []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return load(name)
+	return load(name, ".")
 }
 
 // TestOverrides checks the findings of testdata/example, with net/flow.go
@@ -137,5 +138,22 @@ func TestDisableOverrides(t *testing.T) {
 	}
 	if slices.ContainsFunc(checks, func(c vibekill.Check) bool { return c.Name == "empty-catch" }) {
 		t.Error("empty-catch runs after -disable")
+	}
+}
+
+// TestLoadFromRoot checks that .vibekill.yaml is read at the root, and that
+// its paths are relative to the root.
+func TestLoadFromRoot(t *testing.T) {
+	root := t.TempDir()
+	text := "overrides:\n  - paths: [svc/api]\n    checks: {doc: off}\n"
+	if err := os.WriteFile(filepath.Join(root, ".vibekill.yaml"), []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := load("", root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.at(golang.New(), "svc/api").Checks["doc"]; got != "off" {
+		t.Errorf("doc in svc/api = %q, want off from the override", got)
 	}
 }

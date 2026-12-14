@@ -38,7 +38,7 @@ vibekill -v checks the whole tree, hints included.
 go run github.com/tsaarni/vibekill/cmd/vibekill@latest -diff
 ```
 
-Errors make the exit code 1. Each check is set to `error`, `hint` or `off` in `.vibekill.yaml`, together with its limits and the prompt. `vibekill -defaults` prints the default configuration and `vibekill -checks` lists the checks. `-mark` hides the findings that exist now from `-diff`, and `-diff=main` checks a branch.
+Errors make the exit code 1. Each check is set to `error`, `hint` or `off` in `.vibekill.yaml`, together with its limits and the prompt. `.vibekill.yaml` and `.vibekill-judged` are at the repository root, and the paths in them are relative to it. `vibekill -defaults` prints the default configuration and `vibekill -checks` lists the checks. `-mark` hides the findings that exist now from `-diff`, and `-diff=main` checks a branch.
 
 ### Overrides
 
@@ -55,7 +55,7 @@ overrides:
       comment-length: {words: 40}
 ```
 
-An override has the same `checks` and `settings` as the top level, and `paths`, `langs` or both. It applies to the files of a language in `langs`, in a directory that matches a pattern in `paths`, or under such a directory. The patterns are relative to the repository root, and `**` matches any number of directories. When many overrides match, they are applied in order, so a later one wins. The settings of the checks that compare files across directories, such as `copied-block`, can be given only at the top level.
+An override has the same `checks` and `settings` as the top level, and `paths`, `langs` or both. It applies to the files of a language in `langs`, in a directory that matches a pattern in `paths`, or under such a directory. The patterns are relative to the repository root, also with `-config`, and `**` matches any number of directories. When many overrides match, they are applied in order, so a later one wins. The settings of the checks that compare files across directories, such as `copied-block`, can be given only at the top level.
 
 ### Judging hints
 

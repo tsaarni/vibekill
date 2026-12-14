@@ -16,7 +16,7 @@ var update = flag.Bool("update", false, "rewrite the README example with the out
 // vibekill -v on testdata/example.
 func TestReadmeExample(t *testing.T) {
 	const dir = "testdata/example"
-	cfg, err := load("")
+	cfg, err := load("", ".")
 	if err != nil {
 		t.Fatal(err)
 	}
