@@ -29,7 +29,7 @@ func TestReadmeExample(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	report(&out, r, checks, cfg.Checks, true, "", nil, cfg.Prompt)
+	report(&out, r, checks, func(check, _ string) string { return cfg.Checks[check] }, true, "", nil, cfg.Prompt)
 	got := strings.ReplaceAll(out.String(), dir+"/", "")
 
 	const readme = "../../README.md"

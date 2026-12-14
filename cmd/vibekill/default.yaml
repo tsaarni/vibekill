@@ -94,3 +94,14 @@ settings:
     methods: 40
   big-func:               # cyclomatic complexity, not counting nested
     complexity: 40        #   functions and counting a switch once
+
+# Other checks and settings for some directories or languages, applied over
+# the top level in order:
+#
+# overrides:
+#   - paths: ["**/testdata", examples]   # these directories and those under them
+#     langs: [go]                        # optional, as is paths
+#     checks:
+#       doc: off
+#     settings:
+#       comment-length: {words: 40}

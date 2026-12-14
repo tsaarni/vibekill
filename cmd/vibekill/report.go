@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/tsaarni/vibekill"
@@ -12,13 +13,18 @@ import (
 
 // report prints the findings, the notes and a summary table, then the prompt
 // if any finding was printed. It returns whether no finding is an error.
-func report(w io.Writer, r *vibekill.Result, checks []vibekill.Check, limits map[string]string, hints bool, since string, notes []string, prompt string) bool {
+func report(w io.Writer, r *vibekill.Result, checks []vibekill.Check, level levels, hints bool, since string, notes []string, prompt string) bool {
 	counts := map[string]int{}
+	set := map[string][]string{} // the settings of each check's findings
 	var errs, hinted []vibekill.Finding
 	for _, f := range r.Findings {
 		counts[f.Check]++
+		lv := level(f.Check, f.Pos.File)
+		if !slices.Contains(set[f.Check], lv) {
+			set[f.Check] = append(set[f.Check], lv)
+		}
 		switch {
-		case limits[f.Check] == "error":
+		case lv == "error":
 			errs = append(errs, f)
 		case hints:
 			hinted = append(hinted, f)
@@ -49,15 +55,20 @@ func report(w io.Writer, r *vibekill.Result, checks []vibekill.Check, limits map
 	}
 	fmt.Fprintf(w, "\n%s.\n", checked)
 	fmt.Fprintf(w, "  %-22s %8s  %s\n", "check", "findings", "setting")
+	width := 5 // of the settings column, such as error/hint with overrides
+	for _, lv := range set {
+		slices.Sort(lv)
+		width = max(width, len(strings.Join(lv, "/")))
+	}
 	for _, c := range checks {
 		if counts[c.Name] == 0 {
 			continue
 		}
 		result := ""
-		if limits[c.Name] == "error" {
+		if slices.Contains(set[c.Name], "error") {
 			result = "  FAILED"
 		}
-		line := fmt.Sprintf("  %-22s %8d  %-7s%s", c.Name, counts[c.Name], limits[c.Name], result)
+		line := fmt.Sprintf("  %-22s %8d  %-*s%s", c.Name, counts[c.Name], width+2, strings.Join(set[c.Name], "/"), result)
 		fmt.Fprintln(w, strings.TrimRight(line, " "))
 	}
 	if prompt = strings.TrimSpace(prompt); prompt != "" && len(errs)+len(hinted) > 0 {

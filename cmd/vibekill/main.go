@@ -63,12 +63,14 @@ func main() {
 		}
 		return
 	}
+	var off []string
 	for _, name := range strings.Split(*disable, ",") {
 		if name = strings.TrimSpace(name); name != "" {
-			cfg.Checks[name] = "off"
+			off = append(off, name)
 		}
 	}
-	checks, err := enabled(allChecks(cfg), cfg.Checks)
+	cfg.disable(off)
+	checks, err := cfg.checks()
 	if err != nil {
 		fail(err)
 	}
@@ -76,7 +78,7 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-	s := scope{dirs: roots(flag.Args()), langs: langs, checks: checks, limits: cfg.Checks, prompt: cfg.Prompt, root: repoRoot()}
+	s := scope{dirs: roots(flag.Args()), langs: langs, checks: checks, cfg: cfg, root: repoRoot()}
 	for _, dir := range s.dirs {
 		if _, err := os.Stat(dir); err != nil && diff.set && diff.rev == "" {
 			fail(fmt.Errorf("%w; to compare with a revision, write -diff=%s", err, dir))
@@ -102,22 +104,42 @@ func main() {
 	}
 }
 
-// scope is what a run checks: the files of dirs in langs, with checks set to
-// the levels in limits, in the repository at root. prompt follows the report.
+// scope is what a run checks: the files of dirs in langs, with the checks
+// that are on anywhere in cfg, in the repository at root.
 type scope struct {
 	dirs   []string
 	langs  []vibekill.Language
 	checks []vibekill.Check
-	limits map[string]string
-	prompt string
+	cfg    *config
 	root   string
 }
 
+// levels gives the setting of a check for a file: error, hint or off.
+type levels func(check, file string) string
+
+// level returns the setting of check for file, with the overrides that match
+// the file's language and directory.
+func (s scope) level(check, file string) string {
+	dir := relPath(filepath.Dir(file), s.root)
+	for _, l := range s.langs {
+		if l.MatchFile(file) {
+			return s.cfg.at(l, dir).Checks[check]
+		}
+	}
+	return s.cfg.Checks[check]
+}
+
 func (s scope) run(changed *vibekill.Changed) (*vibekill.Result, error) {
-	r, err := vibekill.Run(s.dirs, s.langs, s.checks, changed)
+	dirChecks := func(l vibekill.Language, dir string) []vibekill.Check {
+		return s.cfg.dirChecks(l, relPath(dir, s.root))
+	}
+	r, err := vibekill.RunFor(s.dirs, s.langs, s.checks, dirChecks, changed)
 	if err != nil {
 		return nil, err
 	}
+	r.Findings = slices.DeleteFunc(r.Findings, func(f vibekill.Finding) bool {
+		return s.level(f.Check, f.Pos.File) == "off"
+	})
 	for _, err := range r.Skipped {
 		fmt.Fprintf(os.Stderr, "warning: skipped %v\n", err)
 	}
@@ -155,7 +177,7 @@ func (s scope) judgeHint(where, reason string) error {
 	if err != nil {
 		return err
 	}
-	if err := judge(r, s.limits, where, reason, s.root, j); err != nil {
+	if err := judge(r, s.level, where, reason, s.root, j); err != nil {
 		return err
 	}
 	fmt.Printf("Recorded in %s.\n", judgedFile)
@@ -177,7 +199,7 @@ func (s scope) listJudged() error {
 	for _, f := range r.Findings {
 		k := key(f, s.root)
 		live[k] = true
-		if reason, ok := j.keys[k]; ok && s.limits[f.Check] != "error" {
+		if reason, ok := j.keys[k]; ok && s.level(f.Check, f.Pos.File) != "error" {
 			fmt.Printf("%s: %s (%s)\n\tjudged: %s\n", f.Pos, f.Msg, f.Check, reason)
 		}
 	}
@@ -202,7 +224,7 @@ func (s scope) check(diff diffFlag, verbose, prune bool) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	live, notes := sift(r, s.checks, s.limits, j, before, changed != nil, s.root)
+	live, notes := sift(r, s.checks, s.level, j, before, changed != nil, s.root)
 	if changed == nil {
 		note, err := s.stale(j, live, prune)
 		if err != nil {
@@ -210,7 +232,7 @@ func (s scope) check(diff diffFlag, verbose, prune bool) (bool, error) {
 		}
 		notes = append(notes, note...)
 	}
-	return report(os.Stdout, r, s.checks, s.limits, verbose || diff.set, since, notes, s.prompt), nil
+	return report(os.Stdout, r, s.checks, s.level, verbose || diff.set, since, notes, s.cfg.Prompt), nil
 }
 
 // resolveDiff returns the lines that -diff checks, nil without it, the keys
@@ -269,7 +291,7 @@ func (d *diffFlag) Set(s string) error {
 // sift drops judged hints and, with a mark, the findings the mark had, and
 // says how many it dropped. It returns the keys of all findings of the run.
 // With -diff, ratchet findings report growth, so neither drops them.
-func sift(r *vibekill.Result, checks []vibekill.Check, limits map[string]string, j *judgments, before map[string]bool, diff bool, root string) (map[string]bool, []string) {
+func sift(r *vibekill.Result, checks []vibekill.Check, level levels, j *judgments, before map[string]bool, diff bool, root string) (map[string]bool, []string) {
 	ratchet := map[string]bool{}
 	for _, c := range checks {
 		ratchet[c.Name] = c.Ratchet && diff
@@ -282,7 +304,7 @@ func sift(r *vibekill.Result, checks []vibekill.Check, limits map[string]string,
 		switch {
 		case ratchet[f.Check]:
 			return false
-		case limits[f.Check] != "error" && j.has(k):
+		case level(f.Check, f.Pos.File) != "error" && j.has(k):
 			judged++
 			return true
 		case before[k]:

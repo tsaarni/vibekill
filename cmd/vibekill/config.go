@@ -1,4 +1,5 @@
-// Loading .vibekill.yaml over the defaults, and choosing the enabled checks.
+// Loading .vibekill.yaml over the defaults, choosing the enabled checks, and
+// applying the overrides for each language and directory.
 
 package main
 
@@ -10,7 +11,11 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
+	"slices"
+	"strings"
 
+	"github.com/bmatcuk/doublestar/v4"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/tsaarni/vibekill"
@@ -24,9 +29,15 @@ import (
 var defaultConfig []byte
 
 type config struct {
-	Checks   map[string]string `yaml:"checks"`
-	Settings settings          `yaml:"settings"`
-	Prompt   string            `yaml:"prompt"` // printed after findings, for the agent
+	Checks    map[string]string `yaml:"checks"`
+	Settings  settings          `yaml:"settings"`
+	Prompt    string            `yaml:"prompt"` // printed after findings, for the agent
+	Overrides []override        `yaml:"overrides"`
+
+	layers   [][]byte           // the defaults and the config file, decoded in order
+	disabled []string           // checks turned off everywhere, by -disable
+	cache    map[string]*config // by the indexes of the matching overrides
+	on       []vibekill.Check   // the enabled checks, made once by dirChecks
 }
 
 // settings holds the check settings of each package, side by side in YAML.
@@ -37,28 +48,217 @@ type settings struct {
 	Size     size.Config     `yaml:",inline"`
 }
 
-func load(path string) (*config, error) {
-	cfg := &config{}
-	if err := yaml.Unmarshal(defaultConfig, cfg); err != nil {
-		return nil, err
+// override is one more layer of checks and settings over the top level, for
+// the directories that match Paths and the languages in Langs. A directory
+// matches if it or a parent matches a pattern. Left out, either matches all.
+type override struct {
+	Paths []string
+	Langs []string // names of languages, all if none were given
+	body  []byte   // the checks and settings, as YAML
+}
+
+// overlay is the part of a config that an override changes.
+type overlay struct {
+	Checks   *map[string]string `yaml:"checks"`
+	Settings *settings          `yaml:"settings"`
+}
+
+// overrideFields are the fields of an override in the config file.
+type overrideFields struct {
+	Paths    []string          `yaml:"paths"`
+	Langs    []string          `yaml:"langs"`
+	Checks   map[string]string `yaml:"checks"`
+	Settings settings          `yaml:"settings"`
+}
+
+// UnmarshalYAML decodes an override with the decoder of the config file, so
+// that errors are reported at their lines in the file.
+func (o *override) UnmarshalYAML(unmarshal func(any) error) error {
+	var typed overrideFields
+	if err := unmarshal(&typed); err != nil {
+		return err
 	}
+	var raw struct{ Paths, Langs, Checks, Settings yaml.Node }
+	if err := unmarshal(&raw); err != nil {
+		return err
+	}
+	if len(typed.Paths)+len(typed.Langs) == 0 {
+		return fmt.Errorf("line %d: an override needs paths or langs; settings for all files go at the top level", max(raw.Checks.Line, raw.Settings.Line))
+	}
+	for _, p := range typed.Paths {
+		if p == "" || path.IsAbs(p) || !doublestar.ValidatePattern(p) {
+			return fmt.Errorf("line %d: path %q is not a slash-separated pattern relative to the repository root", raw.Paths.Line, p)
+		}
+	}
+	langs, err := selectLangs(allLangs(), strings.Join(typed.Langs, ","))
+	if err != nil {
+		return fmt.Errorf("line %d: %w", raw.Langs.Line, err)
+	}
+	if err := checkOverlay(&raw.Checks, &raw.Settings); err != nil {
+		return err
+	}
+	o.Paths = typed.Paths
+	for _, l := range langs {
+		o.Langs = append(o.Langs, l.Name())
+	}
+	body := map[string]*yaml.Node{}
+	if raw.Checks.Kind != 0 {
+		body["checks"] = &raw.Checks
+	}
+	if raw.Settings.Kind != 0 {
+		body["settings"] = &raw.Settings
+	}
+	o.body, err = yaml.Marshal(body)
+	return err
+}
+
+// checkOverlay rejects unknown checks and levels, and settings of Repo checks,
+// which compare files across directories and so take one setting for all.
+func checkOverlay(checks, settings *yaml.Node) error {
+	all := allChecks(&config{})
+	for i := 0; i+1 < len(checks.Content); i += 2 {
+		k, v := checks.Content[i], checks.Content[i+1]
+		if _, err := enabled(all, map[string]string{k.Value: v.Value}); err != nil {
+			return fmt.Errorf("line %d: %w", k.Line, err)
+		}
+	}
+	for i := 0; i < len(settings.Content); i += 2 {
+		k := settings.Content[i]
+		if slices.ContainsFunc(all, func(c vibekill.Check) bool { return c.Name == k.Value && c.Repo }) {
+			return fmt.Errorf("line %d: %s compares files across directories, so its settings go at the top level", k.Line, k.Value)
+		}
+	}
+	return nil
+}
+
+// matches reports whether o applies to the files of lang in dir, which is
+// relative to the repository root with slashes.
+func (o override) matches(lang vibekill.Language, dir string) bool {
+	if !slices.Contains(o.Langs, lang.Name()) {
+		return false
+	}
+	if len(o.Paths) == 0 {
+		return true
+	}
+	if dir == ".." || strings.HasPrefix(dir, "../") {
+		return false
+	}
+	for d := dir; ; d = path.Dir(d) {
+		for _, p := range o.Paths {
+			if ok, _ := doublestar.Match(p, d); ok {
+				return true
+			}
+		}
+		if d == "." || d == "/" {
+			return false
+		}
+	}
+}
+
+// layer decodes data over v entry by entry, rejecting unknown fields.
+func layer(v any, data []byte) error {
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err := dec.Decode(v); err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	return nil
+}
+
+func load(path string) (*config, error) {
+	cfg := &config{layers: [][]byte{defaultConfig}, cache: map[string]*config{}}
 	name := path
 	if name == "" {
 		name = ".vibekill.yaml"
 	}
 	data, err := os.ReadFile(name)
-	if path == "" && errors.Is(err, fs.ErrNotExist) {
-		return cfg, nil
+	switch {
+	case err == nil:
+		cfg.layers = append(cfg.layers, data)
+	case path != "" || !errors.Is(err, fs.ErrNotExist):
+		return nil, err
 	}
+	for _, data := range cfg.layers {
+		if err := layer(cfg, data); err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+	}
+	return cfg, nil
+}
+
+// disable turns off the named checks everywhere, overrides included.
+func (c *config) disable(names []string) {
+	for _, name := range names {
+		c.Checks[name] = "off"
+	}
+	c.disabled = append(c.disabled, names...)
+	clear(c.cache)
+	c.on = nil
+}
+
+// at returns the config of the files of lang in dir, which is relative to the
+// repository root with slashes: the top level with the matching overrides
+// applied in order.
+func (c *config) at(lang vibekill.Language, dir string) *config {
+	var idx []int
+	for i, o := range c.Overrides {
+		if o.matches(lang, dir) {
+			idx = append(idx, i)
+		}
+	}
+	return c.with(idx)
+}
+
+// with returns the top level with the overrides at idx applied in order. The
+// layers decoded already in load, so they cannot fail here.
+func (c *config) with(idx []int) *config {
+	if len(idx) == 0 {
+		return c
+	}
+	k := fmt.Sprint(idx)
+	if r, ok := c.cache[k]; ok {
+		return r
+	}
+	r := &config{}
+	for _, data := range c.layers {
+		_ = layer(r, data)
+	}
+	for _, i := range idx {
+		_ = layer(&overlay{&r.Checks, &r.Settings}, c.Overrides[i].body)
+	}
+	for _, name := range c.disabled {
+		r.Checks[name] = "off"
+	}
+	c.cache[k] = r
+	return r
+}
+
+// checks returns the checks that are on at the top level or in an override,
+// with the top-level settings. It rejects unknown checks and levels at the
+// top level; decoding rejected them in the overrides.
+func (c *config) checks() ([]vibekill.Check, error) {
+	all := allChecks(c)
+	on, err := enabled(all, c.Checks)
 	if err != nil {
 		return nil, err
 	}
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
-	if err := dec.Decode(cfg); err != nil && !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("%s: %w", name, err)
+	for i := range c.Overrides {
+		more, _ := enabled(all, c.with([]int{i}).Checks)
+		on = append(on, more...)
 	}
-	return cfg, nil
+	return slices.DeleteFunc(all, func(ch vibekill.Check) bool {
+		return !slices.ContainsFunc(on, func(e vibekill.Check) bool { return e.Name == ch.Name })
+	}), nil
+}
+
+// dirChecks returns the checks of the files of lang in dir, which is relative
+// to the repository root with slashes.
+func (c *config) dirChecks(lang vibekill.Language, dir string) []vibekill.Check {
+	r := c.at(lang, dir)
+	if r.on == nil {
+		r.on, _ = enabled(allChecks(r), r.Checks) // validated in checks
+	}
+	return r.on
 }
 
 func enabled(checks []vibekill.Check, limits map[string]string) ([]vibekill.Check, error) {

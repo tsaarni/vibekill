@@ -148,6 +148,13 @@ func (r *Result) filter(keep func(file string, line int) bool) {
 // langs, skipping hidden directories, language-ignored directories and
 // generated files. With changed, only findings on changed lines are kept.
 func Run(roots []string, langs []Language, checks []Check, changed *Changed) (*Result, error) {
+	return RunFor(roots, langs, checks, func(Language, string) []Check { return checks }, changed)
+}
+
+// RunFor is Run with the checks of each directory chosen by dirChecks, from
+// the language and the directory as walked. Repo checks, which see all
+// directories at once, are taken from checks, and so are the Replaces rules.
+func RunFor(roots []string, langs []Language, checks []Check, dirChecks func(Language, string) []Check, changed *Changed) (*Result, error) {
 	if len(langs) == 0 {
 		return nil, fmt.Errorf("no languages enabled")
 	}
@@ -246,7 +253,7 @@ func Run(roots []string, langs []Language, checks []Check, changed *Changed) (*R
 			}
 			repo.Files = append(repo.Files, p.Files...)
 			if len(p.Files) > 0 {
-				r.Findings = append(r.Findings, p.run(checks, false)...)
+				r.Findings = append(r.Findings, p.run(dirChecks(lang, dir), false)...)
 			}
 		}
 		if len(repo.Files) > 0 {

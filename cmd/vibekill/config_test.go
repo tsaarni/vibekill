@@ -1,0 +1,141 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/tsaarni/vibekill"
+)
+
+// loadYAML loads the config in text over the defaults.
+func loadYAML(t *testing.T, text string) (*config, error) {
+	t.Helper()
+	name := filepath.Join(t.TempDir(), "vibekill.yaml")
+	if err := os.WriteFile(name, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return load(name)
+}
+
+// TestOverrides checks the findings of testdata/example, with net/flow.go
+// holding long comments and web/app.ts an empty catch block.
+func TestOverrides(t *testing.T) {
+	tests := []struct {
+		name string
+		yaml string
+		want []string // check:setting of each finding
+	}{
+		{"none", "", []string{"comment-length:error", "empty-catch:hint"}},
+		{"off by path", `
+overrides:
+  - paths: [net]
+    checks: {comment-length: off}`, []string{"empty-catch:hint"}},
+		{"doublestar", `
+overrides:
+  - paths: ["**/web"]
+    checks: {empty-catch: off}`, []string{"comment-length:error"}},
+		{"by lang alias", `
+overrides:
+  - langs: [ts]
+    checks: {empty-catch: error}`, []string{"comment-length:error", "empty-catch:error"}},
+		{"lang and path both match", `
+overrides:
+  - langs: [go]
+    paths: [web]
+    checks: {empty-catch: off}`, []string{"comment-length:error", "empty-catch:hint"}},
+		{"later wins", `
+overrides:
+  - paths: [net]
+    checks: {comment-length: off}
+  - langs: [go]
+    checks: {comment-length: hint}`, []string{"comment-length:hint", "empty-catch:hint"}},
+		{"on only in an override", `
+checks: {empty-catch: off}
+overrides:
+  - paths: [web]
+    checks: {empty-catch: error}`, []string{"comment-length:error", "empty-catch:error"}},
+		{"settings", `
+overrides:
+  - paths: [net]
+    settings: {comment-length: {words: 40}}`, []string{"empty-catch:hint"}},
+	}
+	dir, err := filepath.Abs("testdata/example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := loadYAML(t, tt.yaml)
+			if err != nil {
+				t.Fatal(err)
+			}
+			checks, err := cfg.checks()
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := scope{dirs: []string{dir}, langs: allLangs(), checks: checks, cfg: cfg, root: dir}
+			r, err := s.run(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, f := range r.Findings {
+				if f.Check == "comment-length" || f.Check == "empty-catch" {
+					got = append(got, f.Check+":"+s.level(f.Check, f.Pos.File))
+				}
+			}
+			got = slices.Compact(slices.Sorted(slices.Values(got)))
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestOverrideErrors(t *testing.T) {
+	tests := []struct {
+		name, yaml, want string
+	}{
+		{"no paths or langs", "overrides:\n  - checks: {doc: off}", "line 2: an override needs paths or langs"},
+		{"unknown lang", "overrides:\n  - langs: [cobol]", "line 2: unknown language"},
+		{"bad pattern", "overrides:\n  - paths: [\"a/[b\"]", "not a slash-separated pattern"},
+		{"absolute path", "overrides:\n  - paths: [/src]", "not a slash-separated pattern"},
+		{"unknown field", "overrides:\n  - paths: [a]\n    chekcs: {doc: off}", "line 3: field chekcs not found"},
+		{"prompt", "overrides:\n  - paths: [a]\n    prompt: hi", "line 3: field prompt not found"},
+		{"unknown setting", "overrides:\n  - paths: [a]\n    settings: {big-file: {line: 1}}", "line 3: field line not found"},
+		{"unknown check", "overrides:\n  - paths: [a]\n    checks: {dock: off}", `line 3: unknown check "dock"`},
+		{"bad level", "overrides:\n  - paths: [a]\n    checks: {doc: warn}", "line 3: check doc: \"warn\" is not error, hint or off"},
+		{"repo setting", "overrides:\n  - paths: [a]\n    settings: {copied-block: {lines: 9}}", "line 3: copied-block compares files across directories"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := loadYAML(t, tt.yaml)
+			if err == nil {
+				_, err = cfg.checks()
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("got error %v, want %q", err, tt.want)
+			}
+		})
+	}
+}
+
+// TestDisableOverrides checks that -disable also turns a check off in the
+// overrides that turn it on.
+func TestDisableOverrides(t *testing.T) {
+	cfg, err := loadYAML(t, "overrides:\n  - paths: [web]\n    checks: {empty-catch: error}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.disable([]string{"empty-catch"})
+	checks, err := cfg.checks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(checks, func(c vibekill.Check) bool { return c.Name == "empty-catch" }) {
+		t.Error("empty-catch runs after -disable")
+	}
+}
