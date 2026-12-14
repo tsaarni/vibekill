@@ -26,6 +26,7 @@ var defaultConfig []byte
 type config struct {
 	Checks   map[string]string `yaml:"checks"`
 	Settings settings          `yaml:"settings"`
+	Prompt   string            `yaml:"prompt"` // printed after findings, for the agent
 }
 
 // settings holds the check settings of each package, side by side in YAML.

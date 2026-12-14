@@ -30,7 +30,7 @@ func similar(p *vibekill.Pass, ix *index) {
 		if span != x.ir.Span {
 			what = "code in " + what
 		}
-		p.Report(span, "%s looks like %s at %s:%d (%.2f, both call %s): reuse it if it does the same",
+		p.ReportAbout(span, ref(y.ir), "%s looks like %s at %s:%d (%.2f, both call %s): reuse it if it does the same",
 			what, y.ir.Name, shortPath(y.ir.Span.Start.File), y.ir.Span.Start.Line, m.score, ix.shared(uses, y.uses, 4))
 	}
 }
@@ -100,6 +100,11 @@ func (ix *index) shared(a, b map[string]bool, n int) string {
 		names[i] = short(keys[i])
 	}
 	return strings.Join(names, ", ")
+}
+
+// ref refers to fn, by its declaration name.
+func ref(fn *vibekill.Func) vibekill.Ref {
+	return vibekill.Ref{File: fn.Span.Start.File, Name: cmp.Or(fn.DeclName, fn.Name)}
 }
 
 func shortPath(p string) string {

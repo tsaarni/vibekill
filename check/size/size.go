@@ -60,7 +60,7 @@ func (c Config) bigFile(p *vibekill.Pass) {
 			was = lines(b)
 		}
 		if more, ok := growth(p, now, was); ok {
-			p.Report(f.Span, "%s has %d lines%s (limit %d): move a part that belongs together, such as a type and its functions, to its own file",
+			p.ReportAbout(f.Span, limit(c.File.Lines), "%s has %d lines%s (limit %d): move a part that belongs together, such as a type and its functions, to its own file",
 				filepath.Base(f.Path), now, more, c.File.Lines)
 		}
 	}
@@ -88,7 +88,7 @@ func (c Config) bigFunc(p *vibekill.Pass) {
 				was = -1
 			}
 			if more, ok := growth(p, now, was); ok {
-				p.Report(fn.Span, "%s has complexity %d%s (limit %d): give the separate jobs in it their own functions or types",
+				p.ReportAbout(fn.Span, limit(c.Func.Complexity), "%s has complexity %d%s (limit %d): give the separate jobs in it their own functions or types",
 					fn.DeclName, now, more, c.Func.Complexity)
 			}
 		}
@@ -124,7 +124,7 @@ func (c Config) bigType(p *vibekill.Pass) {
 			if th := themes(methods[t.Name], t.Fields); len(th) > 0 {
 				group = "a group such as " + strings.Join(th, " or ")
 			}
-			p.Report(at, "%s has %d methods%s (limit %d): move %s to its own type",
+			p.ReportAbout(at, limit(c.Type.Methods), "%s has %d methods%s (limit %d): move %s to its own type",
 				t.Name, now, more, c.Type.Methods, group)
 		}
 	}
@@ -186,6 +186,12 @@ func lines(f *vibekill.File) int {
 		return f.Span.End.Line - 1
 	}
 	return f.Span.End.Line
+}
+
+// limit refers to the limit a finding is over, so that a judgment of it
+// holds while the size changes, until the limit does.
+func limit(n int) vibekill.Ref {
+	return vibekill.Ref{Name: fmt.Sprint("limit ", n)}
 }
 
 // growth reports whether a size of now should be reported: always without

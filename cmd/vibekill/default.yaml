@@ -8,6 +8,17 @@
 #
 # With -diff after -mark, findings the code had at the mark are not shown.
 
+# Printed after the findings, for the coding agent that reads the build
+# output. An empty prompt prints nothing.
+prompt: |
+  How to act on these findings:
+  - Errors: fix them.
+  - Hints may be false positives: change the code where it makes it better.
+  - Where a hint is wrong, record a judgment with its position and why the
+    code is right here ("too much work" is not a reason):
+      vibekill -judge path/file.go:42:similar-func -reason "..."
+  vibekill -v checks the whole tree, hints included.
+
 checks:
   # Comments.
   package-doc: error

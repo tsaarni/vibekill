@@ -48,7 +48,7 @@ func wrapperBypass(p *vibekill.Pass, ix *index) {
 					name = short(w.key)
 				}
 				for _, span := range x.calls[c] {
-					p.Report(span, "direct call to %s, which the repository calls through %s (%d against %d direct): use %s unless this case differs",
+					p.ReportAbout(span, vibekill.Ref{Name: name}, "direct call to %s, which the repository calls through %s (%d against %d direct): use %s unless this case differs",
 						short(c), name, callCounts[w.key], direct, name)
 				}
 			}

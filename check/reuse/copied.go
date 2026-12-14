@@ -60,7 +60,7 @@ func copied(p *vibekill.Pass) {
 				more = fmt.Sprintf(" and %d more", n)
 			}
 			y := fns[other]
-			p.Report(fns[i].Span, "%s is a copy of %s at %s:%d%s: keep one and call it",
+			p.ReportAbout(fns[i].Span, ref(y), "%s is a copy of %s at %s:%d%s: keep one and call it",
 				fns[i].Name, y.Name, shortPath(y.Span.Start.File), y.Span.Start.Line, more)
 		}
 	}
@@ -86,7 +86,7 @@ func copied(p *vibekill.Pass) {
 		}
 		if best >= 0 {
 			y := fns[best]
-			p.Report(x.Span, "%s nearly copies %s at %s:%d (%.2f): keep one, or name what differs",
+			p.ReportAbout(x.Span, ref(y), "%s nearly copies %s at %s:%d (%.2f): keep one, or name what differs",
 				x.Name, y.Name, shortPath(y.Span.Start.File), y.Span.Start.Line, score)
 		}
 	}

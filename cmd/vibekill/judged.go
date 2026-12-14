@@ -1,5 +1,5 @@
 // The .vibekill-judged file: hints recorded as false positives, keyed so that
-// they survive line moves.
+// they survive line moves and changes to the message.
 
 package main
 
@@ -9,29 +9,35 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/tsaarni/vibekill"
 )
 
 // judgedFile holds the hints judged to be false positives, one per line: the
-// finding key and the reason. It is committed, so that reviewers see each one.
+// finding key and the reason, separated by tabs. It is committed, so that reviewers see each one.
 const judgedFile = ".vibekill-judged"
 
-var numbers = regexp.MustCompile(`[0-9]+`)
-
-// key identifies a finding across line moves: its check, file relative to the
-// repository root, declaration, and message with numbers replaced by #.
+// key identifies a finding across line moves and message changes: its check,
+// file relative to the repository root, declaration, and what it is about.
 func key(f vibekill.Finding, root string) string {
-	file, _ := filepath.Abs(f.Pos.File)
+	about := f.About.Name
+	if f.About.File != "" {
+		about = relPath(f.About.File, root) + ":" + about
+	}
+	return strings.Join([]string{f.Check, relPath(f.Pos.File, root), f.Decl, about}, "\t")
+}
+
+// relPath returns file relative to root, with symlinks resolved and slashes.
+func relPath(file, root string) string {
+	file, _ = filepath.Abs(file)
 	if real, err := filepath.EvalSymlinks(file); err == nil {
 		file = real
 	}
 	if rel, err := filepath.Rel(root, file); err == nil {
-		file = filepath.ToSlash(rel)
+		return filepath.ToSlash(rel)
 	}
-	return strings.Join([]string{f.Check, file, f.Decl, numbers.ReplaceAllString(f.Msg, "#")}, "\t")
+	return file
 }
 
 // keyFields is the number of tab-separated fields in a key.
@@ -73,12 +79,14 @@ func lineKey(line string) (string, bool) {
 	return strings.Join(fields[:keyFields], "\t"), true
 }
 
-func (j *judgments) add(k, reason string) error {
-	if j.keys[k] {
-		return nil
+func (j *judgments) add(keys []string, reason string) error {
+	reason = strings.ReplaceAll(strings.TrimSpace(reason), "\n", " ")
+	for _, k := range keys {
+		if !j.keys[k] {
+			j.lines = append(j.lines, k+"\t"+reason)
+			j.keys[k] = true
+		}
 	}
-	j.lines = append(j.lines, k+"\t"+strings.ReplaceAll(strings.TrimSpace(reason), "\n", " "))
-	j.keys[k] = true
 	return j.write()
 }
 
@@ -125,33 +133,39 @@ func (j *judgments) write() error {
 	return os.WriteFile(j.path, []byte(strings.Join(j.lines, "\n")+"\n"), 0o644)
 }
 
-// judge records the hint at the position where, given as file:line or
-// file:line:check, as a false positive.
+// judge records the hints of a check at the line where, given as
+// file:line:check, as false positives.
 func judge(r *vibekill.Result, limits map[string]string, where, reason, root string, j *judgments) error {
 	if strings.TrimSpace(reason) == "" {
 		return errors.New("-judge needs -reason: say why the hint is wrong here")
 	}
-	file, rest, _ := strings.Cut(where, ":")
-	line, check, _ := strings.Cut(rest, ":")
+	rest, check, _ := cutLast(where, ":")
+	file, line, ok := cutLast(rest, ":")
+	if !ok || check == "" {
+		return fmt.Errorf("-judge %s: want file:line:check", where)
+	}
+	if limits[check] == "error" {
+		return fmt.Errorf("%s is an error: fix it, or change the check's setting in the config", check)
+	}
 	want, _ := filepath.Abs(file)
-	var found []vibekill.Finding
+	var keys []string
 	for _, f := range r.Findings {
 		abs, _ := filepath.Abs(f.Pos.File)
-		if abs == want && fmt.Sprint(f.Pos.Line) == line && (check == "" || f.Check == check) {
-			found = append(found, f)
+		if abs == want && fmt.Sprint(f.Pos.Line) == line && f.Check == check {
+			keys = append(keys, key(f, root))
 		}
 	}
-	switch {
-	case len(found) == 0:
-		return fmt.Errorf("no finding at %s", where)
-	case len(found) > 1:
-		var names []string
-		for _, f := range found {
-			names = append(names, f.Check)
-		}
-		return fmt.Errorf("%d findings at %s (%s): add :check to pick one", len(found), where, strings.Join(names, ", "))
-	case limits[found[0].Check] == "error":
-		return fmt.Errorf("%s is an error: fix it, or change the check's setting in the config", found[0].Check)
+	if len(keys) == 0 {
+		return fmt.Errorf("no %s finding at %s:%s", check, file, line)
 	}
-	return j.add(key(found[0], root), reason)
+	return j.add(keys, reason)
+}
+
+// cutLast is strings.Cut at the last sep, so that file names may hold one.
+func cutLast(s, sep string) (before, after string, found bool) {
+	i := strings.LastIndex(s, sep)
+	if i < 0 {
+		return s, "", false
+	}
+	return s[:i], s[i+len(sep):], true
 }

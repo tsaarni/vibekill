@@ -10,7 +10,9 @@ import (
 	"github.com/tsaarni/vibekill"
 )
 
-func report(w io.Writer, r *vibekill.Result, checks []vibekill.Check, limits map[string]string, hints bool, since string, notes []string) bool {
+// report prints the findings, the notes and a summary table, then the prompt
+// if any finding was printed. It returns whether no finding is an error.
+func report(w io.Writer, r *vibekill.Result, checks []vibekill.Check, limits map[string]string, hints bool, since string, notes []string, prompt string) bool {
 	counts := map[string]int{}
 	var errs, hinted []vibekill.Finding
 	for _, f := range r.Findings {
@@ -29,7 +31,6 @@ func report(w io.Writer, r *vibekill.Result, checks []vibekill.Check, limits map
 		if len(errs) > 0 {
 			fmt.Fprintln(w)
 		}
-		fmt.Fprintln(w, "Hints may be false positives. Change the code where it makes the code better; record a false positive with -judge file:line -reason why.")
 		for _, f := range hinted {
 			fmt.Fprintf(w, "%s: hint: %s (%s)\n", f.Pos, f.Msg, f.Check)
 		}
@@ -58,6 +59,9 @@ func report(w io.Writer, r *vibekill.Result, checks []vibekill.Check, limits map
 		}
 		line := fmt.Sprintf("  %-22s %8d  %-7s%s", c.Name, counts[c.Name], limits[c.Name], result)
 		fmt.Fprintln(w, strings.TrimRight(line, " "))
+	}
+	if prompt = strings.TrimSpace(prompt); prompt != "" && len(errs)+len(hinted) > 0 {
+		fmt.Fprintf(w, "\n%s\n", prompt)
 	}
 	return len(errs) == 0
 }

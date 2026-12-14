@@ -36,6 +36,16 @@ type Finding struct {
 	Check string
 	Msg   string
 	Decl  string // such as Dial or T.Get, "" outside declarations
+	About Ref    // what else the finding is about, such as the function it copies
+}
+
+// Ref names what a finding is about besides its own place: a declaration in
+// File, or with File empty another name, such as a limit. A finding of one
+// check in one declaration is told apart from another by its Ref, so that a
+// judgment of it holds while the code moves and the message changes.
+type Ref struct {
+	File string
+	Name string
 }
 
 // String formats Finding as file:line:col: message (check).
@@ -64,12 +74,18 @@ func (p *Pass) Base(dir string) []*File {
 // Report adds a finding at s. With Changed, a finding is kept only if the span
 // of s has a changed line.
 func (p *Pass) Report(s Span, format string, args ...any) {
+	p.ReportAbout(s, Ref{}, format, args...)
+}
+
+// ReportAbout is Report for a finding about something besides its own place.
+func (p *Pass) ReportAbout(s Span, about Ref, format string, args ...any) {
 	p.findings = append(p.findings, Finding{
 		Pos:   s.Start,
 		End:   s.End,
 		Check: p.check,
 		Msg:   fmt.Sprintf(format, args...),
 		Decl:  p.declName(s),
+		About: about,
 	})
 }
 

@@ -43,7 +43,7 @@ func main() {
 	var diff diffFlag
 	flag.Var(&diff, "diff", "check only lines changed since the mark (see -mark), or since HEAD without one; -diff=REV checks the changes since the merge base of REV and HEAD, such as -diff=main for the branch")
 	mark := flag.Bool("mark", false, "record the working tree and its findings as the session start for -diff, and exit")
-	judgeAt := flag.String("judge", "", "record the hint at file:line, or file:line:check, as a false positive with -reason, and exit")
+	judgeAt := flag.String("judge", "", "record the hint at file:line:check as a false positive with -reason in .vibekill-judged at the repository root, one line per hint; delete the line to show the hint again")
 	reason := flag.String("reason", "", "with -judge, why the hint is wrong here")
 	prune := flag.Bool("prune", false, "remove judgments whose finding no longer occurs")
 	flag.Parse()
@@ -75,7 +75,7 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-	s := scope{dirs: roots(flag.Args()), langs: langs, checks: checks, limits: cfg.Checks, root: repoRoot()}
+	s := scope{dirs: roots(flag.Args()), langs: langs, checks: checks, limits: cfg.Checks, prompt: cfg.Prompt, root: repoRoot()}
 	for _, dir := range s.dirs {
 		if _, err := os.Stat(dir); err != nil && diff.set && diff.rev == "" {
 			fail(fmt.Errorf("%w; to compare with a revision, write -diff=%s", err, dir))
@@ -100,12 +100,13 @@ func main() {
 }
 
 // scope is what a run checks: the files of dirs in langs, with checks set to
-// the levels in limits, in the repository at root.
+// the levels in limits, in the repository at root. prompt follows the report.
 type scope struct {
 	dirs   []string
 	langs  []vibekill.Language
 	checks []vibekill.Check
 	limits map[string]string
+	prompt string
 	root   string
 }
 
@@ -154,7 +155,7 @@ func (s scope) judgeHint(where, reason string) error {
 	if err := judge(r, s.limits, where, reason, s.root, j); err != nil {
 		return err
 	}
-	fmt.Printf("Recorded in %s; commit it with the change.\n", judgedFile)
+	fmt.Printf("Recorded in %s.\n", judgedFile)
 	return nil
 }
 
@@ -180,7 +181,7 @@ func (s scope) check(diff diffFlag, verbose, prune bool) (bool, error) {
 		}
 		notes = append(notes, note...)
 	}
-	return report(os.Stdout, r, s.checks, s.limits, verbose || diff.set, since, notes), nil
+	return report(os.Stdout, r, s.checks, s.limits, verbose || diff.set, since, notes, s.prompt), nil
 }
 
 // resolveDiff returns the lines that -diff checks, nil without it, the keys

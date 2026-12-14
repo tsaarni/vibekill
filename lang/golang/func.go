@@ -34,7 +34,7 @@ var goGrammar = &ts.Grammar{
 }
 
 // extractFunc normalizes a function or method declaration into a Func,
-// computing complexity, body comments, code lines, calls, blocks and body shapes.
+// computing complexity, body comments, code lines, calls, blocks and body patterns.
 func (p *parser) extractFunc(d *gotreesitter.Node) *vibekill.Func {
 	nameNode := d.ChildByFieldName("name", p.lang)
 	name := ""
@@ -75,7 +75,7 @@ func (p *parser) extractFunc(d *gotreesitter.Node) *vibekill.Func {
 		},
 	})
 
-	// Body shape summaries for patterns checks.
+	// What the body does, for the patterns checks.
 	if isMethod && len(name) >= 4 && strings.HasPrefix(name, "Get") && isExported(name[3:]) {
 		if p.isSingleReturnSelector(stmts) {
 			fn.GetterField = name[3:]

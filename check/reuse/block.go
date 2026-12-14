@@ -101,7 +101,7 @@ func report(p *vibekill.Pass, fn *vibekill.Func, fns []*vibekill.Func, rs []*reg
 		Start: vibekill.Pos{File: fn.Span.Start.File, Line: first.Line, Column: 1, Offset: first.Offset},
 		End:   vibekill.Pos{File: fn.Span.Start.File, Line: last.Line, Column: 1, Offset: last.Offset + len(last.Text)},
 	}
-	p.Report(span, "lines %d-%d of %s repeat lines %d-%d of %s at %s%s: move what they share into one function",
+	p.ReportAbout(span, ref(other), "lines %d-%d of %s repeat lines %d-%d of %s at %s%s: move what they share into one function",
 		first.Line, last.Line, fn.Name, other.Code[r.otherFrom].Line, other.Code[r.otherTo-1].Line,
 		other.Name, shortPath(other.Span.Start.File), more)
 }
