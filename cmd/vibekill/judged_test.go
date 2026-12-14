@@ -45,10 +45,13 @@ func TestJudgments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !j.keys[key(at(40, "F now calls a, b like G", "G"), root)] {
+	if !j.has(key(at(40, "F now calls a, b like G", "G"), root)) {
 		t.Error("judgment lost when the finding moved and its message changed")
 	}
-	if j.keys[key(at(3, "F has 12 lines like H", "H"), root)] {
+	if got := j.keys[key(at(3, "F has 12 lines like G", "G"), root)]; got != "similar code, different jobs" {
+		t.Errorf("reason = %q, want the recorded one", got)
+	}
+	if j.has(key(at(3, "F has 12 lines like H", "H"), root)) {
 		t.Error("judgment matched a finding about another function")
 	}
 	data, err := os.ReadFile(filepath.Join(root, judgedFile))

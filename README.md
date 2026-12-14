@@ -1,6 +1,6 @@
 # vibekill
 
-`vibekill` is a build check for vibe coding. It guides the coding agent to make better decisions and to refactor the code. The tool checks the changed lines and shows where the code can be made better. Each finding tells the agent what to change, and a short prompt after the findings tells it how to act on them. Go, TypeScript (also TSX) and Java are supported, also together in one repository. The code is parsed with Tree-sitter ([`gotreesitter`](https://github.com/odvcencio/gotreesitter)).
+`vibekill` is a build check for vibe coding. It checks the changed lines and shows the coding agent where to refactor. Each finding says what to change, and a short prompt after the findings says how to act on them. Go, TypeScript (also TSX) and Java are supported. The code is parsed with Tree-sitter ([`gotreesitter`](https://github.com/odvcencio/gotreesitter)).
 
 ## Example
 
@@ -26,41 +26,38 @@ Checked 5 functions, not counting tests.
 How to act on these findings:
 - Errors: fix them.
 - Hints may be false positives: change the code where it makes it better.
-- Where a hint is wrong, record a judgment with its position and why the
-  code is right here ("too much work" is not a reason):
+- Where a hint is wrong, record why the code is right here:
     vibekill -judge path/file.go:42:similar-func -reason "..."
 vibekill -v checks the whole tree, hints included.
 ```
 ## Usage
 
-The tool is run in a git repository. `-diff` checks only the changes that are not committed. `-v` checks all files and also shows the hints:
+`vibekill -diff` is added to the lint step of the build. It checks the changes that are not committed. `-v` checks all files, hints included.
 
 ```sh
 go run github.com/tsaarni/vibekill/cmd/vibekill@latest -diff
 ```
 
-### In the build
-
-`vibekill -diff` is added to the lint step of the build. After the findings, a short prompt is printed. The prompt tells the agent what to do with the findings (see the end of the output above). The prompt is set with `prompt` in `.vibekill.yaml`. With `prompt: ""`, no prompt is printed.
+Errors make the exit code 1. Each check is set to `error`, `hint` or `off` in `.vibekill.yaml`, together with its limits and the prompt. `vibekill -defaults` prints the default configuration and `vibekill -checks` lists the checks. `-mark` hides the findings that exist now from `-diff`, and `-diff=main` checks a branch.
 
 ### Judging hints
-
-A hint that is wrong (a false positive) is recorded with `-judge`:
 
 ```sh
 vibekill -judge net/addr.go:6:similar-func -reason "parses a flow key, not an address"
 ```
 
-The judgment is added to `.vibekill-judged` as one line. The file can be committed with the change, so that reviewers can read the judgments in the pull request. Each line has the check, the file, the function, what else the hint is about, and the reason:
+adds an entry to `.vibekill-judged`, which can be committed for review:
 
 ```text
 similar-func	net/addr.go	addrPort	net/flow.go:Flow	parses a flow key, not an address
 ```
-A hint is not shown if its first four fields are the same as in a line of the file. Line numbers and the text of the message are not compared. If `addrPort` gets a new name, or the hint names a function other than `Flow`, the line does not match. Then the hint is shown again, and the old line is stale. `vibekill -prune` removes stale lines.
+The hint is then not shown while the check, file, function and the other function stay the same. Line numbers are not stored, so the code can move. If a name changes, the hint is shown again, and `vibekill -prune` removes the old entry. `vibekill -list-judged` prints the judged hints at their current positions, so that they are easy to open:
 
-`vibekill -mark` records the findings that exist now. After that, `-diff` does not show them. `-diff=main` checks all changes of a branch.
-
-Errors make the exit code 1. Hints never make the run fail. Each check is set to `error`, `hint` or `off` in `.vibekill.yaml`. The limits are also set there. `vibekill -checks` lists the checks. `vibekill -defaults` prints the default configuration ([default.yaml](cmd/vibekill/default.yaml)). With `-lang go,ts`, only the given languages are checked.
+```text
+$ vibekill -list-judged
+net/addr.go:6:1: addrPort looks like Flow at net/flow.go:8 (1.00, both call .Unmap, netip.AddrFromSlice, netip.AddrPortFrom): reuse it if it does the same (similar-func)
+	judged: parses a flow key, not an address
+```
 
 ## Checks
 

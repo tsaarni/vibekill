@@ -45,12 +45,12 @@ const keyFields = 4
 
 type judgments struct {
 	path  string
-	lines []string // as in the file, so that rewriting it keeps comments and order
-	keys  map[string]bool
+	lines []string          // as in the file, so that rewriting it keeps comments and order
+	keys  map[string]string // reason by key
 }
 
 func loadJudgments(root string) (*judgments, error) {
-	j := &judgments{path: filepath.Join(root, judgedFile), keys: map[string]bool{}}
+	j := &judgments{path: filepath.Join(root, judgedFile), keys: map[string]string{}}
 	data, err := os.ReadFile(j.path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
@@ -61,7 +61,11 @@ func loadJudgments(root string) (*judgments, error) {
 		}
 		j.lines = append(j.lines, line)
 		if k, ok := lineKey(line); ok {
-			j.keys[k] = true
+			reason := ""
+			if fields := strings.SplitN(line, "\t", keyFields+1); len(fields) > keyFields {
+				reason = fields[keyFields]
+			}
+			j.keys[k] = reason
 		}
 	}
 	return j, nil
@@ -82,12 +86,17 @@ func lineKey(line string) (string, bool) {
 func (j *judgments) add(keys []string, reason string) error {
 	reason = strings.ReplaceAll(strings.TrimSpace(reason), "\n", " ")
 	for _, k := range keys {
-		if !j.keys[k] {
+		if !j.has(k) {
 			j.lines = append(j.lines, k+"\t"+reason)
-			j.keys[k] = true
+			j.keys[k] = reason
 		}
 	}
 	return j.write()
+}
+
+func (j *judgments) has(k string) bool {
+	_, ok := j.keys[k]
+	return ok
 }
 
 // stale returns the judgment lines whose finding no longer occurs. Lines of

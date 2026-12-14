@@ -43,9 +43,10 @@ func main() {
 	var diff diffFlag
 	flag.Var(&diff, "diff", "check only lines changed since the mark (see -mark), or since HEAD without one; -diff=REV checks the changes since the merge base of REV and HEAD, such as -diff=main for the branch")
 	mark := flag.Bool("mark", false, "record the working tree and its findings as the session start for -diff, and exit")
-	judgeAt := flag.String("judge", "", "record the hint at file:line:check as a false positive with -reason in .vibekill-judged at the repository root, one line per hint; delete the line to show the hint again")
+	judgeAt := flag.String("judge", "", "record the hint at file:line:check as a false positive with -reason in .vibekill-judged at the repository root, one entry per hint without line numbers; delete the entry to show the hint again")
 	reason := flag.String("reason", "", "with -judge, why the hint is wrong here")
 	prune := flag.Bool("prune", false, "remove judgments whose finding no longer occurs")
+	listJudged := flag.Bool("list-judged", false, "list the judged hints at their positions in the whole tree, with the reasons, and exit")
 	flag.Parse()
 	if *defaults {
 		os.Stdout.Write(defaultConfig)
@@ -84,8 +85,10 @@ func main() {
 	switch {
 	case *mark:
 		err = s.mark()
-	case *judgeAt != "" && diff.set:
-		err = errors.New("-judge checks the whole tree: leave out -diff")
+	case (*listJudged || *judgeAt != "") && diff.set:
+		err = errors.New("-judge and -list-judged check the whole tree: leave out -diff")
+	case *listJudged:
+		err = s.listJudged()
 	case *judgeAt != "":
 		err = s.judgeHint(*judgeAt, *reason)
 	default:
@@ -157,6 +160,32 @@ func (s scope) judgeHint(where, reason string) error {
 	}
 	fmt.Printf("Recorded in %s.\n", judgedFile)
 	return nil
+}
+
+// listJudged prints the judged hints at their positions, with the reasons,
+// and how many judgments match no hint.
+func (s scope) listJudged() error {
+	r, err := s.run(nil)
+	if err != nil {
+		return err
+	}
+	j, err := loadJudgments(s.root)
+	if err != nil {
+		return err
+	}
+	live := map[string]bool{}
+	for _, f := range r.Findings {
+		k := key(f, s.root)
+		live[k] = true
+		if reason, ok := j.keys[k]; ok && s.limits[f.Check] != "error" {
+			fmt.Printf("%s: %s (%s)\n\tjudged: %s\n", f.Pos, f.Msg, f.Check, reason)
+		}
+	}
+	notes, err := s.stale(j, live, false)
+	for _, n := range notes {
+		fmt.Println(n)
+	}
+	return err
 }
 
 // check reports the findings, and whether none is an error.
@@ -253,7 +282,7 @@ func sift(r *vibekill.Result, checks []vibekill.Check, limits map[string]string,
 		switch {
 		case ratchet[f.Check]:
 			return false
-		case limits[f.Check] != "error" && j.keys[k]:
+		case limits[f.Check] != "error" && j.has(k):
 			judged++
 			return true
 		case before[k]:
