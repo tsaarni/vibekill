@@ -100,7 +100,7 @@ settings:
 # the top level in order:
 #
 # overrides:
-#   - paths: ["**/testdata", examples]   # from the repository root, with subdirectories
+#   - paths: ["**/testdata", examples]   # relative to the repository root; includes subdirectories
 #     langs: [go]                        # optional, as is paths
 #     checks:
 #       doc: off

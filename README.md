@@ -55,7 +55,12 @@ overrides:
       comment-length: {words: 40}
 ```
 
-An override has the same `checks` and `settings` as the top level, and `paths`, `langs` or both. It applies to the files of a language in `langs`, in a directory that matches a pattern in `paths`, or under such a directory. The patterns are relative to the repository root, also with `-config`, and `**` matches any number of directories. When many overrides match, they are applied in order, so a later one wins. The settings of the checks that compare files across directories, such as `copied-block`, can be given only at the top level.
+An override has the same `checks` and `settings` as the top level, for some `paths`, `langs` or both:
+
+- `paths`: directories relative to the repository root, with their subdirectories. `**` matches any number of directories.
+- `langs`: `go`, `typescript` or `java`.
+- With both, a file must match both. A later override wins.
+- `copied-block`, `param-clump` and `empty-args` compare files across directories, so their settings are only at the top level.
 
 ### Judging hints
 

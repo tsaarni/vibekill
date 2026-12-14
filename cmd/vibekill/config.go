@@ -51,7 +51,8 @@ type settings struct {
 
 // override is one more layer of checks and settings over the top level, for
 // the directories that match Paths and the languages in Langs. A directory
-// matches if it or a parent matches a pattern. Left out, either matches all.
+// matches if it or a parent matches a pattern. Without Paths, all directories
+// match.
 type override struct {
 	Paths []string
 	Langs []string // names of languages, all if none were given
@@ -229,8 +230,8 @@ func (c *config) at(lang vibekill.Language, dir string) *config {
 	return c.with(idx)
 }
 
-// with returns the top level with the overrides at idx applied in order. The
-// layers decoded already in load, so they cannot fail here.
+// with returns the top level with the overrides at idx applied in order. load
+// has decoded the layers once, so they cannot fail here.
 func (c *config) with(idx []int) *config {
 	if len(idx) == 0 {
 		return c

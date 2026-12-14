@@ -55,7 +55,7 @@ func report(w io.Writer, r *vibekill.Result, checks []vibekill.Check, level leve
 	}
 	fmt.Fprintf(w, "\n%s.\n", checked)
 	fmt.Fprintf(w, "  %-22s %8s  %s\n", "check", "findings", "setting")
-	width := 5 // of the settings column, such as error/hint with overrides
+	width := 5 // the widest setting, such as error/hint with overrides
 	for _, lv := range set {
 		slices.Sort(lv)
 		width = max(width, len(strings.Join(lv, "/")))
