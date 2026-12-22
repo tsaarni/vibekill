@@ -15,8 +15,9 @@ import (
 
 // Intro explains the output of Print. It is meant to be written once, before
 // the output of all languages.
-const Intro = `Dependencies between directories, from the imports of non-test files.
-Directories are listed by level, highest first. A directory depends only on lower levels, except inside a cycle.
+const Intro = `Dependencies between directories, from the imports of non-test files. Test files are known by name, such as *_test.go and *.test.ts.
+Directories are listed by level, highest first. A directory with no dependencies is at level 0,
+and any other is one level above the highest one it depends on. Directories in a cycle share a level.
 Each dependency shows the number of files that import it and the names they use, the most used first.
 Each external library shows how many directories use it, and which.
 
@@ -28,7 +29,8 @@ Each external library shows how many directories use it, and which.
 //
 // It writes the directories by level, the highest first, each with the
 // directories it depends on, the number of files and the names used. Then it
-// writes each external library with the directories that use it.
+// writes the directories of each cycle, and each external library with the
+// directories that use it.
 func Print(w io.Writer, root string) vibekill.Check {
 	return vibekill.Check{
 		Name: "dependency-print",
@@ -43,9 +45,10 @@ func (g *graph) print(w io.Writer, lang string) {
 	if len(dirs) == 0 {
 		return
 	}
+	groups := g.groups()
 	cycles := map[string][]string{}
 	number := map[string]int{}
-	for i, group := range g.groups() {
+	for i, group := range groups {
 		for _, dir := range group {
 			cycles[dir] = group
 			number[dir] = i + 1
@@ -62,7 +65,7 @@ func (g *graph) print(w io.Writer, lang string) {
 				continue
 			}
 			if group := cycles[dir]; group != nil {
-				edges.row(fmt.Sprintf("  %s (cycle %d, %d directories)", dir, number[dir], len(group)))
+				edges.row(fmt.Sprintf("  %s (cycle %d)", dir, number[dir]))
 			} else {
 				edges.row("  " + dir)
 			}
@@ -80,6 +83,14 @@ func (g *graph) print(w io.Writer, lang string) {
 		}
 	}
 	edges.write(w)
+	if len(groups) > 0 {
+		var loops table
+		loops.row("\ncycles, with the directories that depend on each other")
+		for i, group := range groups {
+			loops.row(fmt.Sprintf("  cycle %d", i+1), strings.Join(group, ", "))
+		}
+		loops.write(w)
+	}
 
 	users := map[string][]string{}
 	for _, dir := range dirs {
@@ -170,14 +181,15 @@ func (g *graph) levels(cycles map[string][]string) map[string]int {
 	return out
 }
 
-// who formats the users of a library among dirs: "all", "all but" the
-// others if more than half use it, or else the users.
+// who formats the users of a library among dirs as the shorter of two full
+// lists: the users, or "all but" the others. It is "all" if all use it.
 func who(users, dirs []string) string {
+	others := slices.DeleteFunc(slices.Clone(dirs), func(d string) bool { return slices.Contains(users, d) })
 	switch {
-	case len(users) == len(dirs):
+	case len(others) == 0:
 		return "all"
-	case len(users) > len(dirs)/2:
-		return "all but " + list(slices.DeleteFunc(slices.Clone(dirs), func(d string) bool { return slices.Contains(users, d) }), maxGroup)
+	case len(others) < len(users):
+		return "all but " + strings.Join(others, ", ")
 	}
-	return list(users, maxGroup)
+	return strings.Join(users, ", ")
 }

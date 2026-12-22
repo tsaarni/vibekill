@@ -183,8 +183,8 @@ func TestPrint(t *testing.T) {
 		"web/ui/view.test.ts": "import { fetchAll } from '../api/client';\nfetchAll();\n",
 		"web/store/state.ts":  "import { fetchAll } from '../api/client';\nimport { useState } from 'react';\nexport const state = [fetchAll(), useState];\nexport const alpha = 1;\n",
 		"web/api/client.ts":   "export function fetchAll() { return 1; }\n",
-		"x/x.ts":              "import { y } from '../y/y';\nexport const x = () => y();\n",
-		"y/y.ts":              "import { x } from '../x/x';\nexport const y = () => x();\n",
+		"x/x.ts":              "import { y } from '../y/y';\nimport { useState } from 'react';\nexport const x = () => [y(), useState];\n",
+		"y/y.ts":              "import { x } from '../x/x';\nimport { useState } from 'react';\nexport const y = () => [x(), useState];\n",
 	})
 	check(t, printDeps(t, dir, typescript.New()), []string{
 		"[typescript] 5 directories",
@@ -199,14 +199,17 @@ func TestPrint(t *testing.T) {
 		"",
 		"level 0",
 		"  web/api",
-		"  x (cycle 1, 2 directories)",
+		"  x (cycle 1)",
 		"    -> y          1 file   y",
-		"  y (cycle 1, 2 directories)",
+		"  y (cycle 1)",
 		"    -> x          1 file   x",
+		"",
+		"cycles, with the directories that depend on each other",
+		"  cycle 1  x, y",
 		"",
 		"external libraries, with the directories that use them",
 		"  @patternfly/react-core  1/5  web/ui",
-		"  react                   2/5  web/store, web/ui",
+		"  react                   4/5  all but web/api",
 		"",
 	})
 }

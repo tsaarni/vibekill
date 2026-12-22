@@ -117,8 +117,9 @@ settings:
 To find the layers of a project, `vibekill -deps` prints the dependencies that these checks see. It sorts the directories by level: a directory depends only on directories at lower levels, so directories at one level never depend on each other. For each dependency, it shows the number of files that import and the names they use, with the names that the most files use first. Then it lists the external libraries with the directories that use them. For vibekill, shortened:
 
 ```text
-Dependencies between directories, from the imports of non-test files.
-Directories are listed by level, highest first. A directory depends only on lower levels, except inside a cycle.
+Dependencies between directories, from the imports of non-test files. Test files are known by name, such as *_test.go and *.test.ts.
+Directories are listed by level, highest first. A directory with no dependencies is at level 0,
+and any other is one level above the highest one it depends on. Directories in a cycle share a level.
 Each dependency shows the number of files that import it and the names they use, the most used first.
 Each external library shows how many directories use it, and which.
 
