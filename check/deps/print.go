@@ -13,8 +13,8 @@ import (
 	"github.com/tsaarni/vibekill"
 )
 
-// Intro explains the output of Print. It is meant to be written once, before
-// the output of all languages.
+// Intro explains the output of Print for the whole repository. It is meant to
+// be written once, before the output of all languages.
 const Intro = `Dependencies between directories, from the import statements of non-test files, type-only imports included.
 Test files are known by name, such as *_test.go and *.test.ts; other files in test directories count as code.
 Paths are relative to the repository root, and . is the root.
@@ -29,16 +29,106 @@ Each external library shows how many directories use it, and which.
 // directories of each language, as the dependency checks see them. Paths are
 // relative to root. The check reports no findings.
 //
-// It writes the directories by level, the highest first, each with the
-// directories it depends on, the number of files and the names used. Then it
-// writes the directories of each cycle, and each external library with the
-// directories that use it.
-func Print(w io.Writer, root string) vibekill.Check {
+// With "." as dir, it writes the directories by level, the highest first, each
+// with the directories it depends on, the number of files and the names used.
+// Then it writes the directories of each cycle, and each external library with
+// the directories that use it.
+//
+// With another dir, relative to root, it writes what the files in dir and its
+// subdirectories import from outside it, and which directories import them. It
+// writes nothing for a language without files there. The run must include the
+// whole repository, or some of these imports are missing.
+func Print(w io.Writer, root, dir string) vibekill.Check {
 	return vibekill.Check{
 		Name: "dependency-print",
 		Repo: true,
-		Run:  func(p *vibekill.Pass) { newGraph(p.Files, root).print(w, p.Lang.Name()) },
+		Run: func(p *vibekill.Pass) {
+			g := newGraph(p.Files, root)
+			if dir == "." {
+				g.print(w, p.Lang.Name())
+			} else {
+				g.printDir(w, p.Lang.Name(), dir)
+			}
+		},
 	}
+}
+
+// edge is a dependency between a directory with its subdirectories and one
+// directory or library outside it.
+type edge struct {
+	// files holds the paths of the files with the imports.
+	files map[string]bool
+	names []string
+}
+
+// edges holds the dependencies of one kind by the other directory or library.
+type edges map[string]*edge
+
+func (es edges) add(other string, sites []site, uses []use) {
+	e := es[other]
+	if e == nil {
+		e = &edge{files: map[string]bool{}}
+		es[other] = e
+	}
+	for _, s := range sites {
+		e.files[s.file.Path] = true
+	}
+	for _, u := range uses {
+		if !slices.Contains(e.names, u.name) {
+			e.names = append(e.names, u.name)
+		}
+	}
+}
+
+// printDir writes the dependencies to and from dir, which stands for all the
+// files in it and its subdirectories.
+func (g *graph) printDir(w io.Writer, lang, dir string) {
+	whole := tree{names: split(dir)}
+	imports, importedBy, libraries := edges{}, edges{}, edges{}
+	found := false
+	for _, from := range slices.Sorted(maps.Keys(g.files)) {
+		inside := whole.contains(split(from))
+		found = found || inside
+		for _, to := range g.targets(from) {
+			if whole.contains(split(to)) == inside {
+				continue
+			}
+			if inside {
+				imports.add(to, g.sites(from, to), g.uses(from, to))
+			} else {
+				importedBy.add(from, g.sites(from, to), g.uses(from, to))
+			}
+		}
+		if inside {
+			for key, sites := range g.external[from] {
+				libraries.add(g.libraries[key], sites, nil)
+			}
+		}
+	}
+	if !found {
+		return
+	}
+	fmt.Fprintf(w, "[%s] %s\n", lang, dir)
+	var t table
+	for _, part := range []struct {
+		title string
+		edges edges
+	}{{"imports", imports}, {"imported by", importedBy}, {"external libraries", libraries}} {
+		t.row("\n" + part.title)
+		if len(part.edges) == 0 {
+			t.row("  none")
+		}
+		for _, other := range slices.Sorted(maps.Keys(part.edges)) {
+			e := part.edges[other]
+			cells := []string{"  " + other, files(len(e.files))}
+			if len(e.names) > 0 {
+				cells = append(cells, list(e.names, maxUses))
+			}
+			t.row(cells...)
+		}
+	}
+	t.write(w)
+	fmt.Fprintln(w)
 }
 
 // print writes the graph of the files of lang to w.

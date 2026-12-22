@@ -13,7 +13,7 @@ import (
 var update = flag.Bool("update", false, "rewrite the README example with the output")
 
 // TestReadmeExample checks that the example in README.md is the output of
-// vibekill -v on testdata/example.
+// vibekill check -v on testdata/example.
 func TestReadmeExample(t *testing.T) {
 	const dir = "testdata/example"
 	cfg, err := load("", ".")
@@ -51,6 +51,6 @@ func TestReadmeExample(t *testing.T) {
 		return
 	}
 	if want := text[start:stop]; got != want {
-		t.Errorf("README example is out of date; go test ./cmd/vibekill -run ReadmeExample -update rewrites it. vibekill -v %s prints:\n%s", dir, got)
+		t.Errorf("README example is out of date; go test ./cmd/vibekill -run ReadmeExample -update rewrites it. vibekill check -v %s prints:\n%s", dir, got)
 	}
 }

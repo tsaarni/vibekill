@@ -149,12 +149,12 @@ func (j *judgments) write() error {
 // file:line:check, as false positives.
 func judge(r *vibekill.Result, level levels, where, reason, root string, j *judgments) error {
 	if strings.TrimSpace(reason) == "" {
-		return errors.New("-judge needs -reason: say why the hint is wrong here")
+		return errors.New("judge needs -reason: say why the hint is wrong here")
 	}
 	rest, check, _ := cutLast(where, ":")
 	file, line, ok := cutLast(rest, ":")
 	if !ok || check == "" {
-		return fmt.Errorf("-judge %s: want file:line:check", where)
+		return fmt.Errorf("judge %s: want file:line:check", where)
 	}
 	if level(check, file) == "error" {
 		return fmt.Errorf("%s is an error here: fix it, or change the check's setting in the config", check)

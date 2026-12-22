@@ -15,7 +15,7 @@ import (
 )
 
 // Check inspects the files of one directory or of one language across the run.
-// Name tags its findings and Doc is the one-line description that -checks lists.
+// Name tags its findings and Doc is the one-line description that vibekill config -checks lists.
 type Check struct {
 	Name string
 	Doc  string

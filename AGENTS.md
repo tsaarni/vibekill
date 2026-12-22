@@ -8,7 +8,7 @@
 
 ## Build and test
 
-- `gofmt -l .` prints nothing, and `go vet ./...`, `go test ./...` and `go run ./cmd/vibekill -diff .` pass.
+- `gofmt -l .` prints nothing, and `go vet ./...`, `go test ./...` and `go run ./cmd/vibekill check -diff .` pass.
 - After a change to the output, `go test ./cmd/vibekill -run ReadmeExample -update` rewrites the README example.
 
 ## Writing

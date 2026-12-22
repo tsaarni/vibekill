@@ -3,17 +3,15 @@
 //
 // Usage:
 //
-//	vibekill [flags] [dir...]
+//	vibekill <command> [flags] [arguments]
 //
-// Each dir, by default ".", is walked recursively. Checks are set in a YAML
-// file; -defaults prints the defaults and -checks lists the checks. The exit
-// code is 1 if a check set to error finds something, 2 on errors.
+// Without a command, it lists the commands. The exit code is 1 if a check set
+// to error finds something, 2 on errors.
 package main
 
 import (
 	"cmp"
 	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -32,81 +30,29 @@ import (
 	"github.com/tsaarni/vibekill/lang/typescript"
 )
 
-// main reads the flags and configuration, then marks the session start,
-// judges a hint, or checks the code.
 func main() {
-	configPath := flag.String("config", "", "YAML file with checks and settings (default .vibekill.yaml at the repository root, if it exists)")
-	defaults := flag.Bool("defaults", false, "print the default configuration and exit")
-	list := flag.Bool("checks", false, "list the checks with their settings and descriptions, and exit")
-	disable := flag.String("disable", "", "comma-separated checks to skip")
-	langFlag := flag.String("lang", "", "comma-separated languages to check (default all registered)")
-	verbose := flag.Bool("v", false, "also list hints without -diff")
-	var diff diffFlag
-	flag.Var(&diff, "diff", "check only lines changed since the mark (see -mark), or since HEAD without one; -diff=REV checks the changes since the merge base of REV and HEAD, such as -diff=main for the branch")
-	mark := flag.Bool("mark", false, "record the working tree and its findings as the session start for -diff, and exit")
-	judgeAt := flag.String("judge", "", "record the hint at file:line:check as a false positive with -reason in .vibekill-judged at the repository root, one entry per hint without line numbers; delete the entry to show the hint again")
-	reason := flag.String("reason", "", "with -judge, why the hint is wrong here")
-	prune := flag.Bool("prune", false, "remove judgments whose finding no longer occurs")
-	listJudged := flag.Bool("list-judged", false, "list the judged hints at their positions in the whole tree, with the reasons, and exit")
-	printDeps := flag.Bool("deps", false, "print the dependencies between directories that the dependency checks see, with the names used and the external imports, and exit")
-	flag.Parse()
-	if *defaults {
-		os.Stdout.Write(defaultConfig)
+	args := os.Args[1:]
+	if len(args) == 0 {
+		usage(os.Stderr)
+		os.Exit(2)
+	}
+	if slices.Contains([]string{"help", "-h", "-help", "--help"}, args[0]) {
+		usage(os.Stdout)
 		return
 	}
-
-	root := repoRoot()
-	cfg, err := load(*configPath, root)
+	i := slices.IndexFunc(commands, func(c command) bool { return c.name == args[0] })
+	if i < 0 {
+		fmt.Fprintf(os.Stderr, "unknown command %q\n\n", args[0])
+		usage(os.Stderr)
+		os.Exit(2)
+	}
+	ok, err := commands[i].run(commands[i].flags(), args[1:])
 	if err != nil {
-		fail(err)
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
 	}
-	if *list {
-		for _, c := range allChecks(cfg) {
-			fmt.Printf("%-22s %-6s %s\n", c.Name, cfg.Checks[c.Name], c.Doc)
-		}
-		return
-	}
-	var off []string
-	for _, name := range strings.Split(*disable, ",") {
-		if name = strings.TrimSpace(name); name != "" {
-			off = append(off, name)
-		}
-	}
-	cfg.disable(off)
-	checks, err := cfg.checks()
-	if err != nil {
-		fail(err)
-	}
-	langs, err := selectLangs(allLangs(), *langFlag)
-	if err != nil {
-		fail(err)
-	}
-	s := scope{dirs: roots(flag.Args()), langs: langs, checks: checks, cfg: cfg, root: root}
-	for _, dir := range s.dirs {
-		if _, err := os.Stat(dir); err != nil && diff.set && diff.rev == "" {
-			fail(fmt.Errorf("%w; to compare with a revision, write -diff=%s", err, dir))
-		}
-	}
-	switch {
-	case *mark:
-		err = s.mark()
-	case (*listJudged || *judgeAt != "" || *printDeps) && diff.set:
-		err = errors.New("-judge, -list-judged and -deps check the whole tree: leave out -diff")
-	case *printDeps:
-		fmt.Print(deps.Intro)
-		_, err = vibekill.Run(s.dirs, s.langs, []vibekill.Check{deps.Print(os.Stdout, s.root)}, nil)
-	case *listJudged:
-		err = s.listJudged()
-	case *judgeAt != "":
-		err = s.judgeHint(*judgeAt, *reason)
-	default:
-		var ok bool
-		if ok, err = s.check(diff, *verbose, *prune); err == nil && !ok {
-			os.Exit(1)
-		}
-	}
-	if err != nil {
-		fail(err)
+	if !ok {
+		os.Exit(1)
 	}
 }
 
@@ -146,10 +92,15 @@ func (s scope) run(changed *vibekill.Changed) (*vibekill.Result, error) {
 	r.Findings = slices.DeleteFunc(r.Findings, func(f vibekill.Finding) bool {
 		return s.level(f.Check, f.Pos.File) == "off"
 	})
+	warnSkipped(r)
+	return r, nil
+}
+
+// warnSkipped prints the files that the run could not check.
+func warnSkipped(r *vibekill.Result) {
 	for _, err := range r.Skipped {
 		fmt.Fprintf(os.Stderr, "warning: skipped %v\n", err)
 	}
-	return r, nil
 }
 
 // mark records the working tree and its findings as the session start.
@@ -211,15 +162,38 @@ func (s scope) listJudged() error {
 			fmt.Printf("\tjudged: %s\n", reason)
 		}
 	}
-	notes, err := s.stale(j, live, false)
-	for _, n := range notes {
-		fmt.Println(n)
+	if n := len(s.stale(j, live)); n > 0 {
+		fmt.Println(staleNote(n))
 	}
-	return err
+	return nil
+}
+
+// prune removes the judgments that match no finding of the run.
+func (s scope) prune() error {
+	r, err := s.run(nil)
+	if err != nil {
+		return err
+	}
+	j, err := loadJudgments(s.root)
+	if err != nil {
+		return err
+	}
+	live := map[string]bool{}
+	for _, f := range r.Findings {
+		live[key(f, s.root)] = true
+	}
+	stale := s.stale(j, live)
+	if len(stale) > 0 {
+		if err := j.remove(stale); err != nil {
+			return err
+		}
+	}
+	fmt.Printf("Removed %d stale %s from %s.\n", len(stale), plural(len(stale), "judgment"), judgedFile)
+	return nil
 }
 
 // check reports the findings, and whether none is an error.
-func (s scope) check(diff diffFlag, verbose, prune bool) (bool, error) {
+func (s scope) check(diff diffFlag, verbose bool) (bool, error) {
 	changed, before, since, err := resolveDiff(diff)
 	if err != nil {
 		return false, err
@@ -234,11 +208,9 @@ func (s scope) check(diff diffFlag, verbose, prune bool) (bool, error) {
 	}
 	live, notes := sift(r, s.checks, s.level, j, before, changed != nil, s.root)
 	if changed == nil {
-		note, err := s.stale(j, live, prune)
-		if err != nil {
-			return false, err
+		if n := len(s.stale(j, live)); n > 0 {
+			notes = append(notes, staleNote(n))
 		}
-		notes = append(notes, note...)
 	}
 	return report(os.Stdout, r, s.checks, s.level, verbose || diff.set, since, notes, s.cfg.Prompt), nil
 }
@@ -266,17 +238,14 @@ func resolveDiff(diff diffFlag) (changed *vibekill.Changed, before map[string]bo
 	return nil, nil, "", nil
 }
 
-// stale says how many judgments match no finding of the run, and with prune
-// removes them.
-func (s scope) stale(j *judgments, live map[string]bool, prune bool) ([]string, error) {
-	stale := j.stale(live, inRun(s.dirs, s.langs, s.checks), s.root)
-	switch {
-	case len(stale) == 0:
-		return nil, nil
-	case prune:
-		return []string{fmt.Sprintf("Removed %d stale %s from %s.", len(stale), plural(len(stale), "judgment"), judgedFile)}, j.remove(stale)
-	}
-	return []string{fmt.Sprintf("Stale judgments in %s: %d; -prune removes them.", judgedFile, len(stale))}, nil
+// stale returns the judgment lines of the files and checks of the run that match
+// no finding in live.
+func (s scope) stale(j *judgments, live map[string]bool) []string {
+	return j.stale(live, inRun(s.dirs, s.langs, s.checks), s.root)
+}
+
+func staleNote(n int) string {
+	return fmt.Sprintf("Stale judgments in %s: %d; vibekill judge -prune removes them.", judgedFile, n)
 }
 
 // diffFlag is -diff, which takes an optional revision: -diff or -diff=REV.
@@ -397,9 +366,4 @@ func inRun(dirs []string, langs []vibekill.Language, checks []vibekill.Check) fu
 			return err == nil && err2 == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 		})
 	}
-}
-
-func fail(err error) {
-	fmt.Fprintln(os.Stderr, err)
-	os.Exit(2)
 }

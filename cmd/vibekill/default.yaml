@@ -18,8 +18,8 @@ prompt: |
   - dependency-rule and dependency-cycle: change the code, not .vibekill.yaml.
     If a rule looks wrong, ask the user.
   - Where a hint is wrong, record why the code is right here:
-      vibekill -judge path/file.go:42:similar-func -reason "..."
-  vibekill -v checks the whole tree, hints included.
+      vibekill judge path/file.go:42:similar-func -reason "..."
+  vibekill check -v checks the whole tree, hints included.
 
 checks:
   # Comments.

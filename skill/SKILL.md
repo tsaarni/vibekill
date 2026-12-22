@@ -5,7 +5,7 @@ description: "Find structural problems and suggest refactorings that fix them, a
 
 # vibekill
 
-Run `vibekill -v` and `vibekill -deps` at the project root. Read the code behind each finding and suggest refactorings. Do not make them.
+Run `vibekill check -v` and `vibekill deps` at the project root. Read the code behind each finding and suggest refactorings. Do not make them.
 
 ## Suggest refactorings
 
@@ -23,8 +23,8 @@ A level is the current order of the code, not a problem.
 
 ## Write import rules
 
-`vibekill -defaults` shows the syntax.
+`vibekill config` shows the syntax.
 
 - Write rules from the intended design. A rule copied from today's graph protects nothing.
 - Give each directory only the imports it needs, and a permission as far in as possible.
-- Prove that each rule fires: add a violating import in a scratch copy and run `vibekill -v` there.
+- Prove that each rule fires: add a violating import in a scratch copy and run `vibekill check -v` there.

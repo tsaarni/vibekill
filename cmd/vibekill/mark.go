@@ -52,7 +52,7 @@ func writeMark(commit string, keys []string) error {
 	return os.WriteFile(path, []byte(commit+"\n"+strings.Join(keys, "\n")+"\n"), 0o644)
 }
 
-var errNoMark = errors.New("no mark: run vibekill -mark when the session starts")
+var errNoMark = errors.New("no mark: run vibekill check -mark when the session starts")
 
 func readMark() (string, map[string]bool, error) {
 	path, err := markPath()

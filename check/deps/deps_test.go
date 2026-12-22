@@ -206,7 +206,7 @@ func TestPrint(t *testing.T) {
 		"x/x.ts":              "import { y } from '../y/y';\nimport { useState } from 'react';\nexport const x = () => [y(), useState];\n",
 		"y/y.ts":              "import { x } from '../x/x';\nimport { useState } from 'react';\nexport const y = () => [x(), useState];\n",
 	})
-	check(t, printDeps(t, dir, typescript.New()), []string{
+	check(t, printDeps(t, dir, typescript.New(), "."), []string{
 		"[typescript] 5 directories",
 		"",
 		"level 2",
@@ -234,13 +234,41 @@ func TestPrint(t *testing.T) {
 	})
 }
 
-// printDeps writes the dependencies of dir with deps.Print, from inside dir,
-// and returns the lines.
-func printDeps(t *testing.T, dir string, lang vibekill.Language) []string {
+// TestPrintDir checks that a directory is shown with its subdirectories as
+// one, and that a file with two imports from it counts once.
+func TestPrintDir(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, map[string]string{
+		"app/main.ts":          "import { a } from '../data/a';\nimport { b } from '../data/state/b';\nexport const main = [a, b];\n",
+		"data/a.ts":            "import { b } from './state/b';\nimport { p } from '../protocol/p';\nexport const a = [b, p];\n",
+		"data/state/b.ts":      "import { p } from '../../protocol/p';\nimport { useState } from 'react';\nexport const b = [p, useState];\n",
+		"database/x.ts":        "export const x = 1;\n",
+		"protocol/p.ts":        "export const p = 1;\n",
+		"data/state/b.test.ts": "import { x } from '../../database/x';\nx;\n",
+	})
+	check(t, printDeps(t, dir, typescript.New(), "data"), []string{
+		"[typescript] data",
+		"",
+		"imports",
+		"  protocol  2 files  p",
+		"",
+		"imported by",
+		"  app       1 file   a, b",
+		"",
+		"external libraries",
+		"  react     1 file",
+		"",
+	})
+	check(t, printDeps(t, dir, typescript.New(), "missing"), []string{""})
+}
+
+// printDeps writes the dependencies of only in the repository dir with
+// deps.Print, from inside dir, and returns the lines.
+func printDeps(t *testing.T, dir string, lang vibekill.Language, only string) []string {
 	t.Helper()
 	defer chdir(t, dir)()
 	var b strings.Builder
-	if _, err := vibekill.Run([]string{"."}, []vibekill.Language{lang}, []vibekill.Check{deps.Print(&b, ".")}, nil); err != nil {
+	if _, err := vibekill.Run([]string{"."}, []vibekill.Language{lang}, []vibekill.Check{deps.Print(&b, ".", only)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	return strings.Split(strings.TrimSuffix(b.String(), "\n"), "\n")
@@ -255,7 +283,7 @@ func TestPrintJava(t *testing.T) {
 		"src/com/acme/order/Order.java":     "package com.acme.order;\n\nimport com.acme.billing.Invoice.Line;\nimport static com.acme.billing.Invoice.MAX;\nimport java.util.Map.Entry;\n\npublic class Order { Line line; Entry<String, String> e; }\n",
 		"src/com/acme/ship/Ship.java":       "package com.acme.ship;\n\nimport com.acme.billing.Invoice.*;\n\npublic class Ship { Line line; }\n",
 	})
-	check(t, printDeps(t, dir, java.New()), []string{
+	check(t, printDeps(t, dir, java.New(), "."), []string{
 		"[java] 3 directories",
 		"",
 		"level 1",
@@ -285,7 +313,7 @@ func TestPrintJavaSplitPackage(t *testing.T) {
 		"services/com/acme/login/Login.java":  "package com.acme.login;\n\nimport com.acme.crypto.*;\n\npublic class Login { Vault vault; }\n",
 		"services/com/acme/admin/Admin.java":  "package com.acme.admin;\n\nimport com.acme.crypto.Generated;\n\npublic class Admin { Generated generated; }\n",
 	})
-	check(t, printDeps(t, dir, java.New()), []string{
+	check(t, printDeps(t, dir, java.New(), "."), []string{
 		"[java] 5 directories",
 		"",
 		"level 1",

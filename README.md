@@ -4,7 +4,7 @@
 
 ## Example
 
-For [the example code](cmd/vibekill/testdata/example), `vibekill -v` prints:
+For [the example code](cmd/vibekill/testdata/example), `vibekill check -v` prints:
 
 ```text
 net/flow.go:12:3: error: comment has 30 words, max 25; 3 of 4 code comments in this file are long: shorten them (comment-length)
@@ -29,22 +29,31 @@ How to act on these findings:
 - dependency-rule and dependency-cycle: change the code, not .vibekill.yaml.
   If a rule looks wrong, ask the user.
 - Where a hint is wrong, record why the code is right here:
-    vibekill -judge path/file.go:42:similar-func -reason "..."
-vibekill -v checks the whole tree, hints included.
+    vibekill judge path/file.go:42:similar-func -reason "..."
+vibekill check -v checks the whole tree, hints included.
 ```
 ## Usage
 
-`vibekill -diff` is added to the lint step of the build. It checks the changes that are not committed. `-v` checks all files, hints included.
+`vibekill check -diff` is added to the lint step of the build. It checks the changes that are not committed. `vibekill check -v` checks all files, hints included.
 
 ```sh
-go run github.com/tsaarni/vibekill/cmd/vibekill@latest -diff
+go run github.com/tsaarni/vibekill/cmd/vibekill@latest check -diff
 ```
 
-Errors make the exit code 1. `-mark` hides the findings that exist now from `-diff`, and `-diff=main` checks a branch.
+Errors make the exit code 1. `vibekill check -mark` hides the findings that exist now from `-diff`, and `-diff=main` checks a branch.
+
+| Command | What it does |
+|---|---|
+| `vibekill check` | Finds problems. |
+| `vibekill deps` | Shows which directories import which. |
+| `vibekill judge` | Accepts a hint that is wrong. |
+| `vibekill config` | Shows the default configuration. |
+
+`vibekill <command> -h` shows the flags of a command.
 
 ### Configuration
 
-`.vibekill.yaml` at the repository root changes the defaults in [default.yaml](cmd/vibekill/default.yaml) entry by entry. `vibekill -defaults` prints the defaults, `vibekill -checks` lists the checks, and `-config` reads another file.
+`.vibekill.yaml` at the repository root changes the defaults in [default.yaml](cmd/vibekill/default.yaml) entry by entry. `vibekill config` prints the defaults, `vibekill config -checks` lists the checks, and `-config` reads another file.
 
 ```yaml
 checks:
@@ -117,7 +126,7 @@ settings:
         internal/git: []
 ```
 
-To find the structure of a project, `vibekill -deps` prints the dependencies that these checks see. It sorts the directories by level: a directory depends only on directories at lower levels, so directories at one level never depend on each other. For each dependency, it shows the number of files that import and the names they use, with the names that the most files use first. Then it lists the external libraries with the directories that use them. For vibekill, shortened:
+To find the structure of a project, `vibekill deps` prints the dependencies that these checks see. It sorts the directories by level: a directory depends only on directories at lower levels, so directories at one level never depend on each other. For each dependency, it shows the number of files that import and the names they use, with the names that the most files use first. Then it lists the external libraries with the directories that use them. For vibekill, shortened:
 
 ```text
 Dependencies between directories, from the import statements of non-test files, type-only imports included.
@@ -132,7 +141,7 @@ Each external library shows how many directories use it, and which.
 
 level 4
   cmd/vibekill
-    -> .                 4 files  Check, Finding, Result, Language, Changed and 6 more
+    -> .                 5 files  Check, Finding, Result, Language, Changed and 6 more
     -> check/api         1 file   Checks
     ...
 level 2
@@ -150,17 +159,34 @@ external libraries, with the directories that use them
   std                                13/13  all
 ```
 
+With a directory, it shows only what that directory with its subdirectories imports, and which directories import it:
+
+```text
+$ vibekill deps check/deps
+[go] check/deps
+
+imports
+  .             4 files  Pass, Check, File, Ref, Changed and 5 more
+  internal/git  1 file   Run
+
+imported by
+  cmd/vibekill  3 files  Rules, Checks, Intro, Print, Rule
+
+external libraries
+  std           4 files
+```
+
 To write the import rules of a project:
 
-1. Run `vibekill -deps`. The levels are a starting point: a directory should import only from lower levels.
+1. Run `vibekill deps`. The levels are a starting point: a directory should import only from lower levels.
 2. Write the `imports` of `dependency-rule` in `.vibekill.yaml`, with a comment where a rule is not obvious.
-3. Run `vibekill -v` to see the imports that break the rules now. Change the code, or allow an intended exception with a line for the directory that needs it, such as `cart/legacy: [..., db]`. `-judge` is only for hints.
-4. From then on, `vibekill -diff` in the build reports new imports that break the rules, and `dependency-cycle` reports cycles that are new or grow.
+3. Run `vibekill check -v` to see the imports that break the rules now. Change the code, or allow an intended exception with a line for the directory that needs it, such as `cart/legacy: [..., db]`. `vibekill judge` is only for hints.
+4. From then on, `vibekill check -diff` in the build reports new imports that break the rules, and `dependency-cycle` reports cycles that are new or grow.
 
 ### Judging hints
 
 ```sh
-vibekill -judge net/addr.go:6:similar-func -reason "parses a flow key, not an address"
+vibekill judge net/addr.go:6:similar-func -reason "parses a flow key, not an address"
 ```
 
 adds an entry to `.vibekill-judged` at the repository root, which can be committed for review:
@@ -168,10 +194,10 @@ adds an entry to `.vibekill-judged` at the repository root, which can be committ
 ```text
 similar-func	net/addr.go	addrPort	net/flow.go:Flow	parses a flow key, not an address
 ```
-The hint is then not shown while the check, file, function and the other function stay the same. Line numbers are not stored, so the code can move. If a name changes, the hint is shown again, and `vibekill -prune` removes the old entry. `vibekill -list-judged` prints the judged hints at their current positions, so that they are easy to open:
+The hint is then not shown while the check, file, function and the other function stay the same. Line numbers are not stored, so the code can move. If a name changes, the hint is shown again, and `vibekill judge -prune` removes the old entry. `vibekill judge -list` prints the judged hints at their current positions, so that they are easy to open:
 
 ```text
-$ vibekill -list-judged
+$ vibekill judge -list
 net/addr.go:6:1: addrPort looks like Flow at net/flow.go:8 (1.00, both call .Unmap, netip.AddrFromSlice, netip.AddrPortFrom): reuse it if it does the same (similar-func)
 	judged: parses a flow key, not an address
 ```
