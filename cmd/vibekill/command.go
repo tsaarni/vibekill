@@ -62,15 +62,15 @@ func (c command) flags() *flag.FlagSet {
 }
 
 // parse parses args with fs and returns the arguments that are not flags.
-// Flags may come after them.
+// Flags may come after them, but not after "--".
 func parse(fs *flag.FlagSet, args []string) ([]string, error) {
 	var rest []string
 	for {
 		if err := fs.Parse(args); err != nil {
 			return nil, err
 		}
-		if fs.NArg() == 0 {
-			return rest, nil
+		if n := len(args) - fs.NArg(); fs.NArg() == 0 || n > 0 && args[n-1] == "--" {
+			return append(rest, fs.Args()...), nil
 		}
 		rest = append(rest, fs.Arg(0))
 		args = fs.Args()[1:]
@@ -151,6 +151,9 @@ func runDeps(fs *flag.FlagSet, args []string) (bool, error) {
 		if dir, err = repoDir(roots(dirs)[0], root); err != nil {
 			return false, err
 		}
+		if _, err := os.Stat(roots(dirs)[0]); err != nil {
+			return false, err
+		}
 	}
 	var out bytes.Buffer
 	r, err := vibekill.Run([]string{root}, selected, []vibekill.Check{deps.Print(&out, root, dir)}, nil)
@@ -200,7 +203,13 @@ func runExplain(fs *flag.FlagSet, args []string) (bool, error) {
 	if len(dirs) == 2 {
 		return rules.ExplainImport(os.Stdout, dirs[0], dirs[1])
 	}
-	return true, rules.Explain(os.Stdout, root, dirs[0])
+	seen := map[string]bool{}
+	r, err := vibekill.Run([]string{root}, allLangs(), []vibekill.Check{deps.Dirs(seen, root)}, nil)
+	if err != nil {
+		return false, err
+	}
+	warnSkipped(r)
+	return true, rules.Explain(os.Stdout, seen, dirs[0])
 }
 
 // repoDir returns dir relative to the repository at root, or an error if it
@@ -256,6 +265,9 @@ func runConfig(fs *flag.FlagSet, args []string) (bool, error) {
 		return false, errors.New("config takes no arguments")
 	}
 	if !*list {
+		if *configPath != "" {
+			return false, errors.New("config prints the defaults: use -config only with -checks")
+		}
 		_, err := os.Stdout.Write(defaultConfig)
 		return true, err
 	}

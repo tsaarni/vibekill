@@ -137,7 +137,6 @@ check/deps may import
 
 check/deps may be imported by
   cmd/vibekill  .vibekill.yaml:6 (cmd/vibekill)
-  any directory that no rule covers
 ```
 
 With two directories, it says whether the first may import the second. The exit code is 1 if it may not:

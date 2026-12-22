@@ -260,6 +260,10 @@ func TestPrintDir(t *testing.T) {
 		"",
 	})
 	check(t, printDeps(t, dir, typescript.New(), "missing"), []string{""})
+	write(t, dir, map[string]string{"app/[id]/page.ts": "export const page = 1;\n"})
+	if got := printDeps(t, dir, typescript.New(), "app/[id]"); got[0] != "[typescript] app/[id]" {
+		t.Errorf("a directory with brackets is not found: %q", got)
+	}
 }
 
 // printDeps writes the dependencies of only in the repository dir with

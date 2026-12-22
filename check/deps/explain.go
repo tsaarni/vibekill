@@ -8,29 +8,58 @@ import (
 	"io"
 	"maps"
 	"slices"
+
+	"github.com/tsaarni/vibekill"
 )
 
-// Explain writes to w what the files directly in dir may import, and which
-// directories may import them, each with the rule that says so. It uses only
-// the rules, so dir need not exist. dir is relative to root, the root of the
-// repository, and has slashes. Outside git, the directories that may import
-// dir are not known. It returns an error if two rules are for dir and neither
-// is more specific.
-func (rs Rules) Explain(w io.Writer, root, dir string) error {
+// Dirs returns a check that adds to dirs the directories that the dependency
+// checks see, relative to root. The check reports no findings.
+func Dirs(dirs map[string]bool, root string) vibekill.Check {
+	return vibekill.Check{
+		Name: "dependency-dirs",
+		Repo: true,
+		Run: func(p *vibekill.Pass) {
+			for dir := range newGraph(p.Files, root).files {
+				dirs[dir] = true
+			}
+		},
+	}
+}
+
+// Explain writes to w what the files directly in dir may import, and which of
+// dirs may import them, each with the rule that says so. The directories are
+// relative to the repository root, with slashes, and dirs is from Dirs. dir
+// need not be one of them. It returns an error if two rules are for dir and
+// neither is more specific.
+func (rs Rules) Explain(w io.Writer, dirs map[string]bool, dir string) error {
 	names := split(dir)
 	rules, err := rs.decide(names)
 	if err != nil {
 		return err
 	}
+	// The other directories of the same rule may import dir and be imported.
+	var rest []string
+	if len(rules) > 0 {
+		for other := range dirs {
+			if other != dir && rs.samePlace(rules[0], names, split(other)) {
+				rest = []string{"  other directories in " + rules[0].place(names), rules[0].cite()}
+				break
+			}
+		}
+	}
+
 	var t table
 	may := allowed(rules, names)
 	switch {
 	case len(rules) == 0:
 		t.row(dir + " may import any directory: no rule covers it")
-	case len(may) == 0:
+	case len(may) == 0 && rest == nil:
 		t.row(fmt.Sprintf("%s may import nothing: %s", dir, rules[0].cite()))
 	default:
 		t.row(dir + " may import")
+		if rest != nil {
+			t.row(rest...)
+		}
 		listed := map[string]bool{}
 		for _, m := range may {
 			if !listed[m.String()] {
@@ -41,11 +70,16 @@ func (rs Rules) Explain(w io.Writer, root, dir string) error {
 	}
 
 	t.row("\n" + dir + " may be imported by")
-	dirs, inGit := gitDirs(root)
-	if !inGit {
-		t.row("  not known outside a git repository")
-	} else {
-		rs.importers(&t, names, rules, dirs)
+	importers, free := rs.importers(names, rules, dirs)
+	if rest != nil {
+		t.row(rest...)
+	}
+	t = append(t, importers...)
+	if len(free) > 0 {
+		t.row("  directories that no rule covers: " + list(free, maxGroup))
+	}
+	if rest == nil && len(importers)+len(free) == 0 {
+		t.row("  nothing")
 	}
 
 	var parts table
@@ -62,22 +96,21 @@ func (rs Rules) Explain(w io.Writer, root, dir string) error {
 	return nil
 }
 
-// importers adds to t the directories that may import dir, one row for each
-// place of a rule. rules decide for dir, and dirs is from gitDirs.
-func (rs Rules) importers(t *table, dir []string, rules []Rule, dirs map[string]bool) {
+// importers returns a row for each place of a rule that may import dir, and
+// the other directories of dirs that no rule covers, which may import it too.
+// rules decide for dir, and their own place is left out.
+func (rs Rules) importers(dir []string, rules []Rule, dirs map[string]bool) (rows table, free []string) {
 	listed := map[string]bool{}
-	free := false
 	for _, name := range slices.Sorted(maps.Keys(dirs)) {
-		if !dirs[name] {
-			continue
-		}
 		from := split(name)
 		theirs, tied := rs.chain(from)
 		if len(tied) > 0 {
 			continue
 		}
 		if len(theirs) == 0 {
-			free = true
+			if !slices.Equal(from, dir) {
+				free = append(free, name)
+			}
 			continue
 		}
 		place := theirs[0].place(from)
@@ -87,21 +120,16 @@ func (rs Rules) importers(t *table, dir []string, rules []Rule, dirs map[string]
 		may := allowed(theirs, from)
 		if i := slices.IndexFunc(may, func(m permission) bool { return m.contains(dir) }); i >= 0 {
 			listed[place] = true
-			t.row("  "+place, may[i].by.cite())
+			rows.row("  "+place, may[i].by.cite())
 		}
 	}
-	switch {
-	case free:
-		t.row("  any directory that no rule covers")
-	case len(listed) == 0:
-		t.row("  nothing")
-	}
+	return rows, free
 }
 
 // ExplainImport writes to w whether files directly in from may import those
 // directly in to, and the rule that decides. It returns whether they may, or
 // an error if two rules are for from and neither is more specific. The
-// directories are as in Explain.
+// directories are relative to the repository root and need not exist.
 func (rs Rules) ExplainImport(w io.Writer, from, to string) (bool, error) {
 	dir, target := split(from), split(to)
 	rules, err := rs.decide(dir)

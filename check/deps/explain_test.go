@@ -12,19 +12,13 @@ src features/checkout: ... payments
 src ui:
 src payments: ui/api`
 
-// TestExplain checks the inherited rules, the importers and a directory that
-// no rule covers.
+// TestExplain checks the inherited rules, the importers, the other directories
+// of the same rule and a directory that no rule covers.
 func TestExplain(t *testing.T) {
-	dir := t.TempDir()
-	write(t, dir, map[string]string{
-		"src/app/a.ts":               "",
-		"src/features/cart/a.ts":     "",
-		"src/features/checkout/x.ts": "",
-		"src/payments/a.ts":          "",
-		"src/ui/a.ts":                "",
-		"src/ui/api/a.ts":            "",
-	})
-	commit(t, dir)
+	dirs := map[string]bool{}
+	for _, d := range strings.Fields("scripts src/app src/features/cart src/features/checkout src/payments src/ui src/ui/api") {
+		dirs[d] = true
+	}
 	for name, want := range map[string][]string{
 		"src/features/checkout": {
 			"src/features/checkout may import",
@@ -33,20 +27,33 @@ func TestExplain(t *testing.T) {
 			"",
 			"src/features/checkout may be imported by",
 			"  src/app       .vibekill.yaml:1 (src/app)",
+			"  directories that no rule covers: scripts",
 		},
-		"src/ui": {
-			"src/ui may import nothing: .vibekill.yaml:4 (src/ui)",
+		"src/payments": {
+			"src/payments may import",
+			"  src/ui/api             .vibekill.yaml:5 (src/payments)",
 			"",
-			"src/ui may be imported by",
-			"  src/app                .vibekill.yaml:1 (src/app)",
-			"  src/features/cart      .vibekill.yaml:2 (src/features/*)",
-			"  src/features/checkout  .vibekill.yaml:2 (src/features/*)",
+			"src/payments may be imported by",
+			"  src/features/checkout  .vibekill.yaml:3 (src/features/checkout)",
+			"  directories that no rule covers: scripts",
+		},
+		"src/ui/api": {
+			"src/ui/api may import",
+			"  other directories in src/ui  .vibekill.yaml:4 (src/ui)",
+			"",
+			"src/ui/api may be imported by",
+			"  other directories in src/ui  .vibekill.yaml:4 (src/ui)",
+			"  src/app                      .vibekill.yaml:1 (src/app)",
+			"  src/features/cart            .vibekill.yaml:2 (src/features/*)",
+			"  src/features/checkout        .vibekill.yaml:2 (src/features/*)",
+			"  src/payments                 .vibekill.yaml:5 (src/payments)",
+			"  directories that no rule covers: scripts",
 		},
 		"src/features": {
 			"src/features may import any directory: no rule covers it",
 			"",
 			"src/features may be imported by",
-			"  nothing",
+			"  directories that no rule covers: scripts",
 			"",
 			"other rules cover these directories in src/features",
 			"  src/features/*         .vibekill.yaml:2 (src/features/*)",
@@ -55,7 +62,7 @@ func TestExplain(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			var b strings.Builder
-			if err := rules(webRules).Explain(&b, dir, name); err != nil {
+			if err := rules(webRules).Explain(&b, dirs, name); err != nil {
 				t.Fatal(err)
 			}
 			check(t, strings.Split(strings.TrimSuffix(b.String(), "\n"), "\n"), want)

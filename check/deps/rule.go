@@ -311,11 +311,11 @@ func report(p *vibekill.Pass, g *graph, rule Rule, from, to string, may []permis
 // under root, whatever part of the tree the run checks, and no directory of
 // the run, which can be one that git ignores. Outside git it does nothing.
 func (rs Rules) checkPaths(p *vibekill.Pass, g *graph, root string) {
-	tracked, inGit := gitDirs(root)
+	dirs, inGit := gitDirs(root)
 	if !inGit {
 		return
 	}
-	dirs := slices.AppendSeq(slices.Collect(maps.Keys(tracked)), maps.Keys(g.files))
+	dirs = slices.AppendSeq(dirs, maps.Keys(g.files))
 	missing := func(t tree) bool {
 		return !slices.ContainsFunc(dirs, func(dir string) bool { return t.contains(split(dir)) })
 	}
@@ -408,27 +408,21 @@ func (rs Rules) outermost(dir []string, n int) string {
 }
 
 // gitDirs returns the directories under root of the files that git tracks or
-// would add, relative to root with slashes, with "." for root. The value of a
-// directory is false if it has files only in subdirectories. It reports false
-// if root is not in a git work tree.
-func gitDirs(root string) (map[string]bool, bool) {
+// would add, relative to root with slashes, with "." for root. It reports
+// false if root is not in a git work tree.
+func gitDirs(root string) ([]string, bool) {
 	out, err := git.Run("-C", root, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
 	if err != nil {
 		return nil, false
 	}
-	dirs := map[string]bool{".": false}
+	seen := map[string]bool{".": true}
 	for _, name := range strings.Split(string(out), "\x00") {
 		if name == "" {
 			continue
 		}
-		own := path.Dir(name)
-		for dir := own; ; dir = path.Dir(dir) {
-			if _, ok := dirs[dir]; ok {
-				break
-			}
-			dirs[dir] = false
+		for dir := path.Dir(name); !seen[dir]; dir = path.Dir(dir) {
+			seen[dir] = true
 		}
-		dirs[own] = true
 	}
-	return dirs, true
+	return slices.Sorted(maps.Keys(seen)), true
 }

@@ -83,14 +83,14 @@ func (es edges) add(other string, sites []site, uses []use) {
 // printDir writes the dependencies to and from dir, which stands for all the
 // files in it and its subdirectories.
 func (g *graph) printDir(w io.Writer, lang, dir string) {
-	whole := tree{names: split(dir)}
+	contains := func(d string) bool { return d == dir || strings.HasPrefix(d, dir+"/") }
 	imports, importedBy, libraries := edges{}, edges{}, edges{}
 	found := false
 	for _, from := range slices.Sorted(maps.Keys(g.files)) {
-		inside := whole.contains(split(from))
+		inside := contains(from)
 		found = found || inside
 		for _, to := range g.targets(from) {
-			if whole.contains(split(to)) == inside {
+			if contains(to) == inside {
 				continue
 			}
 			if inside {
