@@ -90,10 +90,10 @@ settings:
 ```
 
 - A line covers a directory with everything inside it, until a more specific line. Imports inside the directory of one line are not checked.
-- `...` adds what the next less specific line for the directory allows. Without `...`, a line allows only what it lists.
+- `...` adds what the next less specific line for the directory allows, and so on if that line has `...` too. Without `...`, a line allows only what it lists.
 - `*` is any directory name, and each directory that matches is on its own. With `features/*: [ui]`, each feature may import `ui`, but no other feature.
 - Paths are relative to the section. A path that starts with `/`, such as `/src/log`, is relative to the repository root.
-- `.` is the files directly in the section, without its subdirectories. As a section, `.` is the repository root.
+- `.` is the files directly in the section, without its subdirectories. As a section, `.` is the repository root. From any section, `/.` is the files directly in the root.
 - The rules are only about directories of the repository. Imports of libraries and of the standard library are not checked, and neither are test files.
 
 `dependency-rule` reports imports that the rules do not allow, and paths in the rules that match no directory. `unlisted-dir` uses the same rules, and reports directories in a section that have no line in it. They may be left out, such as to start with a part of a large project, and then the section does not check what they import. A listed directory still cannot import them without permission.
@@ -154,7 +154,7 @@ To write the import rules of a project:
 
 1. Run `vibekill -deps`. The levels are a starting point: a directory should import only from lower levels.
 2. Write the `imports` of `dependency-rule` in `.vibekill.yaml`, with a comment where a rule is not obvious.
-3. Run `vibekill -v` to see the imports that break the rules now. Change the code, or judge an intended exception with `-judge`.
+3. Run `vibekill -v` to see the imports that break the rules now. Change the code, or allow an intended exception with a line for the directory that needs it, such as `cart/legacy: [..., db]`. `-judge` is only for hints.
 4. From then on, `vibekill -diff` in the build reports new imports that break the rules, and `dependency-cycle` reports cycles that are new or grow.
 
 ### Judging hints

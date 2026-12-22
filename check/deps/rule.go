@@ -188,8 +188,24 @@ func (rs Rules) of(dir []string) []Rule {
 	return out
 }
 
+// chain returns the rules that decide for the directory dir: the most specific
+// one, and while a rule has "...", the next one. If two of them are for the
+// same directory and neither is more specific, it returns the two as tied.
+func (rs Rules) chain(dir []string) (rules, tied []Rule) {
+	all := rs.of(dir)
+	for i, r := range all {
+		if i+1 < len(all) && r.covers().compare(all[i+1].covers()) == 0 {
+			return nil, all[i : i+2]
+		}
+		if !slices.Contains(r.Imports, inherit) {
+			return all[:i+1], nil
+		}
+	}
+	return all, nil
+}
+
 // allowed returns the trees that files in dir may import by rules, the rules
-// for dir with the most specific first.
+// that decide for dir.
 func allowed(rules []Rule, dir []string) []tree {
 	var out []tree
 	for _, r := range rules {
@@ -197,9 +213,6 @@ func allowed(rules []Rule, dir []string) []tree {
 			if im != inherit {
 				out = append(out, r.target(im, dir))
 			}
-		}
-		if !slices.Contains(r.Imports, inherit) {
-			break
 		}
 	}
 	return out
@@ -219,16 +232,20 @@ func (rs Rules) check(p *vibekill.Pass, root string) {
 		return
 	}
 	g := newGraph(p.Files, root)
+	reported := map[string]bool{}
 	for _, from := range slices.Sorted(maps.Keys(g.files)) {
 		dir := split(from)
-		rules := rs.of(dir)
-		if len(rules) == 0 {
+		rules, tied := rs.chain(dir)
+		if len(tied) > 0 {
+			a, b, both := tied[0], tied[1], tied[0].place(dir)
+			if !reported[both] {
+				reported[both] = true
+				p.ReportAbout(b.At, vibekill.Ref{Name: "rules for " + both},
+					"%s and %s at line %d are both for %s: add a line for %s", b.covers(), a.covers(), a.At.Start.Line, both, both)
+			}
 			continue
 		}
-		if len(rules) > 1 && rules[0].covers().compare(rules[1].covers()) == 0 {
-			a, b := rules[0], rules[1]
-			p.ReportAbout(b.At, vibekill.Ref{Name: "rules " + a.covers().String() + " " + b.covers().String()},
-				"%s and %s at line %d are both for %s: add a line for %s", b.covers(), a.covers(), a.At.Start.Line, from, from)
+		if len(rules) == 0 {
 			continue
 		}
 		may := allowed(rules, dir)
@@ -335,14 +352,16 @@ func (rs Rules) withoutRule(g *graph) map[string]map[string]*vibekill.File {
 	out := map[string]map[string]*vibekill.File{}
 	for _, name := range slices.Sorted(maps.Keys(g.files)) {
 		dir := split(name)
-		section, depth := "", -1
+		section := ""
+		var in tree
 		for _, r := range rs {
-			if s := split(r.Section); len(s) > depth && (tree{names: s}).contains(dir) {
-				section, depth = r.Section, len(s)
+			if t := (tree{names: split(r.Section)}); t.contains(dir) && (section == "" || t.compare(in) < 0) {
+				section, in = r.Section, t
 			}
 		}
+		depth := len(in.names)
 		rules := rs.of(dir)
-		if depth < 0 || len(rules) > 0 && (rules[0].Section == section || len(dir) == depth) {
+		if section == "" || len(rules) > 0 && (len(rules[0].covers().names) > depth || len(dir) == depth) {
 			continue
 		}
 		if out[section] == nil {

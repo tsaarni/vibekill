@@ -120,7 +120,8 @@ settings:
   #
   #   *          any directory name, each on its own: features/*: [ui]
   #   /src/log   a path from the repository root, to import from outside the section
-  #   .          the files directly in the section, without its subdirectories
+  #   .          the files directly in the section, without its subdirectories;
+  #              /. is the files directly in the repository root
 
 # Other checks and settings for some directories or languages, applied over
 # the top level in order:

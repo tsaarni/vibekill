@@ -113,8 +113,12 @@ func TestOverrideErrors(t *testing.T) {
 		{"bad level", "overrides:\n  - paths: [a]\n    checks: {doc: warn}", "line 3: check doc: \"warn\" is not error, hint or off"},
 		{"repo setting", "overrides:\n  - paths: [a]\n    settings: {copied-block: {lines: 9}}", "line 3: copied-block compares files across directories"},
 		{"imports in override", "overrides:\n  - paths: [a]\n    settings:\n      dependency-rule: {imports: {a: {b: []}}}", "line 4: dependency-rule compares files across directories"},
-		{"import rule without list", "settings:\n  dependency-rule:\n    imports:\n      src:\n        web:", "line 5: web needs a list of directories"},
-		{"import rule with a name", "settings:\n  dependency-rule:\n    imports:\n      src:\n        web: ui", "line 5: cannot unmarshal"},
+		{"import rule without list", "settings:\n  dependency-rule:\n    imports:\n      src:\n        web:", "line 5: web needs a list of directories, such as [ui], or []"},
+		{"import rule with a name", "settings:\n  dependency-rule:\n    imports:\n      src:\n        web: ui", "line 5: web needs a list of directories"},
+		{"import rule with a nested list", "settings:\n  dependency-rule:\n    imports:\n      src:\n        web: [[ui]]", "line 5: web needs a list of directories"},
+		{"imports without section", "settings:\n  dependency-rule:\n    imports:\n      src/web: [ui]", "line 4: section src/web needs a line for each directory in it, such as web: [ui]"},
+		{"empty import section", "settings:\n  dependency-rule:\n    imports:\n      src:", "line 4: section src needs a line"},
+		{"imports with a list", "settings:\n  dependency-rule:\n    imports: [src]", "line 3: imports needs sections"},
 		{"import rule twice", "settings:\n  dependency-rule:\n    imports:\n      src:\n        web: []\n        web: [ui]", "line 6: mapping key \"web\" already defined at line 5"},
 		{"import rule with a bad path", "settings:\n  dependency-rule:\n    imports:\n      src:\n        web: [../ui]", "line 5: \"../ui\" is not a path"},
 	}
@@ -162,6 +166,28 @@ func TestLoadFromRoot(t *testing.T) {
 	}
 	if got := cfg.at(golang.New(), "svc/api").Checks["doc"]; got != "off" {
 		t.Errorf("doc in svc/api = %q, want off from the override", got)
+	}
+}
+
+// TestImportRulesAlias checks that YAML aliases stand for what they name.
+func TestImportRulesAlias(t *testing.T) {
+	cfg, err := loadYAML(t, `settings:
+  dependency-rule:
+    imports:
+      src/a: &same
+        web: &common [log]
+        cart: *common
+      src/b: *same
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, r := range cfg.Settings.Deps.Imports {
+		got = append(got, fmt.Sprint(r.Section, " ", r.Dir, " ", r.Imports))
+	}
+	if want := []string{"src/a web [log]", "src/a cart [log]", "src/b web [log]", "src/b cart [log]"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
 

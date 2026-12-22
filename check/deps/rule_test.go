@@ -150,6 +150,16 @@ func TestRuleAmbiguous(t *testing.T) {
 	check(t, run(t, dir, typescript.New(), "dependency-rule", rs, nil), []string{
 		".vibekill.yaml:2: src/a/* and src/*/api at line 1 are both for src/a/api: add a line for src/a/api (dependency-rule)",
 	})
+
+	// The two rules can also be reached through "...", from two directories.
+	write(t, dir, map[string]string{
+		"src/a/api/sub/x.ts":      "export const x = 1;\n",
+		"src/a/api/sub/deep/y.ts": "export const y = 1;\n",
+	})
+	rs = rules("src */api:\nsrc a/*:\nsrc/a/api .:\nsrc/a/api sub: ...")
+	check(t, run(t, dir, typescript.New(), "dependency-rule", rs, nil), []string{
+		".vibekill.yaml:2: src/a/* and src/*/api at line 1 are both for src/a/api: add a line for src/a/api (dependency-rule)",
+	})
 }
 
 // TestUnlistedDir checks that directories without a rule in the innermost
@@ -174,6 +184,19 @@ func TestUnlistedDir(t *testing.T) {
 	check(t, run(t, dir, typescript.New(), "unlisted-dir", rs, changedSinceHEAD(t)), []string{
 		"src/web/new/n.ts:1:1: 1 directory has no line in section src/web of the import rules: src/web/new (unlisted-dir)",
 	})
+}
+
+// TestUnlistedDirCovered checks that a directory is not reported when a rule
+// of another section covers a path inside the innermost section.
+func TestUnlistedDirCovered(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, map[string]string{
+		"modules/orders/billing/b.ts": "export const b = 1;\n",
+		"web/features/cart/c.ts":      "export const c = 1;\n",
+		"web/features/checkout/c.ts":  "export const c = 1;\n",
+	})
+	rs := rules("modules/* api:\nmodules/orders billing:\nweb features/*:\nweb/features checkout: ...")
+	check(t, run(t, dir, typescript.New(), "unlisted-dir", rs, nil), nil)
 }
 
 func TestRulesValidate(t *testing.T) {

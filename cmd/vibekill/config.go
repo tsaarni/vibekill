@@ -225,25 +225,40 @@ type importRules deps.Rules
 // UnmarshalYAML decodes the sections, with the lines of each rule, which
 // findings cite.
 func (rs *importRules) UnmarshalYAML(n *yaml.Node) error {
-	// This rejects duplicate keys and values of a wrong type with their lines.
-	var typed map[string]map[string][]string
-	if err := n.Decode(&typed); err != nil {
-		return err
-	}
 	*rs = nil
+	if n.Kind != yaml.MappingNode {
+		return fmt.Errorf("line %d: imports needs sections, such as src: {web: [ui]}", n.Line)
+	}
 	for i := 0; i+1 < len(n.Content); i += 2 {
-		section, dirs := n.Content[i], n.Content[i+1]
+		section, dirs := n.Content[i], target(n.Content[i+1])
+		if dirs.Kind != yaml.MappingNode || len(dirs.Content) == 0 {
+			return fmt.Errorf("line %d: section %s needs a line for each directory in it, such as web: [ui]", section.Line, section.Value)
+		}
 		for j := 0; j+1 < len(dirs.Content); j += 2 {
-			dir, list := dirs.Content[j], dirs.Content[j+1]
-			if list.Kind != yaml.SequenceNode && list.Kind != yaml.AliasNode {
-				return fmt.Errorf("line %d: %s needs a list of directories, or [] if it may import nothing", dir.Line, dir.Value)
+			dir, list := dirs.Content[j], target(dirs.Content[j+1])
+			r := deps.Rule{Section: section.Value, Dir: dir.Value, At: span(list, "")}
+			if list.Kind != yaml.SequenceNode || slices.ContainsFunc(list.Content, func(im *yaml.Node) bool { return target(im).Kind != yaml.ScalarNode }) {
+				return fmt.Errorf("line %d: %s needs a list of directories, such as [ui], or [] if it may import nothing", dir.Line, dir.Value)
 			}
-			at := span(list, "")
-			at.Start.Line = dir.Line
-			*rs = append(*rs, deps.Rule{Section: section.Value, Dir: dir.Value, Imports: typed[section.Value][dir.Value], At: at})
+			for _, im := range list.Content {
+				r.Imports = append(r.Imports, target(im).Value)
+			}
+			r.At.Start.Line = dir.Line
+			r.At.End.Line = max(r.At.End.Line, dir.Line)
+			*rs = append(*rs, r)
 		}
 	}
-	return nil
+	// This rejects duplicate keys with their lines.
+	var typed map[string]map[string][]string
+	return n.Decode(&typed)
+}
+
+// target returns the node that n stands for, if n is an alias, or else n.
+func target(n *yaml.Node) *yaml.Node {
+	if n.Kind == yaml.AliasNode {
+		return n.Alias
+	}
+	return n
 }
 
 // span returns the lines of n in the config file at name, from the line where
