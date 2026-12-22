@@ -6,7 +6,8 @@
 //	vibekill <command> [flags] [arguments]
 //
 // Without a command, it lists the commands. The exit code is 1 if a check set
-// to error finds something, 2 on errors.
+// to error finds something or explain finds that an import is not allowed, and
+// 2 on errors.
 package main
 
 import (

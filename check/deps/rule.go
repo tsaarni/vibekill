@@ -204,14 +204,21 @@ func (rs Rules) chain(dir []string) (rules, tied []Rule) {
 	return all, nil
 }
 
-// allowed returns the trees that files in dir may import by rules, the rules
-// that decide for dir.
-func allowed(rules []Rule, dir []string) []tree {
-	var out []tree
+// permission is a tree that a directory may import, and the rule that lists
+// it.
+type permission struct {
+	tree
+	by Rule
+}
+
+// allowed returns what files in dir may import by rules, the rules that
+// decide for dir.
+func allowed(rules []Rule, dir []string) []permission {
+	var out []permission
 	for _, r := range rules {
 		for _, im := range r.Imports {
 			if im != inherit {
-				out = append(out, r.target(im, dir))
+				out = append(out, permission{r.target(im, dir), r})
 			}
 		}
 	}
@@ -223,6 +230,13 @@ func allowed(rules []Rule, dir []string) []tree {
 func (r Rule) place(dir []string) string {
 	t := r.covers()
 	return tree{dir[:len(t.names)], t.own}.String()
+}
+
+// samePlace reports whether r, the most specific rule for the directory from,
+// also decides for to with the same place.
+func (rs Rules) samePlace(r Rule, from, to []string) bool {
+	other := rs.of(to)
+	return len(other) > 0 && other[0].place(to) == r.place(from)
 }
 
 // check reports the imports of the files of p that the rules do not allow, two
@@ -251,10 +265,10 @@ func (rs Rules) check(p *vibekill.Pass, root string) {
 		may := allowed(rules, dir)
 		for _, to := range g.targets(from) {
 			target := split(to)
-			if other := rs.of(target); len(other) > 0 && other[0].place(target) == rules[0].place(dir) {
+			if rs.samePlace(rules[0], dir, target) {
 				continue
 			}
-			if !slices.ContainsFunc(may, func(t tree) bool { return t.contains(target) }) {
+			if !slices.ContainsFunc(may, func(m permission) bool { return m.contains(target) }) {
 				report(p, g, rules[0], from, to, may)
 			}
 		}
@@ -262,9 +276,21 @@ func (rs Rules) check(p *vibekill.Pass, root string) {
 	rs.checkPaths(p, g, root)
 }
 
+// names lists the directories of may, or says "nothing" for none.
+func names(may []permission) string {
+	if len(may) == 0 {
+		return "nothing"
+	}
+	all := make([]string, len(may))
+	for i, m := range may {
+		all[i] = m.String()
+	}
+	return strings.Join(all, ", ")
+}
+
 // report adds the finding that from imports to against rule, at the import
 // that the change touched, or else the first one.
-func report(p *vibekill.Pass, g *graph, rule Rule, from, to string, may []tree) {
+func report(p *vibekill.Pass, g *graph, rule Rule, from, to string, may []permission) {
 	sites := g.sites(from, to)
 	at := sites[0]
 	if p.Changed != nil {
@@ -273,15 +299,7 @@ func report(p *vibekill.Pass, g *graph, rule Rule, from, to string, may []tree) 
 		}
 	}
 	d := dependency{from: from, to: to, uses: g.uses(from, to)}
-	names := "nothing"
-	if len(may) > 0 {
-		all := make([]string, len(may))
-		for i, t := range may {
-			all[i] = t.String()
-		}
-		names = strings.Join(all, ", ")
-	}
-	lines := []string{fmt.Sprintf("rule: %s: %s may import %s", rule.At.Start, rule.place(split(from)), names)}
+	lines := []string{fmt.Sprintf("rule: %s: %s may import %s", rule.At.Start, rule.place(split(from)), names(may))}
 	if len(d.uses) > 0 {
 		lines = append(lines, "uses: "+list(d.uses, maxUses))
 	}
@@ -293,11 +311,11 @@ func report(p *vibekill.Pass, g *graph, rule Rule, from, to string, may []tree) 
 // under root, whatever part of the tree the run checks, and no directory of
 // the run, which can be one that git ignores. Outside git it does nothing.
 func (rs Rules) checkPaths(p *vibekill.Pass, g *graph, root string) {
-	dirs, inGit := gitDirs(root)
+	tracked, inGit := gitDirs(root)
 	if !inGit {
 		return
 	}
-	dirs = slices.AppendSeq(dirs, maps.Keys(g.files))
+	dirs := slices.AppendSeq(slices.Collect(maps.Keys(tracked)), maps.Keys(g.files))
 	missing := func(t tree) bool {
 		return !slices.ContainsFunc(dirs, func(dir string) bool { return t.contains(split(dir)) })
 	}
@@ -390,21 +408,27 @@ func (rs Rules) outermost(dir []string, n int) string {
 }
 
 // gitDirs returns the directories under root of the files that git tracks or
-// would add, relative to root with slashes, with "." for root. It reports
-// false if root is not in a git work tree.
-func gitDirs(root string) ([]string, bool) {
+// would add, relative to root with slashes, with "." for root. The value of a
+// directory is false if it has files only in subdirectories. It reports false
+// if root is not in a git work tree.
+func gitDirs(root string) (map[string]bool, bool) {
 	out, err := git.Run("-C", root, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
 	if err != nil {
 		return nil, false
 	}
-	seen := map[string]bool{".": true}
+	dirs := map[string]bool{".": false}
 	for _, name := range strings.Split(string(out), "\x00") {
 		if name == "" {
 			continue
 		}
-		for dir := path.Dir(name); !seen[dir]; dir = path.Dir(dir) {
-			seen[dir] = true
+		own := path.Dir(name)
+		for dir := own; ; dir = path.Dir(dir) {
+			if _, ok := dirs[dir]; ok {
+				break
+			}
+			dirs[dir] = false
 		}
+		dirs[own] = true
 	}
-	return slices.Sorted(maps.Keys(seen)), true
+	return dirs, true
 }

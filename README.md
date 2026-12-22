@@ -46,6 +46,7 @@ Errors make the exit code 1. `vibekill check -mark` hides the findings that exis
 |---|---|
 | `vibekill check` | Finds problems. |
 | `vibekill deps` | Shows which directories import which. |
+| `vibekill explain` | Shows which imports the rules allow. |
 | `vibekill judge` | Accepts a hint that is wrong. |
 | `vibekill config` | Shows the default configuration. |
 
@@ -124,6 +125,27 @@ settings:
         check/deps: [..., internal/git]
         .: [internal/git]
         internal/git: []
+```
+
+`vibekill explain` shows what the rules say about one directory, with the line of each rule. The directory need not exist yet:
+
+```text
+$ vibekill explain check/deps
+check/deps may import
+  internal/git  .vibekill.yaml:13 (check/deps)
+  .             .vibekill.yaml:12 (check/*)
+
+check/deps may be imported by
+  cmd/vibekill  .vibekill.yaml:6 (cmd/vibekill)
+  any directory that no rule covers
+```
+
+With two directories, it says whether the first may import the second. The exit code is 1 if it may not:
+
+```text
+$ vibekill explain check/deps lang/golang
+no: check/deps may import internal/git, .
+    .vibekill.yaml:13 (check/deps)
 ```
 
 To find the structure of a project, `vibekill deps` prints the dependencies that these checks see. It sorts the directories by level: a directory depends only on directories at lower levels, so directories at one level never depend on each other. For each dependency, it shows the number of files that import and the names they use, with the names that the most files use first. Then it lists the external libraries with the directories that use them. For vibekill, shortened:

@@ -28,3 +28,4 @@ A level is the current order of the code, not a problem.
 - Write rules from the intended design. A rule copied from today's graph protects nothing.
 - Give each directory only the imports it needs, and a permission as far in as possible.
 - Prove that each rule fires: add a violating import in a scratch copy and run `vibekill check -v` there.
+- Check a rule with `vibekill explain <dir>`, which shows what the directory may import and what may import it.

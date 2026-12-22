@@ -34,6 +34,8 @@ var commands = []command{
 		"Checks the code in each dir and its subdirectories, by default the current one.\nThe exit code is 1 if a check set to error finds something.", runCheck},
 	{"deps", "[flags] [dir]", "show which directories import which",
 		"Shows the dependencies between all directories of the repository. With dir, shows what\nthe files in it and its subdirectories import, and which directories import them.\nImports of test files are left out.", runDeps},
+	{"explain", "[flags] <dir> [<imported dir>]", "show which imports the rules allow",
+		"Shows what the import rules let the files directly in dir import, and which directories may\nimport them, with the line of each rule. With two directories, says whether the first may\nimport the second. The exit code is 1 if it may not.", runExplain},
 	{"judge", "[flags] [file:line:check] [dir...]", "accept a hint that is wrong",
 		"Records the hint at file:line as a false positive, with -reason. The judgments are in\n" + judgedFile + " at the repository root, without line numbers. Delete a line there to show\nthe hint again. Each dir is what to check for hints, by default the current one.", runJudge},
 	{"config", "[flags]", "show the default configuration",
@@ -164,6 +166,41 @@ func runDeps(fs *flag.FlagSet, args []string) (bool, error) {
 	}
 	_, err = out.WriteTo(os.Stdout)
 	return true, err
+}
+
+func runExplain(fs *flag.FlagSet, args []string) (bool, error) {
+	configPath := configFlag(fs)
+	args, err := parse(fs, args)
+	if err != nil {
+		return false, err
+	}
+	if len(args) != 1 && len(args) != 2 {
+		return false, errors.New("explain takes one or two directories")
+	}
+	root := repoRoot()
+	cfg, err := load(*configPath, root)
+	if err != nil {
+		return false, err
+	}
+	rules := deps.Rules(cfg.Settings.Deps.Imports)
+	if len(rules) == 0 {
+		return false, errors.New("the configuration has no import rules, so any directory may import any other")
+	}
+	var dirs []string
+	for _, dir := range roots(args) {
+		rel, err := repoDir(dir, root)
+		if err != nil {
+			return false, err
+		}
+		if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+			fmt.Fprintf(os.Stderr, "note: %s is not a directory now\n", dir)
+		}
+		dirs = append(dirs, rel)
+	}
+	if len(dirs) == 2 {
+		return rules.ExplainImport(os.Stdout, dirs[0], dirs[1])
+	}
+	return true, rules.Explain(os.Stdout, root, dirs[0])
 }
 
 // repoDir returns dir relative to the repository at root, or an error if it
