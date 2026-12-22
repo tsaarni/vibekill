@@ -117,6 +117,26 @@ func TestCycleGroup(t *testing.T) {
 		"a/a.ts:1:10: a depends on b, which depends back on it: break the cycle at this dependency (dependency-cycle)",
 		"\tcycle: a -> b (1 file) -> a (1 file)",
 		"\tgroup: 3 directories depend on each other: a, b, c",
+		"\twithout it: no group is left",
+		"\tuses: b (b/b.ts:3)",
+		"\tfix: move b from b to a directory that depends on none of the cycle, or let the caller pass it in",
+	})
+}
+
+// TestCycleGroupLeft checks that a finding says how large a group is left
+// without the dependency it reports.
+func TestCycleGroupLeft(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, map[string]string{
+		"a/a.ts": "import { b } from '../b/b';\nexport const a = () => b();\n",
+		"b/b.ts": "import { a } from '../a/a';\nimport { c } from '../c/c';\nexport const b = () => a() + c();\n",
+		"c/c.ts": "import { b } from '../b/b';\nexport const c = () => b();\n",
+	})
+	check(t, run(t, dir, typescript.New(), "dependency-cycle", deps.Config{}, nil), []string{
+		"a/a.ts:1:10: a depends on b, which depends back on it: break the cycle at this dependency (dependency-cycle)",
+		"\tcycle: a -> b (1 file) -> a (1 file)",
+		"\tgroup: 3 directories depend on each other: a, b, c",
+		"\twithout it: the largest group left has 2 of the 3 directories",
 		"\tuses: b (b/b.ts:3)",
 		"\tfix: move b from b to a directory that depends on none of the cycle, or let the caller pass it in",
 	})

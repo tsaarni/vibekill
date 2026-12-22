@@ -190,10 +190,31 @@ func (g *graph) targets(dir string) []string {
 }
 
 // groups returns the groups of two or more directories that depend on each
-// other, directly or through other directories. These are the strongly
-// connected components of the graph, found with Tarjan's algorithm. Each
-// group is sorted, and the groups are sorted by their first directory.
+// other, directly or through other directories. Each group is sorted, and the
+// groups are sorted by their first directory.
 func (g *graph) groups() [][]string {
+	return components(slices.Sorted(maps.Keys(g.files)), g.targets)
+}
+
+// largestWithout returns the number of directories in the largest group that
+// is left of group without the dependency d, or 0 if none is left.
+func (g *graph) largestWithout(group []string, d dependency) int {
+	largest := 0
+	for _, left := range components(group, func(dir string) []string {
+		return slices.DeleteFunc(g.targets(dir), func(to string) bool {
+			return !slices.Contains(group, to) || dir == d.from && to == d.to
+		})
+	}) {
+		largest = max(largest, len(left))
+	}
+	return largest
+}
+
+// components returns the strongly connected components of two or more of
+// the nodes and the edges that targets returns, found with Tarjan's
+// algorithm. Each component is sorted, and the components are sorted by
+// their first node.
+func components(nodes []string, targets func(string) []string) [][]string {
 	index, low := map[string]int{}, map[string]int{}
 	onStack := map[string]bool{}
 	var stack []string
@@ -203,7 +224,7 @@ func (g *graph) groups() [][]string {
 		index[v], low[v] = len(index), len(index)
 		stack = append(stack, v)
 		onStack[v] = true
-		for _, w := range g.targets(v) {
+		for _, w := range targets(v) {
 			if _, seen := index[w]; !seen {
 				visit(w)
 				low[v] = min(low[v], low[w])
@@ -229,7 +250,7 @@ func (g *graph) groups() [][]string {
 			out = append(out, group)
 		}
 	}
-	for _, v := range slices.Sorted(maps.Keys(g.files)) {
+	for _, v := range nodes {
 		if _, seen := index[v]; !seen {
 			visit(v)
 		}

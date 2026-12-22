@@ -96,12 +96,18 @@ func (g *graph) cut(group []string, changed *vibekill.Changed) dependency {
 }
 
 // explain returns the detail lines of the finding about d: the cycle, the
-// group if it has more directories, the names used and the fix.
+// group if it has more directories with what is left of it without d, the
+// names used and the fix.
 func (g *graph) explain(d dependency, group []string) []string {
 	back := g.path(d.to, d.from, group)
 	lines := []string{"cycle: " + g.chain(append([]string{d.from}, back...))}
 	if len(group) > len(back) {
 		lines = append(lines, fmt.Sprintf("group: %d directories depend on each other: %s", len(group), list(group, maxGroup)))
+		left := "no group is left"
+		if n := g.largestWithout(group, d); n > 0 {
+			left = fmt.Sprintf("the largest group left has %d of the %d directories", n, len(group))
+		}
+		lines = append(lines, "without it: "+left)
 	}
 	if len(d.uses) > 0 {
 		lines = append(lines, "uses: "+list(d.uses, maxUses))
