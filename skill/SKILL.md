@@ -1,27 +1,30 @@
 ---
 name: vibekill
-description: "Find structural refactorings from the dependencies between directories, and write layer rules that vibekill enforces (Go, TypeScript, Java)."
+description: "Find structural problems and the refactorings that fix them, and write layer rules that vibekill enforces (Go, TypeScript, Java)."
 ---
 
 # vibekill
 
-`vibekill -v` checks the whole tree, `vibekill -deps` prints the dependencies between directories. The layer and rule syntax is in the README, under "Layers and dependency rules".
+Run `vibekill -v` and `vibekill -deps` at the project root. Each finding is a lead to a place to improve. vibekill sees imports and sizes but not intent, so open the code it names and work out the change that removes the finding.
 
-- vibekill enforces layers, rules and cycles itself. Do not propose another dependency tool.
-- `-deps` says where to look. Open each import at its line before you propose a change.
+vibekill already checks cycles, layers and dependency rules. Write any constraint you want to keep as a vibekill layer or rule; the syntax is in the README, under "Layers and dependency rules".
 
 ## Find structural refactorings
 
-Start from the `dependency-cycle` findings of `vibekill -v`, then read `-deps`. These patterns point to real refactorings:
+A `dependency-cycle` finding means the directories in it cannot be understood, tested or changed apart. Find the imports that hold each cycle together:
 
-- **An import that goes the wrong way.** In a cycle, the direction with few files against many is usually the mistake: `files -> components  1 file` against `components -> files  10 files`. Move the few names used, or pass them in.
-- **A directory that is both top and bottom.** One directory holds the entry point and helpers that most others import, so nearly everything ends up in one cycle. Example: `src/web` holds `main.tsx`, which imports `App`, and `keys.ts`, which 11 directories import. Move the helpers to their own directory.
-- **Shared code that imports a feature.** A directory that many use, such as `components`, imports from a feature, such as `user/details`. Move what it uses down.
+- When two directories import each other, the direction with fewer files is usually the wrong one, because the many files show which way the design goes.
+- When one directory pulls most others into a cycle, look for its files that import upward, into directories that themselves import it. Those files are usually in the wrong place.
+- A directory that many others import should depend only on code below it. When it imports a feature, move what it uses down.
 
-Levels are the order the code has now. A level is not a problem.
+The import that a finding names is one place to cut the cycle, not always the best one. Compare it with the patterns above.
+
+For each refactoring, name the files and lines and say what moves where. Then apply the move in a scratch copy and run `vibekill -v` there, to see that the cycle is gone and that no new one appears.
+
+Levels only describe the order the code has now, so a level alone is no reason to change anything.
 
 ## Write layers and rules
 
-- Write rules from the design the project states, and use `-deps` to check it. A rule copied from today's graph protects nothing.
-- A layer with the app shell on top turns a hub directory into findings at the imports to move.
-- Prove that each rule fires: add a violating import in a throwaway clone and run `vibekill -v` there.
+- Write rules from the design the project intends, and use `-deps` to check it. A rule copied from today's graph accepts every current dependency, so it protects nothing.
+- Put the entry point and app shell in the top layer. Then imports from shared code up into the shell become findings at the lines to move.
+- Prove that each rule fires: add a violating import in a scratch copy and run `vibekill -v` there.
