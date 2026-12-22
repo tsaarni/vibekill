@@ -114,6 +114,16 @@ settings:
 - A path in `paths`, `from`, `depends-only-on` or `used-only-by` that matches no directory in git is reported. A path in `to` or `must-not-depend-on` that matches no directory is taken as an import path, and a typo in it is not found.
 - A dependency must pass the layers and all rules. Known exceptions are judged with `-judge`, not added to the configuration.
 
+To find the layers of a project, `vibekill -deps` prints the dependencies that these checks see. For each directory, it lists the directories it depends on, with the number of files and the names used, and its external imports:
+
+```text
+[go]
+check/deps
+	-> . (4 files): Changed, Check, File, Import, Pass and 3 more
+	-> internal/git (1 file): Run
+	external: cmp, fmt, io, maps, path, path/filepath, slices, strings
+```
+
 ### Judging hints
 
 ```sh

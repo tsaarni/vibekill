@@ -28,16 +28,23 @@ func write(t *testing.T, dir string, files map[string]string) {
 	}
 }
 
-// run checks dir from inside it with the dependency check name and cfg, so
-// that the paths in the findings are relative, and returns each finding with
-// its detail lines.
-func run(t *testing.T, dir string, lang vibekill.Language, name string, cfg deps.Config, changed func() *vibekill.Changed) []string {
+// chdir changes the working directory to dir, and returns a function that
+// changes it back.
+func chdir(t *testing.T, dir string) func() {
 	t.Helper()
 	wd, _ := os.Getwd()
 	if err := os.Chdir(dir); err != nil {
 		t.Fatal(err)
 	}
-	defer os.Chdir(wd)
+	return func() { os.Chdir(wd) }
+}
+
+// run checks dir from inside it with the dependency check name and cfg, so
+// that the paths in the findings are relative, and returns each finding with
+// its detail lines.
+func run(t *testing.T, dir string, lang vibekill.Language, name string, cfg deps.Config, changed func() *vibekill.Changed) []string {
+	t.Helper()
+	defer chdir(t, dir)()
 	var c *vibekill.Changed
 	if changed != nil {
 		c = changed()
@@ -163,4 +170,57 @@ func TestCycleDiff(t *testing.T) {
 		"\tuses: c (c/c.ts:2)",
 		"\tfix: move c from c to a directory that depends on none of the cycle, or let the caller pass it in",
 	})
+}
+
+func TestPrint(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, map[string]string{
+		"web/ui/view.ts":      "import { state } from '../store/state';\nimport { useState } from 'react';\nexport const view = () => [state, useState];\n",
+		"web/ui/view.test.ts": "import { fetchAll } from '../api/client';\nfetchAll();\n",
+		"web/store/state.ts":  "import { fetchAll } from '../api/client';\nexport const state = fetchAll();\n",
+		"web/api/client.ts":   "export function fetchAll() { return 1; }\n",
+	})
+	defer chdir(t, dir)()
+	var b strings.Builder
+	if _, err := vibekill.Run([]string{"."}, []vibekill.Language{typescript.New()}, []vibekill.Check{deps.Print(&b, ".")}, nil); err != nil {
+		t.Fatal(err)
+	}
+	want := "[typescript]\n" +
+		"web/api\n" +
+		"web/store\n" +
+		"\t-> web/api (1 file): fetchAll\n" +
+		"web/ui\n" +
+		"\t-> web/store (1 file): state\n" +
+		"\texternal: react\n" +
+		"\n"
+	if b.String() != want {
+		t.Errorf("got\n%s\nwant\n%s", b.String(), want)
+	}
+}
+
+// TestPrintJava checks that imports of nested types and static members
+// depend on the package of the top-level type.
+func TestPrintJava(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, map[string]string{
+		"src/com/acme/billing/Invoice.java": "package com.acme.billing;\n\npublic class Invoice { public static class Line {} public static final int MAX = 1; }\n",
+		"src/com/acme/order/Order.java":     "package com.acme.order;\n\nimport com.acme.billing.Invoice.Line;\nimport static com.acme.billing.Invoice.MAX;\nimport java.util.Map.Entry;\n\npublic class Order { Line line; Entry<String, String> e; }\n",
+		"src/com/acme/ship/Ship.java":       "package com.acme.ship;\n\nimport com.acme.billing.Invoice.*;\n\npublic class Ship { Line line; }\n",
+	})
+	defer chdir(t, dir)()
+	var b strings.Builder
+	if _, err := vibekill.Run([]string{"."}, []vibekill.Language{java.New()}, []vibekill.Check{deps.Print(&b, ".")}, nil); err != nil {
+		t.Fatal(err)
+	}
+	want := "[java]\n" +
+		"src/com/acme/billing\n" +
+		"src/com/acme/order\n" +
+		"\t-> src/com/acme/billing (1 file): Invoice\n" +
+		"\texternal: java.util\n" +
+		"src/com/acme/ship\n" +
+		"\t-> src/com/acme/billing (1 file): Invoice\n" +
+		"\n"
+	if b.String() != want {
+		t.Errorf("got\n%s\nwant\n%s", b.String(), want)
+	}
 }

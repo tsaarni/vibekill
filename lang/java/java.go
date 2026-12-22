@@ -4,7 +4,10 @@ package java
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/odvcencio/gotreesitter"
 	javagrammar "github.com/odvcencio/gotreesitter/grammars/java"
@@ -221,7 +224,7 @@ func (p *parser) extractImport(stmt *gotreesitter.Node) {
 	span := ts.Span(p.path, stmt)
 
 	switch {
-	case !isStatic && isWildcard:
+	case !isStatic && isWildcard && !hasType(target):
 		// This case handles import com.example.foo.*;
 		f.Imports = append(f.Imports, vibekill.Import{
 			ModulePath:  target,
@@ -233,27 +236,45 @@ func (p *parser) extractImport(stmt *gotreesitter.Node) {
 			Name:       "*",
 			Span:       span,
 		})
-	case !isStatic && !isWildcard:
-		// This case handles import com.example.foo.Bar;
-		pkg, name, ok := splitLastDot(target)
-		if !ok {
-			return
-		}
-		p.imports.types[name] = target
+	case !isStatic && isWildcard:
+		// This case handles import com.example.foo.Bar.*, which imports the
+		// nested types of Bar.
+		pkg, typeName, _ := splitType(target)
 		f.Imports = append(f.Imports, vibekill.Import{
 			ModulePath:   pkg,
-			LocalName:    name,
-			ImportedName: name,
+			LocalName:    typeName,
+			ImportedName: typeName,
+			IsNamespace:  true,
 			Span:         span,
 		})
 		f.UsedExports = append(f.UsedExports, vibekill.ExportRef{
 			ModulePath: pkg,
-			Name:       name,
+			Name:       typeName,
+			Span:       ts.Span(p.path, targetNode),
+		})
+	case !isStatic && !isWildcard:
+		// This case handles import com.example.foo.Bar and
+		// import com.example.foo.Bar.Nested.
+		pkg, typeName, ok := splitType(target)
+		if !ok {
+			return
+		}
+		_, name, _ := splitLastDot(target)
+		p.imports.types[name] = target
+		f.Imports = append(f.Imports, vibekill.Import{
+			ModulePath:   pkg,
+			LocalName:    name,
+			ImportedName: typeName,
+			Span:         span,
+		})
+		f.UsedExports = append(f.UsedExports, vibekill.ExportRef{
+			ModulePath: pkg,
+			Name:       typeName,
 			Span:       ts.Span(p.path, targetNode),
 		})
 	case isStatic && isWildcard:
 		// This case handles import static com.example.foo.Bar.*;
-		pkg, typeName, ok := splitLastDot(target)
+		pkg, typeName, ok := splitType(target)
 		if !ok {
 			return
 		}
@@ -276,7 +297,7 @@ func (p *parser) extractImport(stmt *gotreesitter.Node) {
 			return
 		}
 		p.imports.staticMembers[memberName] = target
-		pkg, typeName, ok := splitLastDot(typeFQN)
+		pkg, typeName, ok := splitType(typeFQN)
 		if !ok {
 			return
 		}
@@ -292,6 +313,34 @@ func (p *parser) extractImport(stmt *gotreesitter.Node) {
 			Span:       ts.Span(p.path, targetNode),
 		})
 	}
+}
+
+// splitType splits a qualified type name into its package and its top-level
+// type, such as com.example.Outer.Inner into com.example and Outer. By Java
+// convention, the type is the first name that starts with an upper-case
+// letter. Without one, the type is the last name. It reports false for a name
+// without a package.
+func splitType(s string) (pkg, typ string, ok bool) {
+	names := strings.Split(s, ".")
+	i := slices.IndexFunc(names, startsUpper)
+	if i < 0 {
+		return splitLastDot(s)
+	}
+	if i == 0 {
+		return "", "", false
+	}
+	return strings.Join(names[:i], "."), names[i], true
+}
+
+// hasType reports whether the qualified name s has a name that starts with an
+// upper-case letter, which by Java convention is a type.
+func hasType(s string) bool {
+	return slices.ContainsFunc(strings.Split(s, "."), startsUpper)
+}
+
+func startsUpper(name string) bool {
+	r, _ := utf8.DecodeRuneInString(name)
+	return unicode.IsUpper(r)
 }
 
 func splitLastDot(s string) (prefix, last string, ok bool) {

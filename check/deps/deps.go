@@ -115,14 +115,17 @@ func (g *graph) chain(dirs []string) string {
 	var b strings.Builder
 	b.WriteString(dirs[0])
 	for i := 1; i < len(dirs); i++ {
-		n := len(g.sites(dirs[i-1], dirs[i]))
-		files := "files"
-		if n == 1 {
-			files = "file"
-		}
-		fmt.Fprintf(&b, " -> %s (%d %s)", dirs[i], n, files)
+		fmt.Fprintf(&b, " -> %s (%s)", dirs[i], files(len(g.sites(dirs[i-1], dirs[i]))))
 	}
 	return b.String()
+}
+
+// files formats a number of files, such as "1 file" or "3 files".
+func files(n int) string {
+	if n == 1 {
+		return "1 file"
+	}
+	return fmt.Sprintf("%d files", n)
 }
 
 // fix says how to remove d: move the few names it uses to dest, or invert it

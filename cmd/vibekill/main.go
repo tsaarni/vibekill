@@ -48,6 +48,7 @@ func main() {
 	reason := flag.String("reason", "", "with -judge, why the hint is wrong here")
 	prune := flag.Bool("prune", false, "remove judgments whose finding no longer occurs")
 	listJudged := flag.Bool("list-judged", false, "list the judged hints at their positions in the whole tree, with the reasons, and exit")
+	printDeps := flag.Bool("deps", false, "print the dependencies between directories that the dependency checks see, with the names used and the external imports, and exit")
 	flag.Parse()
 	if *defaults {
 		os.Stdout.Write(defaultConfig)
@@ -89,8 +90,10 @@ func main() {
 	switch {
 	case *mark:
 		err = s.mark()
-	case (*listJudged || *judgeAt != "") && diff.set:
-		err = errors.New("-judge and -list-judged check the whole tree: leave out -diff")
+	case (*listJudged || *judgeAt != "" || *printDeps) && diff.set:
+		err = errors.New("-judge, -list-judged and -deps check the whole tree: leave out -diff")
+	case *printDeps:
+		_, err = vibekill.Run(s.dirs, s.langs, []vibekill.Check{deps.Print(os.Stdout, s.root)}, nil)
 	case *listJudged:
 		err = s.listJudged()
 	case *judgeAt != "":
