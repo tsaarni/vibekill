@@ -272,3 +272,32 @@ func TestPrintJava(t *testing.T) {
 		"",
 	})
 }
+
+// TestPrintJavaSplitPackage checks that an import from a package with files
+// in several directories depends only on the directory that defines the
+// imported type.
+func TestPrintJavaSplitPackage(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, map[string]string{
+		"core/com/acme/crypto/Signer.java":    "package com.acme.crypto;\n\npublic class Signer {}\n",
+		"services/com/acme/crypto/Vault.java": "package com.acme.crypto;\n\npublic class Vault {}\n",
+		"core/com/acme/token/Token.java":      "package com.acme.token;\n\nimport com.acme.crypto.Signer;\n\npublic class Token { Signer signer; }\n",
+		"services/com/acme/login/Login.java":  "package com.acme.login;\n\nimport com.acme.crypto.*;\n\npublic class Login { Vault vault; }\n",
+		"services/com/acme/admin/Admin.java":  "package com.acme.admin;\n\nimport com.acme.crypto.Generated;\n\npublic class Admin { Generated generated; }\n",
+	})
+	check(t, printDeps(t, dir, java.New()), []string{
+		"[java] 5 directories",
+		"",
+		"level 1",
+		"  core/com/acme/token",
+		"    -> core/com/acme/crypto      1 file  Signer",
+		"  services/com/acme/login",
+		"    -> services/com/acme/crypto  1 file",
+		"",
+		"level 0",
+		"  core/com/acme/crypto",
+		"  services/com/acme/admin",
+		"  services/com/acme/crypto",
+		"",
+	})
+}

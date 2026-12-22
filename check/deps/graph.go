@@ -35,8 +35,9 @@ type graph struct {
 	libraries map[string]string
 	// dirs holds the directories of the files of each module.
 	dirs map[string][]string
-	// defs holds where each module defines each name that it exports.
-	defs map[export]vibekill.Pos
+	// defs holds where each module defines each name that it exports, by the
+	// directory of the file that defines it.
+	defs map[export]map[string]vibekill.Pos
 }
 
 // site is the import that makes a file depend on a directory, where a
@@ -75,7 +76,7 @@ func newGraph(files []*vibekill.File, root string) *graph {
 		names:     map[string]string{},
 		libraries: map[string]string{},
 		dirs:      map[string][]string{},
-		defs:      map[export]vibekill.Pos{},
+		defs:      map[export]map[string]vibekill.Pos{},
 	}
 	root = realPath(root)
 	dirOf := map[string]string{}
@@ -94,8 +95,11 @@ func newGraph(files []*vibekill.File, root string) *graph {
 		}
 		for _, ex := range f.Exports {
 			key := export{f.ModulePath, ex.Name}
-			if _, ok := g.defs[key]; !ok {
-				g.defs[key] = vibekill.Pos{File: filepath.ToSlash(ex.Span.Start.File), Line: ex.Span.Start.Line}
+			if g.defs[key] == nil {
+				g.defs[key] = map[string]vibekill.Pos{}
+			}
+			if _, ok := g.defs[key][dir]; !ok {
+				g.defs[key][dir] = vibekill.Pos{File: filepath.ToSlash(ex.Span.Start.File), Line: ex.Span.Start.Line}
 			}
 		}
 	}
@@ -143,11 +147,12 @@ func repoDir(root, dir string) string {
 func (g *graph) addImports(dir string, f *vibekill.File) {
 	seen := map[string]bool{}
 	for _, im := range f.Imports {
-		targets, deps := g.dirs[im.ModulePath], g.imports
-		if len(targets) == 0 && im.Library == "" {
+		targets, deps := g.resolve(f, im.ModulePath, im.ImportedName), g.imports
+		external := len(g.dirs[im.ModulePath]) == 0
+		if external && im.Library == "" {
 			continue
 		}
-		if len(targets) == 0 {
+		if external {
 			key := importKey(f, im.ModulePath)
 			targets, deps = []string{key}, g.external
 			g.names[key] = im.ModulePath
@@ -164,6 +169,32 @@ func (g *graph) addImports(dir string, f *vibekill.File) {
 			deps[dir][to] = append(deps[dir][to], site{f, im})
 		}
 	}
+}
+
+// resolve returns the directories that f depends on when it imports name from
+// module. An empty name or "*" imports all names. The files of a Java package
+// can be in several directories, such as in different Maven modules. Then only
+// the directories that define name count, or for all names, those that define
+// a name that f contains. A name that no file defines, such as a generated
+// class, gives no directory, because any choice would be a guess.
+func (g *graph) resolve(f *vibekill.File, module, name string) []string {
+	dirs := g.dirs[module]
+	if len(dirs) < 2 {
+		return dirs
+	}
+	var out []string
+	for _, dir := range dirs {
+		_, defines := g.defs[export{module, name}][dir]
+		if name == "" || name == "*" {
+			defines = slices.ContainsFunc(g.files[dir], func(d *vibekill.File) bool {
+				return d.ModulePath == module && slices.ContainsFunc(d.Exports, func(ex vibekill.Export) bool { return f.Idents[ex.Name] > 0 })
+			})
+		}
+		if defines {
+			out = append(out, dir)
+		}
+	}
+	return out
 }
 
 // importKey returns the import path of module in f with slashes. Java writes
@@ -311,12 +342,12 @@ func (g *graph) uses(from, to string) []use {
 	for _, s := range g.sites(from, to) {
 		inFile := map[string]bool{}
 		for _, ref := range s.file.UsedExports {
-			if ref.Name == "*" || inFile[ref.Name] || !g.in(s.file, ref.ModulePath, to) {
+			if ref.Name == "*" || inFile[ref.Name] || !g.in(s.file, ref, to) {
 				continue
 			}
 			inFile[ref.Name] = true
 			if files[ref.Name] == 0 {
-				out = append(out, use{ref.Name, g.defs[export{ref.ModulePath, ref.Name}]})
+				out = append(out, use{ref.Name, g.defs[export{ref.ModulePath, ref.Name}][to]})
 			}
 			files[ref.Name]++
 		}
@@ -327,9 +358,11 @@ func (g *graph) uses(from, to string) []use {
 	return out
 }
 
-// in reports whether module, as imported by f, is in to, a directory or an
-// external import path.
-func (g *graph) in(f *vibekill.File, module, to string) bool {
-	dirs := g.dirs[module]
-	return slices.Contains(dirs, to) || len(dirs) == 0 && importKey(f, module) == to
+// in reports whether ref, a name that f imports, is from to, a directory or
+// an external import path.
+func (g *graph) in(f *vibekill.File, ref vibekill.ExportRef, to string) bool {
+	if len(g.dirs[ref.ModulePath]) == 0 {
+		return importKey(f, ref.ModulePath) == to
+	}
+	return slices.Contains(g.resolve(f, ref.ModulePath, ref.Name), to)
 }
