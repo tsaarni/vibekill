@@ -3,6 +3,4 @@ copied-block	lang/typescript/func.go	parser.calleeKey	lang/golang/func.go:parser
 copied-func	lang/java/idioms.go	isSuppressComment	lang/typescript/idioms.go:isSuppressComment	same loop, but each language has its own suppression prefixes and case rules
 copied-func	lang/typescript/idioms.go	isSuppressComment	lang/java/idioms.go:isSuppressComment	same loop, but each language has its own suppression prefixes and case rules
 similar-func	cmd/vibekill/judged.go	loadJudgments	cmd/vibekill/config.go:load	both read an optional file at the root, but load must fail on a missing -config file and decodes YAML layers
-copied-func	check/deps/deps.go	Checks	check/api/api.go:Checks	each check package lists its own checks; they differ in names, docs and run functions
-copied-func	check/api/api.go	Checks	check/deps/deps.go:Checks	each check package lists its own checks; they differ in names, docs and run functions
 skip-test	check/reuse/recall_test.go	TestRecall		opt-in measurement on an external corpus; it runs when VIBEKILL_CORPUS names the corpus directories
