@@ -93,6 +93,7 @@ func main() {
 	case (*listJudged || *judgeAt != "" || *printDeps) && diff.set:
 		err = errors.New("-judge, -list-judged and -deps check the whole tree: leave out -diff")
 	case *printDeps:
+		fmt.Print(deps.Intro)
 		_, err = vibekill.Run(s.dirs, s.langs, []vibekill.Check{deps.Print(os.Stdout, s.root)}, nil)
 	case *listJudged:
 		err = s.listJudged()

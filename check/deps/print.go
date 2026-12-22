@@ -13,6 +13,15 @@ import (
 	"github.com/tsaarni/vibekill"
 )
 
+// Intro explains the output of Print. It is meant to be written once, before
+// the output of all languages.
+const Intro = `Dependencies between directories, from the imports of non-test files.
+Directories are listed by level, highest first. A directory depends only on lower levels, except inside a cycle.
+Each dependency shows the number of files that import it and the names they use, the most used first.
+Each external library shows how many directories use it, and which.
+
+`
+
 // Print returns a check that writes to w the dependencies between the
 // directories of each language, as the dependency checks see them. Paths are
 // relative to root. The check reports no findings.
@@ -42,11 +51,7 @@ func (g *graph) print(w io.Writer, lang string) {
 			number[dir] = i + 1
 		}
 	}
-	header := "A directory depends only on directories at lower levels"
-	if len(cycles) > 0 {
-		header += ", and on the directories of its cycle"
-	}
-	fmt.Fprintf(w, "[%s] %d directories, the highest level first. %s.\n", lang, len(dirs), header)
+	fmt.Fprintf(w, "[%s] %d directories\n", lang, len(dirs))
 
 	var edges table
 	levels := g.levels(cycles)

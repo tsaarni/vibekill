@@ -280,21 +280,29 @@ func trace(prev map[string]string, dir string) []string {
 }
 
 // uses returns the names that the files of from use from the modules of to,
-// a directory or an external import path, sorted. Names imported all at
-// once, such as with a Java wildcard import, are not known and not listed.
+// a directory or an external import path. The names that the most files use
+// come first, and names that the same number of files use are sorted. Names
+// imported all at once, such as with a Java wildcard import, are not known
+// and not listed.
 func (g *graph) uses(from, to string) []use {
-	seen := map[string]bool{}
+	files := map[string]int{}
 	var out []use
 	for _, s := range g.sites(from, to) {
+		inFile := map[string]bool{}
 		for _, ref := range s.file.UsedExports {
-			if ref.Name == "*" || seen[ref.Name] || !g.in(s.file, ref.ModulePath, to) {
+			if ref.Name == "*" || inFile[ref.Name] || !g.in(s.file, ref.ModulePath, to) {
 				continue
 			}
-			seen[ref.Name] = true
-			out = append(out, use{ref.Name, g.defs[export{ref.ModulePath, ref.Name}]})
+			inFile[ref.Name] = true
+			if files[ref.Name] == 0 {
+				out = append(out, use{ref.Name, g.defs[export{ref.ModulePath, ref.Name}]})
+			}
+			files[ref.Name]++
 		}
 	}
-	slices.SortFunc(out, func(a, b use) int { return strings.Compare(a.name, b.name) })
+	slices.SortFunc(out, func(a, b use) int {
+		return cmp.Or(cmp.Compare(files[b.name], files[a.name]), strings.Compare(a.name, b.name))
+	})
 	return out
 }
 

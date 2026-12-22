@@ -114,19 +114,24 @@ settings:
 - A path in `paths`, `from`, `depends-only-on` or `used-only-by` that matches no directory in git is reported. A path in `to` or `must-not-depend-on` that matches no directory is taken as an import path, and a typo in it is not found.
 - A dependency must pass the layers and all rules. Known exceptions are judged with `-judge`, not added to the configuration.
 
-To find the layers of a project, `vibekill -deps` prints the dependencies that these checks see. It sorts the directories by level: a directory depends only on directories at lower levels, so directories at one level never depend on each other. Then it lists the external libraries with the directories that use them. For vibekill, shortened:
+To find the layers of a project, `vibekill -deps` prints the dependencies that these checks see. It sorts the directories by level: a directory depends only on directories at lower levels, so directories at one level never depend on each other. For each dependency, it shows the number of files that import and the names they use, with the names that the most files use first. Then it lists the external libraries with the directories that use them. For vibekill, shortened:
 
 ```text
-[go] 13 directories, the highest level first. A directory depends only on directories at lower levels.
+Dependencies between directories, from the imports of non-test files.
+Directories are listed by level, highest first. A directory depends only on lower levels, except inside a cycle.
+Each dependency shows the number of files that import it and the names they use, the most used first.
+Each external library shows how many directories use it, and which.
+
+[go] 13 directories
 
 level 4
   cmd/vibekill
-    -> .                 4 files  Changed, ChangedFrom, ChangedSince, Check, Finding and 6 more
+    -> .                 4 files  Check, Finding, Result, Language, Changed and 6 more
     -> check/api         1 file   Checks
     ...
 level 2
   check/deps
-    -> .                 4 files  Changed, Check, File, Import, Pass and 3 more
+    -> .                 4 files  Pass, Check, Ref, Changed, File and 3 more
     -> internal/git      1 file   Run
     ...
 level 0

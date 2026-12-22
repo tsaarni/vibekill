@@ -172,35 +172,37 @@ func TestCycleDiff(t *testing.T) {
 	})
 }
 
-// TestPrint checks the levels, a cycle, and the libraries of npm imports,
-// without CSS imports and test files.
+// TestPrint checks the levels, a cycle, the names that the most files use
+// first, and the libraries of npm imports, without CSS imports and test
+// files.
 func TestPrint(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, map[string]string{
 		"web/ui/view.ts":      "import { state } from '../store/state';\nimport { useState } from 'react';\nimport { jsx } from 'react/jsx-runtime';\nimport { Button } from '@patternfly/react-core';\nimport './view.css';\nexport const view = () => [state, useState, jsx, Button];\n",
+		"web/ui/list.ts":      "import { alpha, state } from '../store/state';\nexport const list = () => [alpha, state];\n",
 		"web/ui/view.test.ts": "import { fetchAll } from '../api/client';\nfetchAll();\n",
-		"web/store/state.ts":  "import { fetchAll } from '../api/client';\nimport { useState } from 'react';\nexport const state = [fetchAll(), useState];\n",
+		"web/store/state.ts":  "import { fetchAll } from '../api/client';\nimport { useState } from 'react';\nexport const state = [fetchAll(), useState];\nexport const alpha = 1;\n",
 		"web/api/client.ts":   "export function fetchAll() { return 1; }\n",
 		"x/x.ts":              "import { y } from '../y/y';\nexport const x = () => y();\n",
 		"y/y.ts":              "import { x } from '../x/x';\nexport const y = () => x();\n",
 	})
 	check(t, printDeps(t, dir, typescript.New()), []string{
-		"[typescript] 5 directories, the highest level first. A directory depends only on directories at lower levels, and on the directories of its cycle.",
+		"[typescript] 5 directories",
 		"",
 		"level 2",
 		"  web/ui",
-		"    -> web/store  1 file  state",
+		"    -> web/store  2 files  state, alpha",
 		"",
 		"level 1",
 		"  web/store",
-		"    -> web/api    1 file  fetchAll",
+		"    -> web/api    1 file   fetchAll",
 		"",
 		"level 0",
 		"  web/api",
 		"  x (cycle 1, 2 directories)",
-		"    -> y          1 file  y",
+		"    -> y          1 file   y",
 		"  y (cycle 1, 2 directories)",
-		"    -> x          1 file  x",
+		"    -> x          1 file   x",
 		"",
 		"external libraries, with the directories that use them",
 		"  @patternfly/react-core  1/5  web/ui",
@@ -231,7 +233,7 @@ func TestPrintJava(t *testing.T) {
 		"src/com/acme/ship/Ship.java":       "package com.acme.ship;\n\nimport com.acme.billing.Invoice.*;\n\npublic class Ship { Line line; }\n",
 	})
 	check(t, printDeps(t, dir, java.New()), []string{
-		"[java] 3 directories, the highest level first. A directory depends only on directories at lower levels.",
+		"[java] 3 directories",
 		"",
 		"level 1",
 		"  src/com/acme/order",
