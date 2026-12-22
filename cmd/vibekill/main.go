@@ -23,6 +23,7 @@ import (
 	"github.com/tsaarni/vibekill"
 	"github.com/tsaarni/vibekill/check/api"
 	"github.com/tsaarni/vibekill/check/comments"
+	"github.com/tsaarni/vibekill/check/deps"
 	"github.com/tsaarni/vibekill/check/patterns"
 	"github.com/tsaarni/vibekill/check/reuse"
 	"github.com/tsaarni/vibekill/check/size"
@@ -201,7 +202,9 @@ func (s scope) listJudged() error {
 		k := key(f, s.root)
 		live[k] = true
 		if reason, ok := j.keys[k]; ok && s.level(f.Check, f.Pos.File) != "error" {
-			fmt.Printf("%s: %s (%s)\n\tjudged: %s\n", f.Pos, f.Msg, f.Check, reason)
+			fmt.Printf("%s: %s (%s)\n", f.Pos, f.Msg, f.Check)
+			printDetail(os.Stdout, f)
+			fmt.Printf("\tjudged: %s\n", reason)
 		}
 	}
 	notes, err := s.stale(j, live, false)
@@ -325,7 +328,7 @@ func sift(r *vibekill.Result, checks []vibekill.Check, level levels, j *judgment
 }
 
 func allChecks(cfg *config) []vibekill.Check {
-	return slices.Concat(comments.Checks(cfg.Settings.Comments), patterns.Checks(cfg.Settings.Patterns), reuse.Checks(cfg.Settings.Reuse), api.Checks(), size.Checks(cfg.Settings.Size))
+	return slices.Concat(comments.Checks(cfg.Settings.Comments), patterns.Checks(cfg.Settings.Patterns), reuse.Checks(cfg.Settings.Reuse), api.Checks(), deps.Checks(), size.Checks(cfg.Settings.Size))
 }
 
 func allLangs() []vibekill.Language {

@@ -47,7 +47,7 @@ func Checks(cfg Config) []vibekill.Check {
 
 func (c Config) bigFile(p *vibekill.Pass) {
 	base := map[string]*vibekill.File{}
-	for _, f := range baseFiles(p) {
+	for _, f := range p.BaseFiles() {
 		base[f.Path] = f
 	}
 	for _, f := range p.Files {
@@ -69,7 +69,7 @@ func (c Config) bigFile(p *vibekill.Pass) {
 func (c Config) bigFunc(p *vibekill.Pass) {
 	type key struct{ path, name string }
 	before := map[key]int{}
-	for _, f := range baseFiles(p) {
+	for _, f := range p.BaseFiles() {
 		for _, fn := range f.Funcs {
 			before[key{f.Path, fn.DeclName}] = fn.OwnComplexity
 		}
@@ -99,7 +99,7 @@ func (c Config) bigFunc(p *vibekill.Pass) {
 // its first new method, as Go methods lie outside the type declaration.
 func (c Config) bigType(p *vibekill.Pass) {
 	methods := vibekill.MethodSets(p.Files)
-	before := vibekill.MethodSets(baseFiles(p))
+	before := vibekill.MethodSets(p.BaseFiles())
 	for _, f := range p.Files {
 		for _, t := range f.Types {
 			now := len(methods[t.Name])
@@ -204,16 +204,4 @@ func growth(p *vibekill.Pass, now, was int) (string, bool) {
 		return fmt.Sprintf(", %d more than before", now-was), true
 	}
 	return "", false
-}
-
-func baseFiles(p *vibekill.Pass) []*vibekill.File {
-	var out []*vibekill.File
-	dirs := map[string]bool{}
-	for _, f := range p.Files {
-		if dir := filepath.Dir(f.Path); !dirs[dir] {
-			dirs[dir] = true
-			out = append(out, p.Base(dir)...)
-		}
-	}
-	return out
 }

@@ -57,6 +57,10 @@ checks:
   similar-func: hint
   wrapper-bypass: hint
 
+  # Dependencies between directories, from the imports of non-test files.
+  # With -diff, only cycles that are new or grow.
+  dependency-cycle: hint
+
   # Size. With -diff, only files and types that grow in the change.
   big-file: hint
   big-type: hint

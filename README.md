@@ -137,6 +137,12 @@ With `-diff`, these checks report only a file, type or function that is over the
 | `api-new` | hint | Only with `-diff`: a new exported name in a package that other packages import, when no other package uses the name yet. The name should be unexported, unless it is meant to be API. |
 | `single-use-func` | off | A short unexported function with no branches that is called from only one place. This check is off by default, because a helper with a name is often easier to read than its code inlined. |
 
+### Dependencies
+
+| Check | Default | What it reports, and why |
+|---|---|---|
+| `dependency-cycle` | hint | Directories that depend on each other, directly or through other directories, as the imports of non-test files show. All directories in a cycle must be understood, tested and changed together. Each group of such directories is reported once, at the dependency to break: with `-diff` the one the change added, else the one with the fewest files. The finding lists the cycle, the names used and a fix. With `-diff`, only cycles that are new or grow are reported. Go does not compile package cycles, so this check finds them in TypeScript and Java. |
+
 ### Errors and tests
 
 | Check | Default | What it reports, and why |

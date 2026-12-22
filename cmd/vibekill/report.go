@@ -32,14 +32,14 @@ func report(w io.Writer, r *vibekill.Result, checks []vibekill.Check, level leve
 		}
 	}
 	for _, f := range errs {
-		fmt.Fprintf(w, "%s: error: %s (%s)\n", f.Pos, f.Msg, f.Check)
+		printFinding(w, "error", f)
 	}
 	if len(hinted) > 0 {
 		if len(errs) > 0 {
 			fmt.Fprintln(w)
 		}
 		for _, f := range hinted {
-			fmt.Fprintf(w, "%s: hint: %s (%s)\n", f.Pos, f.Msg, f.Check)
+			printFinding(w, "hint", f)
 		}
 	}
 	for _, n := range notes {
@@ -77,6 +77,19 @@ func report(w io.Writer, r *vibekill.Result, checks []vibekill.Check, level leve
 		fmt.Fprintf(w, "\n%s\n", prompt)
 	}
 	return len(errs) == 0
+}
+
+// printFinding prints f at level, with its detail lines indented below it.
+func printFinding(w io.Writer, level string, f vibekill.Finding) {
+	fmt.Fprintf(w, "%s: %s: %s (%s)\n", f.Pos, level, f.Msg, f.Check)
+	printDetail(w, f)
+}
+
+// printDetail prints the detail lines of f, each indented with a tab.
+func printDetail(w io.Writer, f vibekill.Finding) {
+	for _, d := range f.Detail {
+		fmt.Fprintf(w, "\t%s\n", d)
+	}
 }
 
 func plural(n int, word string) string {

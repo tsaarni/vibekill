@@ -44,6 +44,9 @@ type Finding struct {
 	// About says what else the finding is about, such as the function it
 	// copies.
 	About Ref
+	// Detail holds lines that explain the finding, printed indented below
+	// it, such as "cycle: a -> b (1 file) -> a (2 files)".
+	Detail []string
 }
 
 // Ref names what a finding is about besides its own place: a declaration in
@@ -78,6 +81,20 @@ func (p *Pass) Base(dir string) []*File {
 	return p.base[dir]
 }
 
+// BaseFiles returns the files of all directories of Files as they were at the
+// revision of Changed. Without Changed it returns nil.
+func (p *Pass) BaseFiles() []*File {
+	var out []*File
+	dirs := map[string]bool{}
+	for _, f := range p.Files {
+		if dir := filepath.Dir(f.Path); !dirs[dir] {
+			dirs[dir] = true
+			out = append(out, p.Base(dir)...)
+		}
+	}
+	return out
+}
+
 // Report adds a finding at s. With Changed, a finding is kept only if the span
 // of s has a changed line.
 func (p *Pass) Report(s Span, format string, args ...any) {
@@ -86,13 +103,20 @@ func (p *Pass) Report(s Span, format string, args ...any) {
 
 // ReportAbout is Report for a finding about something besides its own place.
 func (p *Pass) ReportAbout(s Span, about Ref, format string, args ...any) {
+	p.ReportDetail(s, about, nil, format, args...)
+}
+
+// ReportDetail is ReportAbout with lines that explain the finding, as in
+// Finding.Detail.
+func (p *Pass) ReportDetail(s Span, about Ref, detail []string, format string, args ...any) {
 	p.findings = append(p.findings, Finding{
-		Pos:   s.Start,
-		End:   s.End,
-		Check: p.check,
-		Msg:   fmt.Sprintf(format, args...),
-		Decl:  p.declName(s),
-		About: about,
+		Pos:    s.Start,
+		End:    s.End,
+		Check:  p.check,
+		Msg:    fmt.Sprintf(format, args...),
+		Decl:   p.declName(s),
+		About:  about,
+		Detail: detail,
 	})
 }
 
@@ -129,27 +153,15 @@ type Result struct {
 	// newer syntax than the grammar knows.
 	Skipped []error
 
-	funcs []lineSpan
+	funcs []Span
 }
 
-type lineSpan struct {
-	file       string
-	start, end int
-}
-
-func (r *Result) filter(keep func(file string, line int) bool) {
-	touched := func(s lineSpan) bool {
-		for line := s.start; line <= s.end; line++ {
-			if keep(s.file, line) {
-				return true
-			}
-		}
-		return false
-	}
+// filter keeps the findings and functions that have a changed line.
+func (r *Result) filter(changed *Changed) {
 	r.Findings = slices.DeleteFunc(r.Findings, func(f Finding) bool {
-		return !touched(lineSpan{f.Pos.File, f.Pos.Line, f.End.Line})
+		return !changed.Touches(Span{f.Pos, f.End})
 	})
-	r.funcs = slices.DeleteFunc(r.funcs, func(s lineSpan) bool { return !touched(s) })
+	r.funcs = slices.DeleteFunc(r.funcs, func(s Span) bool { return !changed.Touches(s) })
 	r.Funcs = len(r.funcs)
 }
 
@@ -244,7 +256,7 @@ func RunFor(roots []string, langs []Language, checks []Check, dirChecks func(Lan
 				p.Files = append(p.Files, file)
 				if !file.Test {
 					for _, fn := range file.Funcs {
-						r.funcs = append(r.funcs, lineSpan{path, fn.Span.Start.Line, fn.Span.End.Line})
+						r.funcs = append(r.funcs, fn.Span)
 					}
 					r.Funcs = len(r.funcs)
 				}
@@ -272,7 +284,7 @@ func RunFor(roots []string, langs []Language, checks []Check, dirChecks func(Lan
 
 	r.Findings = dropReplaced(r.Findings, checks)
 	if changed != nil {
-		r.filter(changed.Has)
+		r.filter(changed)
 	}
 	slices.SortFunc(r.Findings, func(a, b Finding) int {
 		return cmp.Or(

@@ -26,7 +26,7 @@ func (c Config) length(p *vibekill.Pass) {
 		var longs []long
 		reviewed := 0
 		for _, cg := range bodyComments(f) {
-			if !changed(p, cg.Span) {
+			if p.Changed != nil && !p.Changed.Touches(cg.Span) {
 				continue
 			}
 			reviewed++
@@ -69,18 +69,6 @@ func bodyComments(f *vibekill.File) []*vibekill.CommentGroup {
 		}
 	}
 	return out
-}
-
-func changed(p *vibekill.Pass, s vibekill.Span) bool {
-	if p.Changed == nil {
-		return true
-	}
-	for line := s.Start.Line; line <= s.End.Line; line++ {
-		if p.Changed.Has(s.Start.File, line) {
-			return true
-		}
-	}
-	return false
 }
 
 // proseWords counts words before any Javadoc/JSDoc block tag section

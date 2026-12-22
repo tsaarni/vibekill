@@ -118,6 +118,16 @@ func (c *Changed) Has(file string, line int) bool {
 	return ok && (lines == nil || lines[line])
 }
 
+// Touches reports whether a line of s is changed.
+func (c *Changed) Touches(s Span) bool {
+	for line := s.Start.Line; line <= s.End.Line; line++ {
+		if c.Has(s.Start.File, line) {
+			return true
+		}
+	}
+	return false
+}
+
 func (c *Changed) abs(path string) string {
 	abs, ok := c.paths[path]
 	if !ok {
