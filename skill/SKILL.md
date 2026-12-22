@@ -7,8 +7,6 @@ description: "Find structural problems and suggest refactorings that fix them, a
 
 Run `vibekill -v` and `vibekill -deps` at the project root. Read the code behind each finding and suggest refactorings. Do not make them.
 
-vibekill already checks cycles, layers and rules. Write constraints as vibekill layers or rules; see "Layers and dependency rules" in the README.
-
 ## Suggest refactorings
 
 A `dependency-cycle` finding lists directories that import each other. Look for the imports that cause it:
@@ -24,6 +22,8 @@ For each suggestion, give the imports it removes as file:line, which files go to
 A level is the current order of the code, not a problem.
 
 ## Write layers and rules
+
+`vibekill -defaults` shows the syntax.
 
 - Write rules from the intended design. A rule copied from today's graph protects nothing.
 - Put the entry point and app shell in the top layer.
