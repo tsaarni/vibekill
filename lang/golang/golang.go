@@ -125,6 +125,10 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 	p.collectFieldKeys(root)
 	p.collectUsedExports(root)
 	p.collectIdioms(root)
+	mods := ts.Cached(ctx, "go.modules", func() modules { return modules{} }).of(filepath.Dir(filePath))
+	for i, im := range f.Imports {
+		f.Imports[i].Library = library(im.ModulePath, mods)
+	}
 	return f, nil
 }
 
@@ -380,7 +384,7 @@ func (ps packages) module(dir string) string {
 	if p, ok := ps[dir]; ok {
 		return p
 	}
-	p := modulePath(filepath.Join(dir, "go.mod"))
+	p, _, _ := readGoMod(filepath.Join(dir, "go.mod"))
 	if parent := filepath.Dir(dir); p == "" && parent != dir {
 		if pp := ps.module(parent); pp != "" {
 			p = pp + "/" + filepath.Base(dir)
@@ -390,19 +394,77 @@ func (ps packages) module(dir string) string {
 	return p
 }
 
-func modulePath(name string) string {
-	data, err := os.ReadFile(name)
-	if err != nil {
-		return ""
+// modules maps a directory to the modules that the go.mod file in it or
+// above it names: its own module and the modules it requires.
+type modules map[string][]string
+
+func (ms modules) of(dir string) []string {
+	abs, _ := filepath.Abs(dir)
+	return ms.find(abs)
+}
+
+func (ms modules) find(dir string) []string {
+	if m, ok := ms[dir]; ok {
+		return m
 	}
-	for _, line := range strings.Split(string(data), "\n") {
-		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "module"); ok {
-			rest, _, _ = strings.Cut(rest, "//")
-			if p, err := strconv.Unquote(strings.TrimSpace(rest)); err == nil {
-				return p
-			}
-			return strings.TrimSpace(rest)
+	module, requires, ok := readGoMod(filepath.Join(dir, "go.mod"))
+	m := append([]string{module}, requires...)
+	if parent := filepath.Dir(dir); !ok && parent != dir {
+		m = ms.find(parent)
+	}
+	ms[dir] = m
+	return m
+}
+
+// library returns the module of the import path imp: std for the standard
+// library, else the longest of mods that contains imp, or imp itself if none
+// does.
+func library(imp string, mods []string) string {
+	if first, _, _ := strings.Cut(imp, "/"); !strings.Contains(first, ".") {
+		return "std"
+	}
+	lib := ""
+	for _, m := range mods {
+		if (imp == m || strings.HasPrefix(imp, m+"/")) && len(m) > len(lib) {
+			lib = m
 		}
 	}
-	return ""
+	return cmp.Or(lib, imp)
+}
+
+// readGoMod returns the module path and the required modules of the go.mod
+// file at name. It reports false if it cannot read the file.
+func readGoMod(name string) (module string, requires []string, ok bool) {
+	data, err := os.ReadFile(name)
+	if err != nil {
+		return "", nil, false
+	}
+	block := false
+	for _, line := range strings.Split(string(data), "\n") {
+		line, _, _ = strings.Cut(line, "//")
+		fields := strings.Fields(line)
+		switch {
+		case len(fields) == 0:
+		case block && fields[0] == ")":
+			block = false
+		case block:
+			requires = append(requires, unquote(fields[0]))
+		case len(fields) < 2:
+		case fields[0] == "module":
+			module = unquote(fields[1])
+		case fields[0] == "require" && fields[1] == "(":
+			block = true
+		case fields[0] == "require":
+			requires = append(requires, unquote(fields[1]))
+		}
+	}
+	return module, requires, true
+}
+
+// unquote returns s without the quotes that go.mod allows around a path.
+func unquote(s string) string {
+	if u, err := strconv.Unquote(s); err == nil {
+		return u
+	}
+	return s
 }

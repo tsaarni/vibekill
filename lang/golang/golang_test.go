@@ -540,3 +540,27 @@ func G(a, b, c, d, e bool) bool {
 		t.Errorf("long-condition on lines %v, want %v: five terms in an if, not four, not returned", got, want)
 	}
 }
+
+// TestImportLibrary checks that each import gets its module from go.mod: the
+// longest required module that contains it, the own module, std for the
+// standard library, or the import path itself.
+func TestImportLibrary(t *testing.T) {
+	dir := t.TempDir()
+	gomod := "module example.com/app // the app\n\ngo 1.23\n\nrequire github.com/a/b v1.0.0\n\nrequire (\n\t\"github.com/a/b/c\" v1.0.0 // indirect\n)\n"
+	src := "package p\n\nimport (\n\t\"fmt\"\n\t\"github.com/a/b/x\"\n\t\"github.com/a/b/c/d\"\n\t\"example.com/app/internal\"\n\t\"github.com/other/z\"\n)\n"
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(gomod), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := golang.New().Parse(filepath.Join(dir, "p.go"), []byte(src), &vibekill.ParseContext{Data: map[string]any{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, im := range f.Imports {
+		got = append(got, im.Library)
+	}
+	want := []string{"std", "github.com/a/b", "github.com/a/b/c", "example.com/app", "github.com/other/z"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}

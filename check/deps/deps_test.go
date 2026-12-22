@@ -172,30 +172,53 @@ func TestCycleDiff(t *testing.T) {
 	})
 }
 
+// TestPrint checks the levels, a cycle, and the libraries of npm imports,
+// without CSS imports and test files.
 func TestPrint(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, map[string]string{
-		"web/ui/view.ts":      "import { state } from '../store/state';\nimport { useState } from 'react';\nexport const view = () => [state, useState];\n",
+		"web/ui/view.ts":      "import { state } from '../store/state';\nimport { useState } from 'react';\nimport { jsx } from 'react/jsx-runtime';\nimport { Button } from '@patternfly/react-core';\nimport './view.css';\nexport const view = () => [state, useState, jsx, Button];\n",
 		"web/ui/view.test.ts": "import { fetchAll } from '../api/client';\nfetchAll();\n",
-		"web/store/state.ts":  "import { fetchAll } from '../api/client';\nexport const state = fetchAll();\n",
+		"web/store/state.ts":  "import { fetchAll } from '../api/client';\nimport { useState } from 'react';\nexport const state = [fetchAll(), useState];\n",
 		"web/api/client.ts":   "export function fetchAll() { return 1; }\n",
+		"x/x.ts":              "import { y } from '../y/y';\nexport const x = () => y();\n",
+		"y/y.ts":              "import { x } from '../x/x';\nexport const y = () => x();\n",
 	})
+	check(t, printDeps(t, dir, typescript.New()), []string{
+		"[typescript] 5 directories, the highest level first. A directory depends only on directories at lower levels, and on the directories of its cycle.",
+		"",
+		"level 2",
+		"  web/ui",
+		"    -> web/store  1 file  state",
+		"",
+		"level 1",
+		"  web/store",
+		"    -> web/api    1 file  fetchAll",
+		"",
+		"level 0",
+		"  web/api",
+		"  x (cycle 1, 2 directories)",
+		"    -> y          1 file  y",
+		"  y (cycle 1, 2 directories)",
+		"    -> x          1 file  x",
+		"",
+		"external libraries, with the directories that use them",
+		"  @patternfly/react-core  1/5  web/ui",
+		"  react                   2/5  web/store, web/ui",
+		"",
+	})
+}
+
+// printDeps writes the dependencies of dir with deps.Print, from inside dir,
+// and returns the lines.
+func printDeps(t *testing.T, dir string, lang vibekill.Language) []string {
+	t.Helper()
 	defer chdir(t, dir)()
 	var b strings.Builder
-	if _, err := vibekill.Run([]string{"."}, []vibekill.Language{typescript.New()}, []vibekill.Check{deps.Print(&b, ".")}, nil); err != nil {
+	if _, err := vibekill.Run([]string{"."}, []vibekill.Language{lang}, []vibekill.Check{deps.Print(&b, ".")}, nil); err != nil {
 		t.Fatal(err)
 	}
-	want := "[typescript]\n" +
-		"web/api\n" +
-		"web/store\n" +
-		"\t-> web/api (1 file): fetchAll\n" +
-		"web/ui\n" +
-		"\t-> web/store (1 file): state\n" +
-		"\texternal: react\n" +
-		"\n"
-	if b.String() != want {
-		t.Errorf("got\n%s\nwant\n%s", b.String(), want)
-	}
+	return strings.Split(strings.TrimSuffix(b.String(), "\n"), "\n")
 }
 
 // TestPrintJava checks that imports of nested types and static members
@@ -207,20 +230,20 @@ func TestPrintJava(t *testing.T) {
 		"src/com/acme/order/Order.java":     "package com.acme.order;\n\nimport com.acme.billing.Invoice.Line;\nimport static com.acme.billing.Invoice.MAX;\nimport java.util.Map.Entry;\n\npublic class Order { Line line; Entry<String, String> e; }\n",
 		"src/com/acme/ship/Ship.java":       "package com.acme.ship;\n\nimport com.acme.billing.Invoice.*;\n\npublic class Ship { Line line; }\n",
 	})
-	defer chdir(t, dir)()
-	var b strings.Builder
-	if _, err := vibekill.Run([]string{"."}, []vibekill.Language{java.New()}, []vibekill.Check{deps.Print(&b, ".")}, nil); err != nil {
-		t.Fatal(err)
-	}
-	want := "[java]\n" +
-		"src/com/acme/billing\n" +
-		"src/com/acme/order\n" +
-		"\t-> src/com/acme/billing (1 file): Invoice\n" +
-		"\texternal: java.util\n" +
-		"src/com/acme/ship\n" +
-		"\t-> src/com/acme/billing (1 file): Invoice\n" +
-		"\n"
-	if b.String() != want {
-		t.Errorf("got\n%s\nwant\n%s", b.String(), want)
-	}
+	check(t, printDeps(t, dir, java.New()), []string{
+		"[java] 3 directories, the highest level first. A directory depends only on directories at lower levels.",
+		"",
+		"level 1",
+		"  src/com/acme/order",
+		"    -> src/com/acme/billing  1 file  Invoice",
+		"  src/com/acme/ship",
+		"    -> src/com/acme/billing  1 file  Invoice",
+		"",
+		"level 0",
+		"  src/com/acme/billing",
+		"",
+		"external libraries, with the directories that use them",
+		"  java.util  1/3  src/com/acme/order",
+		"",
+	})
 }

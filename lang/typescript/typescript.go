@@ -149,7 +149,24 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 	// The last pass collects the idiom findings of TypeScript.
 	p.collectIdioms(root)
 
+	for i, im := range f.Imports {
+		f.Imports[i].Library = library(im.ModulePath)
+	}
 	return f, nil
+}
+
+// library returns the npm package of the module mod, such as react for
+// react/jsx-runtime and @scope/pkg for @scope/pkg/sub, or "" for a module
+// that resolveImport resolved to a file path.
+func library(mod string) string {
+	if filepath.IsAbs(mod) {
+		return ""
+	}
+	names := strings.SplitN(mod, "/", 3)
+	if strings.HasPrefix(mod, "@") && len(names) > 1 {
+		return names[0] + "/" + names[1]
+	}
+	return names[0]
 }
 
 // importedSym records where an imported local name comes from, so that a call

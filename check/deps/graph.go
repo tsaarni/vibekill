@@ -30,6 +30,9 @@ type graph struct {
 	external map[string]map[string][]site
 	// names holds each import path of external as the code writes it.
 	names map[string]string
+	// libraries holds the library of each import path of external, or the
+	// import path for one without a library.
+	libraries map[string]string
 	// dirs holds the directories of the files of each module.
 	dirs map[string][]string
 	// defs holds where each module defines each name that it exports.
@@ -66,12 +69,13 @@ func (u use) String() string {
 // newGraph returns the graph of files, with directories relative to root.
 func newGraph(files []*vibekill.File, root string) *graph {
 	g := &graph{
-		files:    map[string][]*vibekill.File{},
-		imports:  map[string]map[string][]site{},
-		external: map[string]map[string][]site{},
-		names:    map[string]string{},
-		dirs:     map[string][]string{},
-		defs:     map[export]vibekill.Pos{},
+		files:     map[string][]*vibekill.File{},
+		imports:   map[string]map[string][]site{},
+		external:  map[string]map[string][]site{},
+		names:     map[string]string{},
+		libraries: map[string]string{},
+		dirs:      map[string][]string{},
+		defs:      map[export]vibekill.Pos{},
 	}
 	root = realPath(root)
 	dirOf := map[string]string{}
@@ -134,15 +138,20 @@ func repoDir(root, dir string) string {
 }
 
 // addImports adds the first import of f from each other directory and each
-// external module.
+// external module. It skips the imports of files that the run does not
+// parse, such as CSS files.
 func (g *graph) addImports(dir string, f *vibekill.File) {
 	seen := map[string]bool{}
 	for _, im := range f.Imports {
 		targets, deps := g.dirs[im.ModulePath], g.imports
+		if len(targets) == 0 && im.Library == "" {
+			continue
+		}
 		if len(targets) == 0 {
 			key := importKey(f, im.ModulePath)
 			targets, deps = []string{key}, g.external
 			g.names[key] = im.ModulePath
+			g.libraries[key] = cmp.Or(im.Library, im.ModulePath)
 		}
 		for _, to := range targets {
 			if to == dir || seen[to] {

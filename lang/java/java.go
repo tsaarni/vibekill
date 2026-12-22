@@ -138,7 +138,19 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 	// The last pass collects the idiom findings of Java.
 	p.collectIdioms(root)
 
+	for i, im := range f.Imports {
+		f.Imports[i].Library = library(im.ModulePath)
+	}
 	return f, nil
+}
+
+// library returns the first two names of the package pkg, such as
+// org.keycloak for org.keycloak.models. Java has no name for the library
+// of a package, and by convention its first two names are the domain of
+// the vendor, such as org.keycloak, or a part of the JDK, such as java.util.
+func library(pkg string) string {
+	names := strings.SplitN(pkg, ".", 3)
+	return strings.Join(names[:min(2, len(names))], ".")
 }
 
 // importIndex holds the names that the imports of a file bring into scope.

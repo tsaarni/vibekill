@@ -63,7 +63,14 @@ type DeclSpan struct {
 
 // Import is a module or package import in a file.
 type Import struct {
-	ModulePath   string
+	ModulePath string
+	// Library is the library of the module, as a rule about external
+	// imports names it: the Go module, such as
+	// github.com/odvcencio/gotreesitter, or std for the Go standard library;
+	// the npm package, such as react or @scope/pkg; or the first two names of
+	// a Java package, such as org.keycloak. It is empty for an import of a
+	// file by its path.
+	Library      string
 	LocalName    string
 	ImportedName string
 	IsNamespace  bool

@@ -114,15 +114,32 @@ settings:
 - A path in `paths`, `from`, `depends-only-on` or `used-only-by` that matches no directory in git is reported. A path in `to` or `must-not-depend-on` that matches no directory is taken as an import path, and a typo in it is not found.
 - A dependency must pass the layers and all rules. Known exceptions are judged with `-judge`, not added to the configuration.
 
-To find the layers of a project, `vibekill -deps` prints the dependencies that these checks see. For each directory, it lists the directories it depends on, with the number of files and the names used, and its external imports:
+To find the layers of a project, `vibekill -deps` prints the dependencies that these checks see. It sorts the directories by level: a directory depends only on directories at lower levels, so directories at one level never depend on each other. Then it lists the external libraries with the directories that use them. For vibekill, shortened:
 
 ```text
-[go]
-check/deps
-	-> . (4 files): Changed, Check, File, Import, Pass and 3 more
-	-> internal/git (1 file): Run
-	external: cmp, fmt, io, maps, path, path/filepath, slices, strings
+[go] 13 directories, the highest level first. A directory depends only on directories at lower levels.
+
+level 4
+  cmd/vibekill
+    -> .                 4 files  Changed, ChangedFrom, ChangedSince, Check, Finding and 6 more
+    -> check/api         1 file   Checks
+    ...
+level 2
+  check/deps
+    -> .                 4 files  Changed, Check, File, Import, Pass and 3 more
+    -> internal/git      1 file   Run
+    ...
+level 0
+  internal/git
+
+external libraries, with the directories that use them
+  github.com/bmatcuk/doublestar/v4   1/13   cmd/vibekill
+  github.com/odvcencio/gotreesitter  4/13   lang/golang, lang/internal/ts, lang/java, lang/typescript
+  go.yaml.in/yaml/v3                 1/13   cmd/vibekill
+  std                                13/13  all
 ```
+
+The levels are a starting point for the layers, and a library with few users is a candidate for `used-only-by`. A library is a Go module, an npm package, or the first two names of a Java package, such as `org.keycloak`.
 
 ### Judging hints
 
