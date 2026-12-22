@@ -62,7 +62,8 @@ checks:
   # Dependencies between directories, from the imports of non-test files.
   # With -diff, only cycles that are new or grow.
   dependency-cycle: hint
-  dependency-rule: hint    # does nothing without layers or rules in settings
+  dependency-rule: error   # imports that the import rules below do not allow
+  unlisted-dir: hint       # directories that the import rules do not mention
 
   # Size. With -diff, only files and types that grow in the change.
   big-file: hint
@@ -103,24 +104,22 @@ settings:
   big-func:               # cyclomatic complexity, not counting nested
     complexity: 40        #   functions and counting a switch once
 
-  # Layers and rules for dependency-rule. Paths are directories relative to
-  # the repository root, without their subdirectories; ** matches any number
-  # of directories.
-  #
-  # dependency-rule:
-  #   layers:                  # highest first; each may depend on those below
-  #     - name: cli
-  #       paths: [cmd/*]
-  #     - name: checks
-  #       paths: [check/*]
-  #       independent: true    # its directories may not depend on each other
-  #       reason: Each check can be turned off alone.
-  #     - name: model
-  #       paths: ["."]
-  #   rules:                   # from with depends-only-on or must-not-depend-on,
-  #     - to: [go.yaml.in/yaml/**]   # or to with used-only-by
-  #       used-only-by: [cmd/vibekill]
-  #       reason: Only the CLI reads the configuration.
+# Which directories may import which. A directory may import only what its line
+# lists, and [] is nothing. Without import rules, dependency-rule and
+# unlisted-dir do nothing.
+#
+# imports:
+#   src:                        # a section: the lines below are inside src
+#     pages: [cart, tools]
+#     cart: [tools]
+#     tools: []
+#   src/cart:
+#     view: [..., prices]       # ... is what the line of src/cart allows
+#     prices: []
+#
+#   *          any directory name, each on its own: features/*: [ui]
+#   /src/log   a path from the repository root, to import from outside the section
+#   .          the files directly in the section, without its subdirectories
 
 # Other checks and settings for some directories or languages, applied over
 # the top level in order:

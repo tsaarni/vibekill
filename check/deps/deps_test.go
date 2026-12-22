@@ -39,17 +39,17 @@ func chdir(t *testing.T, dir string) func() {
 	return func() { os.Chdir(wd) }
 }
 
-// run checks dir from inside it with the dependency check name and cfg, so
+// run checks dir from inside it with the dependency check name and rules, so
 // that the paths in the findings are relative, and returns each finding with
 // its detail lines.
-func run(t *testing.T, dir string, lang vibekill.Language, name string, cfg deps.Config, changed func() *vibekill.Changed) []string {
+func run(t *testing.T, dir string, lang vibekill.Language, name string, rules deps.Rules, changed func() *vibekill.Changed) []string {
 	t.Helper()
 	defer chdir(t, dir)()
 	var c *vibekill.Changed
 	if changed != nil {
 		c = changed()
 	}
-	checks := slices.DeleteFunc(deps.Checks(cfg, "."), func(c vibekill.Check) bool { return c.Name != name })
+	checks := slices.DeleteFunc(deps.Checks(rules, "."), func(c vibekill.Check) bool { return c.Name != name })
 	r, err := vibekill.Run([]string{"."}, []vibekill.Language{lang}, checks, c)
 	if err != nil {
 		t.Fatal(err)
@@ -82,7 +82,7 @@ func TestCycleTypeScript(t *testing.T) {
 		"web/api/client.test.ts": "import { view } from '../ui/view';\nview();\n",
 		"web/lib/clock.ts":       "export const now = () => new Date();\n",
 	})
-	check(t, run(t, dir, typescript.New(), "dependency-cycle", deps.Config{}, nil), []string{
+	check(t, run(t, dir, typescript.New(), "dependency-cycle", nil, nil), []string{
 		"web/api/client.ts:1:10: web/api depends on web/ui, which depends back on it: break the cycle at this dependency (dependency-cycle)",
 		"\tcycle: web/api -> web/ui (1 file) -> web/store (2 files) -> web/api (1 file)",
 		"\tuses: formatDate (web/ui/date.ts:1)",
@@ -97,7 +97,7 @@ func TestCycleJava(t *testing.T) {
 		"src/com/acme/billing/Invoice.java": "package com.acme.billing;\n\nimport com.acme.order.Order;\n\npublic class Invoice { Order order; }\n",
 		"src/com/acme/shared/Money.java":    "package com.acme.shared;\n\npublic class Money {}\n",
 	})
-	check(t, run(t, dir, java.New(), "dependency-cycle", deps.Config{}, nil), []string{
+	check(t, run(t, dir, java.New(), "dependency-cycle", nil, nil), []string{
 		"src/com/acme/billing/Invoice.java:3:1: src/com/acme/billing depends on src/com/acme/order, which depends back on it: break the cycle at this dependency (dependency-cycle)",
 		"\tcycle: src/com/acme/billing -> src/com/acme/order (1 file) -> src/com/acme/billing (1 file)",
 		"\tuses: Order (src/com/acme/order/Order.java:5)",
@@ -113,7 +113,7 @@ func TestCycleGroup(t *testing.T) {
 		"b/b.ts": "import { a } from '../a/a';\nimport { c } from '../c/c';\nexport const b = () => a() + c();\n",
 		"c/c.ts": "import { a } from '../a/a';\nexport const c = () => a();\n",
 	})
-	check(t, run(t, dir, typescript.New(), "dependency-cycle", deps.Config{}, nil), []string{
+	check(t, run(t, dir, typescript.New(), "dependency-cycle", nil, nil), []string{
 		"a/a.ts:1:10: a depends on b, which depends back on it: break the cycle at this dependency (dependency-cycle)",
 		"\tcycle: a -> b (1 file) -> a (1 file)",
 		"\tgroup: 3 directories depend on each other: a, b, c",
@@ -132,7 +132,7 @@ func TestCycleGroupLeft(t *testing.T) {
 		"b/b.ts": "import { a } from '../a/a';\nimport { c } from '../c/c';\nexport const b = () => a() + c();\n",
 		"c/c.ts": "import { b } from '../b/b';\nexport const c = () => b();\n",
 	})
-	check(t, run(t, dir, typescript.New(), "dependency-cycle", deps.Config{}, nil), []string{
+	check(t, run(t, dir, typescript.New(), "dependency-cycle", nil, nil), []string{
 		"a/a.ts:1:10: a depends on b, which depends back on it: break the cycle at this dependency (dependency-cycle)",
 		"\tcycle: a -> b (1 file) -> a (1 file)",
 		"\tgroup: 3 directories depend on each other: a, b, c",
@@ -184,7 +184,7 @@ func TestCycleDiff(t *testing.T) {
 		"c/c.ts": "import { a } from '../a/a';\nexport const c = a;\n",
 		"x/x.ts": "import { y } from '../y/y';\nexport const x = () => y() + 1;\n",
 	})
-	check(t, run(t, dir, typescript.New(), "dependency-cycle", deps.Config{}, changedSinceHEAD(t)), []string{
+	check(t, run(t, dir, typescript.New(), "dependency-cycle", nil, changedSinceHEAD(t)), []string{
 		"b/b.ts:2:10: b depends on c, which depends back on it: break the cycle at this dependency (dependency-cycle)",
 		"\tcycle: b -> c (1 file) -> a (1 file) -> b (1 file)",
 		"\tuses: c (c/c.ts:2)",

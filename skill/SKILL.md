@@ -1,6 +1,6 @@
 ---
 name: vibekill
-description: "Find structural problems and suggest refactorings that fix them, and write layer rules that vibekill enforces (Go, TypeScript, Java)."
+description: "Find structural problems and suggest refactorings that fix them, and write import rules that vibekill enforces (Go, TypeScript, Java)."
 ---
 
 # vibekill
@@ -21,10 +21,10 @@ For each suggestion, give the imports it removes as file:line, which files go to
 
 A level is the current order of the code, not a problem.
 
-## Write layers and rules
+## Write import rules
 
 `vibekill -defaults` shows the syntax.
 
 - Write rules from the intended design. A rule copied from today's graph protects nothing.
-- Put the entry point and app shell in the top layer.
+- Give each directory only the imports it needs, and a permission as far in as possible.
 - Prove that each rule fires: add a violating import in a scratch copy and run `vibekill -v` there.

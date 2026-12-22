@@ -1,6 +1,6 @@
 // Package deps checks the dependencies that the imports of files make between
 // their directories, and reports directories that depend on each other or
-// break the layers and rules of the settings.
+// break the import rules of the config file.
 package deps
 
 import (
@@ -14,13 +14,15 @@ import (
 
 // Checks returns the dependency checks. They compare directories across the
 // whole run, so they have no settings by directory. Paths in findings and
-// settings are relative to root, the repository root.
-func Checks(cfg Config, root string) []vibekill.Check {
+// rules are relative to root, the repository root.
+func Checks(rules Rules, root string) []vibekill.Check {
 	return []vibekill.Check{
 		{Name: "dependency-cycle", Doc: "directories that depend on each other, directly or through other directories", Repo: true, Ratchet: true,
 			Run: func(p *vibekill.Pass) { cycles(p, root) }},
-		{Name: "dependency-rule", Doc: "dependencies that break the layers and rules in the settings", Repo: true,
-			Run: func(p *vibekill.Pass) { cfg.Rule.check(p, root) }},
+		{Name: "dependency-rule", Doc: "imports that the import rules in the config file do not allow", Repo: true,
+			Run: func(p *vibekill.Pass) { rules.check(p, root) }},
+		{Name: "unlisted-dir", Doc: "directories that a section of the import rules does not list", Repo: true,
+			Run: func(p *vibekill.Pass) { rules.unlisted(p, root) }},
 	}
 }
 

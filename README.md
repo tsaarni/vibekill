@@ -67,54 +67,53 @@ overrides:
   - `langs`: `go`, `typescript` or `java`.
   - `copied-block`, `param-clump` and `empty-args` compare files across directories, so their settings are only at the top level.
 
-### Layers and dependency rules
+### Import rules
 
-`settings.dependency-rule` describes which directories may depend on which. This is the architecture of vibekill itself:
+`imports` says which directories may import which. A directory may import only the directories that its line lists. For a web shop with three directories in `src`:
 
 ```yaml
-settings:
-  dependency-rule:
-    # Highest layer first. A layer may depend on the layers below it.
-    layers:
-      - name: cli
-        paths: [cmd/vibekill]
-      - name: languages
-        paths: [lang/*]
-        independent: true
-        reason: Each language adapter can be added or removed alone.
-        fix: Move the shared code to lang/internal/ts.
-      - name: checks
-        paths: [check/*]
-        independent: true
-        reason: Each check reads only the shared model, so a check can be turned off alone.
-      - name: parsing
-        paths: [lang/internal/ts]
-      - name: model
-        paths: ["."]
-      - name: platform
-        paths: [internal/git]
-    rules:
-      - to: [github.com/odvcencio/gotreesitter/**, lang/internal/**]
-        used-only-by: [lang/**]
-        reason: Checks work on the shared model, so a new language needs no change to the checks.
-      - to: [go.yaml.in/yaml/**, github.com/bmatcuk/doublestar/**]
-        used-only-by: [cmd/vibekill]
-        reason: Only the CLI reads the configuration.
+imports:
+  src:
+    pages: [cart, tools]    # pages may import cart and tools
+    cart: [tools]           # cart may import tools
+    tools: []               # tools may import nothing
 ```
 
-- `layers`: a directory in a layer may depend on directories in its own layer and in lower layers. This holds also through directories that are in no layer, so `shared -> tools -> cmd/shop` breaks the layers if only `shared` and `cmd/shop` are in layers. A directory is in the first layer that matches it.
-  - `independent: true`: the directories of the layer may not depend on each other.
-  - `closed: true`: higher layers may not depend on the layers below this one. They must go through it.
-- `rules`: limits on direct dependencies, each one of:
-  - `from` and `depends-only-on`: the directories that `from` may depend on. External imports are not limited.
-  - `from` and `must-not-depend-on`: the directories and imports that `from` may not depend on.
-  - `to` and `used-only-by`: the only directories that may depend on `to`. This keeps an external library in one place.
-- `reason` and `fix`, in layers and rules, are shown in the findings. Without `fix`, the finding suggests one.
-- Paths are directories relative to the repository root. A path does not include its subdirectories: `"."` is only the root, and `lang/**` is `lang` and all directories below it. A path that matches no directory is matched against the external imports, such as `github.com/odvcencio/gotreesitter/**`. Java packages are written with slashes, such as `java/sql/**`.
-- A path in `paths`, `from`, `depends-only-on` or `used-only-by` that matches no directory in git is reported. A path in `to` or `must-not-depend-on` that matches no directory is taken as an import path, and a typo in it is not found.
-- A dependency must pass the layers and all rules. Known exceptions are judged with `-judge`, not added to the configuration.
+`src` is a section, and its lines are about the directories in it. Another section adds rules for the directories in `cart`:
 
-To find the layers of a project, `vibekill -deps` prints the dependencies that these checks see. It sorts the directories by level: a directory depends only on directories at lower levels, so directories at one level never depend on each other. For each dependency, it shows the number of files that import and the names they use, with the names that the most files use first. Then it lists the external libraries with the directories that use them. For vibekill, shortened:
+```yaml
+  src/cart:
+    view: [..., prices]     # what cart may import, and prices
+    prices: []              # nothing, not even tools
+```
+
+- A line covers a directory with everything inside it, until a more specific line. Imports inside the directory of one line are not checked.
+- `...` adds what the next less specific line for the directory allows. Without `...`, a line allows only what it lists.
+- `*` is any directory name, and each directory that matches is on its own. With `features/*: [ui]`, each feature may import `ui`, but no other feature.
+- Paths are relative to the section. A path that starts with `/`, such as `/src/log`, is relative to the repository root.
+- `.` is the files directly in the section, without its subdirectories. As a section, `.` is the repository root.
+- The rules are only about directories of the repository. Imports of libraries and of the standard library are not checked, and neither are test files.
+
+`dependency-rule` reports imports that the rules do not allow, and paths in the rules that match no directory. `unlisted-dir` reports directories in a section that have no line in it. They may be left out, such as to start with a part of a large project, and then the section does not check what they import. A listed directory still cannot import them without permission.
+
+This is the architecture of vibekill itself:
+
+```yaml
+imports:
+  .:
+    cmd/vibekill: [., check, lang, internal/git]
+    # Each language can be added or removed alone. What they share is in
+    # lang/internal/ts.
+    lang/*: [., lang/internal/ts]
+    lang/internal/ts: [.]
+    # Each check reads only the shared model, so it can be turned off alone.
+    check/*: [.]
+    check/deps: [..., internal/git]
+    .: [internal/git]
+    internal/git: []
+```
+
+To find the structure of a project, `vibekill -deps` prints the dependencies that these checks see. It sorts the directories by level: a directory depends only on directories at lower levels, so directories at one level never depend on each other. For each dependency, it shows the number of files that import and the names they use, with the names that the most files use first. Then it lists the external libraries with the directories that use them. For vibekill, shortened:
 
 ```text
 Dependencies between directories, from the import statements of non-test files, type-only imports included.
@@ -147,12 +146,12 @@ external libraries, with the directories that use them
   std                                13/13  all
 ```
 
-To write the layers and rules of a project:
+To write the import rules of a project:
 
-1. Run `vibekill -deps`. The levels are a starting point for the layers, and a library with few users is a candidate for `used-only-by`. A library is a Go module, an npm package, or the first two names of a Java package, such as `org.keycloak`.
-2. Write `settings.dependency-rule` in `.vibekill.yaml`, with a `reason` where the rule is not obvious.
-3. Run `vibekill -v` to see the dependencies that break the rules now. Change the code, or judge an intended exception with `-judge`.
-4. From then on, `vibekill -diff` in the build reports new dependencies that break the rules, and `dependency-cycle` reports cycles that are new or grow.
+1. Run `vibekill -deps`. The levels are a starting point: a directory should import only from lower levels.
+2. Write `imports` in `.vibekill.yaml`, with a comment where a rule is not obvious.
+3. Run `vibekill -v` to see the imports that break the rules now. Change the code, or judge an intended exception with `-judge`.
+4. From then on, `vibekill -diff` in the build reports new imports that break the rules, and `dependency-cycle` reports cycles that are new or grow.
 
 ### Judging hints
 
@@ -231,7 +230,8 @@ With `-diff`, these checks report only a file, type or function that is over the
 | Check | Default | What it reports, and why |
 |---|---|---|
 | `dependency-cycle` | hint | Directories that depend on each other, directly or through other directories, as the imports of non-test files show. All directories in a cycle must be understood, tested and changed together. Each group of such directories is reported once, at the dependency to break: with `-diff` the one the change added, else the one with the fewest files. The finding lists the cycle, the names used and a fix. With `-diff`, only cycles that are new or grow are reported. Go does not compile package cycles, so this check finds them in TypeScript and Java. |
-| `dependency-rule` | hint | A dependency that breaks the [layers and rules](#layers-and-dependency-rules) in the configuration. The finding cites the rule with its reason, and lists the names used and a fix. It does nothing without layers or rules. |
+| `dependency-rule` | error | An import that the [import rules](#import-rules) in the configuration do not allow. The finding cites the rule with what it allows, and lists the names used and a fix. It does nothing without import rules. |
+| `unlisted-dir` | hint | Directories that a section of the import rules does not list, so that the section does not check their imports. With `-diff`, only new directories are reported. |
 
 ### Errors and tests
 

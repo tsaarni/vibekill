@@ -1,5 +1,5 @@
 // This file prints the dependencies between directories, so that a person or
-// an agent can find the layers of a project.
+// an agent can find the structure of a project.
 
 package deps
 

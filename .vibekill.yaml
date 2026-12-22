@@ -1,29 +1,13 @@
-# The architecture of vibekill, which dependency-rule checks.
-settings:
-  dependency-rule:
-    # Highest layer first. A layer may depend on the layers below it.
-    layers:
-      - name: cli
-        paths: [cmd/vibekill]
-      - name: languages
-        paths: [lang/*]
-        independent: true
-        reason: Each language adapter can be added or removed alone.
-        fix: Move the shared code to lang/internal/ts.
-      - name: checks
-        paths: [check/*]
-        independent: true
-        reason: Each check reads only the shared model, so a check can be turned off alone.
-      - name: parsing
-        paths: [lang/internal/ts]
-      - name: model
-        paths: ["."]
-      - name: platform
-        paths: [internal/git]
-    rules:
-      - to: [github.com/odvcencio/gotreesitter/**, lang/internal/**]
-        used-only-by: [lang/**]
-        reason: Checks work on the shared model, so a new language needs no change to the checks.
-      - to: [go.yaml.in/yaml/**, github.com/bmatcuk/doublestar/**]
-        used-only-by: [cmd/vibekill]
-        reason: Only the CLI reads the configuration.
+# The architecture of vibekill: which directories may import which.
+imports:
+  .:
+    cmd/vibekill: [., check, lang, internal/git]
+    # Each language can be added or removed alone. What they share is in
+    # lang/internal/ts.
+    lang/*: [., lang/internal/ts]
+    lang/internal/ts: [.]
+    # Each check reads only the shared model, so it can be turned off alone.
+    check/*: [.]
+    check/deps: [..., internal/git]
+    .: [internal/git]
+    internal/git: []

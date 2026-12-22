@@ -33,6 +33,8 @@ var defaultConfig []byte
 type config struct {
 	Checks   map[string]string `yaml:"checks"`
 	Settings settings          `yaml:"settings"`
+	// Imports says which directories may import which.
+	Imports importRules `yaml:"imports"`
 	// Prompt is printed after the findings, for the agent.
 	Prompt    string     `yaml:"prompt"`
 	Overrides []override `yaml:"overrides"`
@@ -52,7 +54,6 @@ type config struct {
 // settings holds the check settings of each package, side by side in YAML.
 type settings struct {
 	Comments comments.Config `yaml:",inline"`
-	Deps     deps.Config     `yaml:",inline"`
 	Patterns patterns.Config `yaml:",inline"`
 	Reuse    reuse.Config    `yaml:",inline"`
 	Size     size.Config     `yaml:",inline"`
@@ -202,32 +203,38 @@ func load(path, root string) (*config, error) {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 	}
-	rules := &cfg.Settings.Deps.Rule
-	if err := locate(rules, data, name); err != nil {
-		return nil, fmt.Errorf("%s: %w", name, err)
+	for i := range cfg.Imports {
+		at := &cfg.Imports[i].At
+		at.Start.File, at.End.File = name, name
 	}
-	if err := rules.Validate(); err != nil {
+	if err := deps.Rules(cfg.Imports).Validate(); err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 	return cfg, nil
 }
 
-// locate sets the lines of each layer and rule of dependency-rule in data,
-// the config file at name. Findings cite these positions.
-func locate(rules *deps.RuleConfig, data []byte, name string) error {
-	var doc yaml.Node
-	if err := yaml.Unmarshal(data, &doc); err != nil {
+// importRules is the import rules in the order of the config file.
+type importRules deps.Rules
+
+// UnmarshalYAML decodes the sections, with the lines of each rule, which
+// findings cite.
+func (rs *importRules) UnmarshalYAML(n *yaml.Node) error {
+	// This rejects duplicate keys and values of a wrong type with their lines.
+	var typed map[string]map[string][]string
+	if err := n.Decode(&typed); err != nil {
 		return err
 	}
-	settings := lookup(&doc, "settings", "dependency-rule")
-	for i, item := range items(lookup(settings, "layers")) {
-		if i < len(rules.Layers) {
-			rules.Layers[i].At = span(item, name)
-		}
-	}
-	for i, item := range items(lookup(settings, "rules")) {
-		if i < len(rules.Rules) {
-			rules.Rules[i].At = span(item, name)
+	*rs = nil
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		section, dirs := n.Content[i], n.Content[i+1]
+		for j := 0; j+1 < len(dirs.Content); j += 2 {
+			dir, list := dirs.Content[j], dirs.Content[j+1]
+			if list.Kind != yaml.SequenceNode && list.Kind != yaml.AliasNode {
+				return fmt.Errorf("line %d: %s needs a list of directories, or [] if it may import nothing", dir.Line, dir.Value)
+			}
+			at := span(list, "")
+			at.Start.Line = dir.Line
+			*rs = append(*rs, deps.Rule{Section: section.Value, Dir: dir.Value, Imports: typed[section.Value][dir.Value], At: at})
 		}
 	}
 	return nil
@@ -246,35 +253,6 @@ func span(n *yaml.Node, name string) vibekill.Span {
 	}
 	walk(n)
 	return vibekill.Span{Start: vibekill.Pos{File: name, Line: n.Line}, End: vibekill.Pos{File: name, Line: last}}
-}
-
-// lookup returns the value at the path of keys in the mappings from n, or nil
-// if there is none.
-func lookup(n *yaml.Node, keys ...string) *yaml.Node {
-	if n != nil && n.Kind == yaml.DocumentNode && len(n.Content) > 0 {
-		n = n.Content[0]
-	}
-	for _, k := range keys {
-		if n == nil || n.Kind != yaml.MappingNode {
-			return nil
-		}
-		var v *yaml.Node
-		for i := 0; i+1 < len(n.Content); i += 2 {
-			if n.Content[i].Value == k {
-				v = n.Content[i+1]
-			}
-		}
-		n = v
-	}
-	return n
-}
-
-// items returns the items of n if it is a sequence, or nil.
-func items(n *yaml.Node) []*yaml.Node {
-	if n == nil || n.Kind != yaml.SequenceNode {
-		return nil
-	}
-	return n.Content
 }
 
 // fromWorkDir returns name relative to the working directory, as the user

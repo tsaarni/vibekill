@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -111,9 +112,11 @@ func TestOverrideErrors(t *testing.T) {
 		{"unknown check", "overrides:\n  - paths: [a]\n    checks: {dock: off}", `line 3: unknown check "dock"`},
 		{"bad level", "overrides:\n  - paths: [a]\n    checks: {doc: warn}", "line 3: check doc: \"warn\" is not error, hint or off"},
 		{"repo setting", "overrides:\n  - paths: [a]\n    settings: {copied-block: {lines: 9}}", "line 3: copied-block compares files across directories"},
-		{"dependency-rule in override", "overrides:\n  - paths: [a]\n    settings:\n      dependency-rule: {layers: [{name: a, paths: [a]}]}", "line 4: dependency-rule compares files across directories"},
-		{"rule without verb", "settings:\n  dependency-rule:\n    rules:\n      - from: [a]", "line 4: a rule with from needs either"},
-		{"unknown rule field", "settings:\n  dependency-rule:\n    rules:\n      - form: [a]", "line 4: field form not found"},
+		{"imports in override", "overrides:\n  - paths: [a]\n    imports: {a: {b: []}}", "line 3: field imports not found"},
+		{"import rule without list", "imports:\n  src:\n    web:", "line 3: web needs a list of directories"},
+		{"import rule with a name", "imports:\n  src:\n    web: ui", "line 3: cannot unmarshal"},
+		{"import rule twice", "imports:\n  src:\n    web: []\n    web: [ui]", "line 4: mapping key \"web\" already defined at line 3"},
+		{"import rule with a bad path", "imports:\n  src:\n    web: [../ui]", "line 3: \"../ui\" is not a path"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -162,35 +165,31 @@ func TestLoadFromRoot(t *testing.T) {
 	}
 }
 
-// TestDependencyRulePositions checks that each layer and rule of
-// dependency-rule gets its first and last line in the config file.
-func TestDependencyRulePositions(t *testing.T) {
-	cfg, err := loadYAML(t, `settings:
-  dependency-rule:
-    layers:
-      - name: cli
-        paths: [cmd/*]
-      - name: model
-        paths: ["."]
-    rules:
-      - to: [github.com/a/b/**]
-        used-only-by: [lang/**]
+// TestImportRules checks that the import rules keep their order, and get their
+// first and last line in the config file.
+func TestImportRules(t *testing.T) {
+	cfg, err := loadYAML(t, `imports:
+  src:
+    web: [cart, /tools]
+    cart: []
+  src/web:
+    # A comment is not part of the rule.
+    app:
+      - ...
+      - ui
 `)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rules := cfg.Settings.Deps.Rule
-	var got []int
-	for _, l := range rules.Layers {
-		got = append(got, l.At.Start.Line, l.At.End.Line)
+	var got []string
+	for _, r := range cfg.Imports {
+		got = append(got, fmt.Sprint(r.Section, " ", r.Dir, " ", r.Imports, " ", r.At.Start.Line, "-", r.At.End.Line))
 	}
-	for _, r := range rules.Rules {
-		got = append(got, r.At.Start.Line, r.At.End.Line)
+	want := []string{"src web [cart /tools] 3-3", "src cart [] 4-4", "src/web app [... ui] 7-9"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
 	}
-	if want := []int{4, 5, 6, 7, 9, 10}; !slices.Equal(got, want) {
-		t.Errorf("got lines %v, want %v", got, want)
-	}
-	if name := rules.Layers[0].At.Start.File; !strings.HasSuffix(name, "vibekill.yaml") {
+	if name := cfg.Imports[0].At.Start.File; !strings.HasSuffix(name, "vibekill.yaml") {
 		t.Errorf("got file %q, want the config file", name)
 	}
 }
