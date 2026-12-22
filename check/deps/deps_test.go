@@ -28,9 +28,10 @@ func write(t *testing.T, dir string, files map[string]string) {
 	}
 }
 
-// run checks dir from inside it, so that the paths in the findings are
-// relative, and returns each finding with its detail lines.
-func run(t *testing.T, dir string, lang vibekill.Language, changed func() *vibekill.Changed) []string {
+// run checks dir from inside it with the dependency check name and cfg, so
+// that the paths in the findings are relative, and returns each finding with
+// its detail lines.
+func run(t *testing.T, dir string, lang vibekill.Language, name string, cfg deps.Config, changed func() *vibekill.Changed) []string {
 	t.Helper()
 	wd, _ := os.Getwd()
 	if err := os.Chdir(dir); err != nil {
@@ -41,7 +42,8 @@ func run(t *testing.T, dir string, lang vibekill.Language, changed func() *vibek
 	if changed != nil {
 		c = changed()
 	}
-	r, err := vibekill.Run([]string{"."}, []vibekill.Language{lang}, deps.Checks(), c)
+	checks := slices.DeleteFunc(deps.Checks(cfg, "."), func(c vibekill.Check) bool { return c.Name != name })
+	r, err := vibekill.Run([]string{"."}, []vibekill.Language{lang}, checks, c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +75,7 @@ func TestCycleTypeScript(t *testing.T) {
 		"web/api/client.test.ts": "import { view } from '../ui/view';\nview();\n",
 		"web/lib/clock.ts":       "export const now = () => new Date();\n",
 	})
-	check(t, run(t, dir, typescript.New(), nil), []string{
+	check(t, run(t, dir, typescript.New(), "dependency-cycle", deps.Config{}, nil), []string{
 		"web/api/client.ts:1:10: web/api depends on web/ui, which depends back on it: break the cycle at this dependency (dependency-cycle)",
 		"\tcycle: web/api -> web/ui (1 file) -> web/store (2 files) -> web/api (1 file)",
 		"\tuses: formatDate (web/ui/date.ts:1)",
@@ -88,7 +90,7 @@ func TestCycleJava(t *testing.T) {
 		"src/com/acme/billing/Invoice.java": "package com.acme.billing;\n\nimport com.acme.order.Order;\n\npublic class Invoice { Order order; }\n",
 		"src/com/acme/shared/Money.java":    "package com.acme.shared;\n\npublic class Money {}\n",
 	})
-	check(t, run(t, dir, java.New(), nil), []string{
+	check(t, run(t, dir, java.New(), "dependency-cycle", deps.Config{}, nil), []string{
 		"src/com/acme/billing/Invoice.java:3:1: src/com/acme/billing depends on src/com/acme/order, which depends back on it: break the cycle at this dependency (dependency-cycle)",
 		"\tcycle: src/com/acme/billing -> src/com/acme/order (1 file) -> src/com/acme/billing (1 file)",
 		"\tuses: Order (src/com/acme/order/Order.java:5)",
@@ -104,7 +106,7 @@ func TestCycleGroup(t *testing.T) {
 		"b/b.ts": "import { a } from '../a/a';\nimport { c } from '../c/c';\nexport const b = () => a() + c();\n",
 		"c/c.ts": "import { a } from '../a/a';\nexport const c = () => a();\n",
 	})
-	check(t, run(t, dir, typescript.New(), nil), []string{
+	check(t, run(t, dir, typescript.New(), "dependency-cycle", deps.Config{}, nil), []string{
 		"a/a.ts:1:10: a depends on b, which depends back on it: break the cycle at this dependency (dependency-cycle)",
 		"\tcycle: a -> b (1 file) -> a (1 file)",
 		"\tgroup: 3 directories depend on each other: a, b, c",
@@ -113,12 +115,10 @@ func TestCycleGroup(t *testing.T) {
 	})
 }
 
-// TestCycleDiff checks that with -diff only a cycle that grew is reported,
-// at the import that the change added.
-func TestCycleDiff(t *testing.T) {
-	dir := t.TempDir()
-	git := func(args ...string) {
-		t.Helper()
+// commit makes dir a git repository with its files committed.
+func commit(t *testing.T, dir string) {
+	t.Helper()
+	for _, args := range [][]string{{"init", "-q"}, {"add", "-A"}, {"commit", "-qm", "base"}} {
 		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@t"}, args...)...)
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null")
@@ -126,6 +126,24 @@ func TestCycleDiff(t *testing.T) {
 			t.Fatalf("git %v: %v\n%s", args, err, out)
 		}
 	}
+}
+
+// changedSinceHEAD returns a function for run that reads the changes since
+// HEAD in the working directory.
+func changedSinceHEAD(t *testing.T) func() *vibekill.Changed {
+	return func() *vibekill.Changed {
+		c, err := vibekill.ChangedSince("HEAD")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+}
+
+// TestCycleDiff checks that with -diff only a cycle that grew is reported,
+// at the import that the change added.
+func TestCycleDiff(t *testing.T) {
+	dir := t.TempDir()
 	write(t, dir, map[string]string{
 		"a/a.ts": "import { b } from '../b/b';\nexport const a = () => b();\n",
 		"b/b.ts": "import { a } from '../a/a';\nexport const b = () => a();\n",
@@ -133,22 +151,13 @@ func TestCycleDiff(t *testing.T) {
 		"x/x.ts": "import { y } from '../y/y';\nexport const x = () => y();\n",
 		"y/y.ts": "import { x } from '../x/x';\nexport const y = () => x();\n",
 	})
-	git("init", "-q")
-	git("add", "-A")
-	git("commit", "-qm", "base")
+	commit(t, dir)
 	write(t, dir, map[string]string{
 		"b/b.ts": "import { a } from '../a/a';\nimport { c } from '../c/c';\nexport const b = () => a() + c;\n",
 		"c/c.ts": "import { a } from '../a/a';\nexport const c = a;\n",
 		"x/x.ts": "import { y } from '../y/y';\nexport const x = () => y() + 1;\n",
 	})
-	changed := func() *vibekill.Changed {
-		c, err := vibekill.ChangedSince("HEAD")
-		if err != nil {
-			t.Fatal(err)
-		}
-		return c
-	}
-	check(t, run(t, dir, typescript.New(), changed), []string{
+	check(t, run(t, dir, typescript.New(), "dependency-cycle", deps.Config{}, changedSinceHEAD(t)), []string{
 		"b/b.ts:2:10: b depends on c, which depends back on it: break the cycle at this dependency (dependency-cycle)",
 		"\tcycle: b -> c (1 file) -> a (1 file) -> b (1 file)",
 		"\tuses: c (c/c.ts:2)",

@@ -16,13 +16,20 @@ import (
 
 // graph holds the dependencies between the directories of the non-test files
 // of a run. A directory depends on another if one of its files imports a
-// module with files in the other. Directories are paths with slashes.
+// module with files in the other. Directories are paths relative to the
+// repository root with slashes.
 type graph struct {
 	// files holds the non-test files of each directory.
 	files map[string][]*vibekill.File
 	// imports maps each directory to the directories it depends on, and each
 	// of those to one import of each file that depends on it, sorted by file.
 	imports map[string]map[string][]site
+	// external is imports for the modules with no files in the run, by
+	// import path with slashes, such as java/sql for the Java package
+	// java.sql.
+	external map[string]map[string][]site
+	// names holds each import path of external as the code writes it.
+	names map[string]string
 	// dirs holds the directories of the files of each module.
 	dirs map[string][]string
 	// defs holds where each module defines each name that it exports.
@@ -56,18 +63,27 @@ func (u use) String() string {
 	return fmt.Sprintf("%s (%s)", u.name, u.def)
 }
 
-func newGraph(files []*vibekill.File) *graph {
+// newGraph returns the graph of files, with directories relative to root.
+func newGraph(files []*vibekill.File, root string) *graph {
 	g := &graph{
-		files:   map[string][]*vibekill.File{},
-		imports: map[string]map[string][]site{},
-		dirs:    map[string][]string{},
-		defs:    map[export]vibekill.Pos{},
+		files:    map[string][]*vibekill.File{},
+		imports:  map[string]map[string][]site{},
+		external: map[string]map[string][]site{},
+		names:    map[string]string{},
+		dirs:     map[string][]string{},
+		defs:     map[export]vibekill.Pos{},
 	}
+	root = realPath(root)
+	dirOf := map[string]string{}
 	for _, f := range files {
 		if f.Test {
 			continue
 		}
-		dir := filepath.ToSlash(filepath.Dir(f.Path))
+		dir, ok := dirOf[filepath.Dir(f.Path)]
+		if !ok {
+			dir = repoDir(root, filepath.Dir(f.Path))
+			dirOf[filepath.Dir(f.Path)] = dir
+		}
 		g.files[dir] = append(g.files[dir], f)
 		if !slices.Contains(g.dirs[f.ModulePath], dir) {
 			g.dirs[f.ModulePath] = append(g.dirs[f.ModulePath], dir)
@@ -84,29 +100,79 @@ func newGraph(files []*vibekill.File) *graph {
 			g.addImports(dir, f)
 		}
 	}
-	for _, deps := range g.imports {
-		for _, sites := range deps {
-			slices.SortFunc(sites, func(a, b site) int { return cmp.Compare(a.file.Path, b.file.Path) })
+	for _, deps := range []map[string]map[string][]site{g.imports, g.external} {
+		for _, targets := range deps {
+			for _, sites := range targets {
+				slices.SortFunc(sites, func(a, b site) int { return cmp.Compare(a.file.Path, b.file.Path) })
+			}
 		}
 	}
 	return g
 }
 
-// addImports adds the first import of f from each other directory.
+// realPath returns the absolute path of name with symlinks resolved, or name
+// if that fails.
+func realPath(name string) string {
+	abs, err := filepath.Abs(name)
+	if err != nil {
+		return name
+	}
+	if real, err := filepath.EvalSymlinks(abs); err == nil {
+		return real
+	}
+	return abs
+}
+
+// repoDir returns dir relative to root with slashes, or dir with slashes if
+// it is not inside root.
+func repoDir(root, dir string) string {
+	rel, err := filepath.Rel(root, realPath(dir))
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return filepath.ToSlash(dir)
+	}
+	return filepath.ToSlash(rel)
+}
+
+// addImports adds the first import of f from each other directory and each
+// external module.
 func (g *graph) addImports(dir string, f *vibekill.File) {
 	seen := map[string]bool{}
 	for _, im := range f.Imports {
-		for _, to := range g.dirs[im.ModulePath] {
+		targets, deps := g.dirs[im.ModulePath], g.imports
+		if len(targets) == 0 {
+			key := importKey(f, im.ModulePath)
+			targets, deps = []string{key}, g.external
+			g.names[key] = im.ModulePath
+		}
+		for _, to := range targets {
 			if to == dir || seen[to] {
 				continue
 			}
 			seen[to] = true
-			if g.imports[dir] == nil {
-				g.imports[dir] = map[string][]site{}
+			if deps[dir] == nil {
+				deps[dir] = map[string][]site{}
 			}
-			g.imports[dir][to] = append(g.imports[dir][to], site{f, im})
+			deps[dir][to] = append(deps[dir][to], site{f, im})
 		}
 	}
+}
+
+// importKey returns the import path of module in f with slashes. Java writes
+// packages with dots, and paths in the settings have only slashes.
+func importKey(f *vibekill.File, module string) string {
+	if f.Lang == "java" {
+		return strings.ReplaceAll(module, ".", "/")
+	}
+	return module
+}
+
+// sites returns the imports of the files of from that depend on to, a
+// directory or an external import path.
+func (g *graph) sites(from, to string) []site {
+	if sites, ok := g.imports[from][to]; ok {
+		return sites
+	}
+	return g.external[from][to]
 }
 
 // targets returns the directories that dir depends on, sorted.
@@ -167,35 +233,52 @@ func (g *graph) groups() [][]string {
 // another in group, both included. The end must be reachable in group, as
 // it is between two directories of a group from groups.
 func (g *graph) path(from, to string, group []string) []string {
-	prev := map[string]string{from: from}
+	return trace(g.search(from, func(dir string) bool { return slices.Contains(group, dir) }), to)
+}
+
+// search follows the dependencies from from breadth first. It returns the
+// directory before each directory it reaches on a shortest chain, with "" for
+// from. It follows the dependencies of a reached directory only if through
+// reports true for it.
+func (g *graph) search(from string, through func(dir string) bool) map[string]string {
+	prev := map[string]string{from: ""}
 	queue := []string{from}
-	for queue[0] != to {
+	for len(queue) > 0 {
 		v := queue[0]
 		queue = queue[1:]
 		for _, w := range g.targets(v) {
-			if _, seen := prev[w]; !seen && slices.Contains(group, w) {
-				prev[w] = v
+			if _, seen := prev[w]; seen {
+				continue
+			}
+			prev[w] = v
+			if through(w) {
 				queue = append(queue, w)
 			}
 		}
 	}
-	out := []string{to}
-	for v := to; v != from; v = prev[v] {
-		out = append(out, prev[v])
+	return prev
+}
+
+// trace returns the chain from the start of a search to dir, both included,
+// from prev that search returned.
+func trace(prev map[string]string, dir string) []string {
+	var out []string
+	for v := dir; v != ""; v = prev[v] {
+		out = append(out, v)
 	}
 	slices.Reverse(out)
 	return out
 }
 
 // uses returns the names that the files of from use from the modules of to,
-// sorted. Names imported all at once, such as with a Java wildcard import,
-// are not known and not listed.
+// a directory or an external import path, sorted. Names imported all at
+// once, such as with a Java wildcard import, are not known and not listed.
 func (g *graph) uses(from, to string) []use {
 	seen := map[string]bool{}
 	var out []use
-	for _, s := range g.imports[from][to] {
+	for _, s := range g.sites(from, to) {
 		for _, ref := range s.file.UsedExports {
-			if ref.Name == "*" || seen[ref.Name] || !slices.Contains(g.dirs[ref.ModulePath], to) {
+			if ref.Name == "*" || seen[ref.Name] || !g.in(s.file, ref.ModulePath, to) {
 				continue
 			}
 			seen[ref.Name] = true
@@ -204,4 +287,11 @@ func (g *graph) uses(from, to string) []use {
 	}
 	slices.SortFunc(out, func(a, b use) int { return strings.Compare(a.name, b.name) })
 	return out
+}
+
+// in reports whether module, as imported by f, is in to, a directory or an
+// external import path.
+func (g *graph) in(f *vibekill.File, module, to string) bool {
+	dirs := g.dirs[module]
+	return slices.Contains(dirs, to) || len(dirs) == 0 && importKey(f, module) == to
 }

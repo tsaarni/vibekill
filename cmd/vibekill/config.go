@@ -21,6 +21,7 @@ import (
 
 	"github.com/tsaarni/vibekill"
 	"github.com/tsaarni/vibekill/check/comments"
+	"github.com/tsaarni/vibekill/check/deps"
 	"github.com/tsaarni/vibekill/check/patterns"
 	"github.com/tsaarni/vibekill/check/reuse"
 	"github.com/tsaarni/vibekill/check/size"
@@ -36,8 +37,10 @@ type config struct {
 	Prompt    string     `yaml:"prompt"`
 	Overrides []override `yaml:"overrides"`
 
-	// layers holds the defaults and the config file, decoded in order.
-	layers [][]byte
+	// overlays holds the defaults and the config file, decoded in order.
+	overlays [][]byte
+	// root is the repository root, which paths in settings are relative to.
+	root string
 	// disabled holds the checks that -disable turns off everywhere.
 	disabled []string
 	// cache holds the configs by the indexes of the matching overrides.
@@ -49,12 +52,13 @@ type config struct {
 // settings holds the check settings of each package, side by side in YAML.
 type settings struct {
 	Comments comments.Config `yaml:",inline"`
+	Deps     deps.Config     `yaml:",inline"`
 	Patterns patterns.Config `yaml:",inline"`
 	Reuse    reuse.Config    `yaml:",inline"`
 	Size     size.Config     `yaml:",inline"`
 }
 
-// override is one more layer of checks and settings over the top level, for
+// override is one more overlay of checks and settings over the top level, for
 // the directories that match Paths and the languages in Langs. A directory
 // matches if it or a parent matches a pattern. Without Paths, all directories
 // match.
@@ -165,8 +169,8 @@ func (o override) matches(lang vibekill.Language, dir string) bool {
 	}
 }
 
-// layer decodes data over v entry by entry, rejecting unknown fields.
-func layer(v any, data []byte) error {
+// decodeOverlay decodes data over v entry by entry, rejecting unknown fields.
+func decodeOverlay(v any, data []byte) error {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(v); err != nil && !errors.Is(err, io.EOF) {
@@ -178,7 +182,7 @@ func layer(v any, data []byte) error {
 // load reads the config file at path over the defaults. Without path it reads
 // .vibekill.yaml at root, if there is one.
 func load(path, root string) (*config, error) {
-	cfg := &config{layers: [][]byte{defaultConfig}, cache: map[string]*config{}}
+	cfg := &config{overlays: [][]byte{defaultConfig}, root: root, cache: map[string]*config{}}
 	name := path
 	if name == "" {
 		name = filepath.Join(root, ".vibekill.yaml")
@@ -186,19 +190,76 @@ func load(path, root string) (*config, error) {
 	data, err := os.ReadFile(name)
 	switch {
 	case err == nil:
-		cfg.layers = append(cfg.layers, data)
+		cfg.overlays = append(cfg.overlays, data)
 	case path != "" || !errors.Is(err, fs.ErrNotExist):
 		return nil, err
 	}
-	for _, data := range cfg.layers {
-		if err := layer(cfg, data); err != nil {
-			if path == "" {
-				name = fromWorkDir(name)
-			}
+	if path == "" {
+		name = fromWorkDir(name)
+	}
+	for _, data := range cfg.overlays {
+		if err := decodeOverlay(cfg, data); err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 	}
+	rules := &cfg.Settings.Deps.Rule
+	if err := locate(rules, data, name); err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	if err := rules.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
 	return cfg, nil
+}
+
+// locate sets the position of each layer and rule of dependency-rule to its
+// line in data, the config file at name. Findings cite these positions.
+func locate(rules *deps.RuleConfig, data []byte, name string) error {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return err
+	}
+	settings := lookup(&doc, "settings", "dependency-rule")
+	for i, item := range items(lookup(settings, "layers")) {
+		if i < len(rules.Layers) {
+			rules.Layers[i].At = vibekill.Pos{File: name, Line: item.Line}
+		}
+	}
+	for i, item := range items(lookup(settings, "rules")) {
+		if i < len(rules.Rules) {
+			rules.Rules[i].At = vibekill.Pos{File: name, Line: item.Line}
+		}
+	}
+	return nil
+}
+
+// lookup returns the value at the path of keys in the mappings from n, or nil
+// if there is none.
+func lookup(n *yaml.Node, keys ...string) *yaml.Node {
+	if n != nil && n.Kind == yaml.DocumentNode && len(n.Content) > 0 {
+		n = n.Content[0]
+	}
+	for _, k := range keys {
+		if n == nil || n.Kind != yaml.MappingNode {
+			return nil
+		}
+		var v *yaml.Node
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			if n.Content[i].Value == k {
+				v = n.Content[i+1]
+			}
+		}
+		n = v
+	}
+	return n
+}
+
+// items returns the items of n if it is a sequence, or nil.
+func items(n *yaml.Node) []*yaml.Node {
+	if n == nil || n.Kind != yaml.SequenceNode {
+		return nil
+	}
+	return n.Content
 }
 
 // fromWorkDir returns name relative to the working directory, as the user
@@ -239,7 +300,7 @@ func (c *config) at(lang vibekill.Language, dir string) *config {
 }
 
 // with returns the top level with the overrides at idx applied in order. load
-// has decoded the layers once, so they cannot fail here.
+// has decoded the overlays once, so they cannot fail here.
 func (c *config) with(idx []int) *config {
 	if len(idx) == 0 {
 		return c
@@ -248,12 +309,12 @@ func (c *config) with(idx []int) *config {
 	if r, ok := c.cache[k]; ok {
 		return r
 	}
-	r := &config{}
-	for _, data := range c.layers {
-		_ = layer(r, data)
+	r := &config{root: c.root}
+	for _, data := range c.overlays {
+		_ = decodeOverlay(r, data)
 	}
 	for _, i := range idx {
-		_ = layer(&overlay{&r.Checks, &r.Settings}, c.Overrides[i].body)
+		_ = decodeOverlay(&overlay{&r.Checks, &r.Settings}, c.Overrides[i].body)
 	}
 	for _, name := range c.disabled {
 		r.Checks[name] = "off"

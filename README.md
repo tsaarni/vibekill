@@ -26,6 +26,8 @@ Checked 5 functions, not counting tests.
 How to act on these findings:
 - Errors: fix them.
 - Hints may be false positives: change the code where it makes it better.
+- dependency-rule and dependency-cycle: change the code, not .vibekill.yaml.
+  If a rule looks wrong, ask the user.
 - Where a hint is wrong, record why the code is right here:
     vibekill -judge path/file.go:42:similar-func -reason "..."
 vibekill -v checks the whole tree, hints included.
@@ -64,6 +66,52 @@ overrides:
   - `paths`: directories relative to the repository root, with their subdirectories. `**` matches any number of directories.
   - `langs`: `go`, `typescript` or `java`.
   - `copied-block`, `param-clump` and `empty-args` compare files across directories, so their settings are only at the top level.
+
+### Layers and dependency rules
+
+`settings.dependency-rule` describes which directories may depend on which. This is the architecture of vibekill itself:
+
+```yaml
+settings:
+  dependency-rule:
+    # Highest layer first. A layer may depend on the layers below it.
+    layers:
+      - name: cli
+        paths: [cmd/vibekill]
+      - name: languages
+        paths: [lang/*]
+        independent: true
+        reason: Each language adapter can be added or removed alone.
+        fix: Move the shared code to lang/internal/ts.
+      - name: checks
+        paths: [check/*]
+        independent: true
+        reason: Each check reads only the shared model, so a check can be turned off alone.
+      - name: parsing
+        paths: [lang/internal/ts]
+      - name: model
+        paths: ["."]
+      - name: platform
+        paths: [internal/git]
+    rules:
+      - to: [github.com/odvcencio/gotreesitter/**, lang/internal/**]
+        used-only-by: [lang/**]
+        reason: Checks work on the shared model, so a new language needs no change to the checks.
+      - to: [go.yaml.in/yaml/**, github.com/bmatcuk/doublestar/**]
+        used-only-by: [cmd/vibekill]
+        reason: Only the CLI reads the configuration.
+```
+
+- `layers`: a directory in a layer may depend on directories in its own layer and in lower layers. This holds also through directories that are in no layer, so `shared -> tools -> cmd/shop` breaks the layers if only `shared` and `cmd/shop` are in layers. A directory is in the first layer that matches it.
+  - `independent: true`: the directories of the layer may not depend on each other.
+  - `closed: true`: higher layers may not depend on the layers below this one. They must go through it.
+- `rules`: limits on direct dependencies, each one of:
+  - `from` and `depends-only-on`: the directories that `from` may depend on. External imports are not limited.
+  - `from` and `must-not-depend-on`: the directories and imports that `from` may not depend on.
+  - `to` and `used-only-by`: the only directories that may depend on `to`. This keeps an external library in one place.
+- `reason` and `fix`, in layers and rules, are shown in the findings. Without `fix`, the finding suggests one.
+- Paths are directories relative to the repository root. A path does not include its subdirectories: `"."` is only the root, and `lang/**` is `lang` and all directories below it. A path that matches no directory is matched against the external imports, such as `github.com/odvcencio/gotreesitter/**`. Java packages are written with slashes, such as `java/sql/**`.
+- A dependency must pass the layers and all rules. Known exceptions are judged with `-judge`, not added to the configuration.
 
 ### Judging hints
 
@@ -142,6 +190,7 @@ With `-diff`, these checks report only a file, type or function that is over the
 | Check | Default | What it reports, and why |
 |---|---|---|
 | `dependency-cycle` | hint | Directories that depend on each other, directly or through other directories, as the imports of non-test files show. All directories in a cycle must be understood, tested and changed together. Each group of such directories is reported once, at the dependency to break: with `-diff` the one the change added, else the one with the fewest files. The finding lists the cycle, the names used and a fix. With `-diff`, only cycles that are new or grow are reported. Go does not compile package cycles, so this check finds them in TypeScript and Java. |
+| `dependency-rule` | hint | A dependency that breaks the [layers and rules](#layers-and-dependency-rules) in the configuration. The finding cites the rule with its reason, and lists the names used and a fix. It does nothing without layers or rules. |
 
 ### Errors and tests
 

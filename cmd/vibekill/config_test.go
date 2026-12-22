@@ -111,6 +111,9 @@ func TestOverrideErrors(t *testing.T) {
 		{"unknown check", "overrides:\n  - paths: [a]\n    checks: {dock: off}", `line 3: unknown check "dock"`},
 		{"bad level", "overrides:\n  - paths: [a]\n    checks: {doc: warn}", "line 3: check doc: \"warn\" is not error, hint or off"},
 		{"repo setting", "overrides:\n  - paths: [a]\n    settings: {copied-block: {lines: 9}}", "line 3: copied-block compares files across directories"},
+		{"dependency-rule in override", "overrides:\n  - paths: [a]\n    settings:\n      dependency-rule: {layers: [{name: a, paths: [a]}]}", "line 4: dependency-rule compares files across directories"},
+		{"rule without verb", "settings:\n  dependency-rule:\n    rules:\n      - from: [a]", "line 4: a rule with from needs either"},
+		{"unknown rule field", "settings:\n  dependency-rule:\n    rules:\n      - form: [a]", "line 4: field form not found"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -156,5 +159,38 @@ func TestLoadFromRoot(t *testing.T) {
 	}
 	if got := cfg.at(golang.New(), "svc/api").Checks["doc"]; got != "off" {
 		t.Errorf("doc in svc/api = %q, want off from the override", got)
+	}
+}
+
+// TestDependencyRulePositions checks that each layer and rule of
+// dependency-rule gets the line of the config file where it starts.
+func TestDependencyRulePositions(t *testing.T) {
+	cfg, err := loadYAML(t, `settings:
+  dependency-rule:
+    layers:
+      - name: cli
+        paths: [cmd/*]
+      - name: model
+        paths: ["."]
+    rules:
+      - to: [github.com/a/b/**]
+        used-only-by: [lang/**]
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules := cfg.Settings.Deps.Rule
+	var got []int
+	for _, l := range rules.Layers {
+		got = append(got, l.At.Line)
+	}
+	for _, r := range rules.Rules {
+		got = append(got, r.At.Line)
+	}
+	if want := []int{4, 6, 9}; !slices.Equal(got, want) {
+		t.Errorf("got lines %v, want %v", got, want)
+	}
+	if name := rules.Layers[0].At.File; !strings.HasSuffix(name, "vibekill.yaml") {
+		t.Errorf("got file %q, want the config file", name)
 	}
 }

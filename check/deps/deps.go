@@ -1,5 +1,6 @@
 // Package deps checks the dependencies that the imports of files make between
-// their directories, and reports directories that depend on each other.
+// their directories, and reports directories that depend on each other or
+// break the layers and rules of the settings.
 package deps
 
 import (
@@ -12,10 +13,14 @@ import (
 )
 
 // Checks returns the dependency checks. They compare directories across the
-// whole run, so they have no settings by directory.
-func Checks() []vibekill.Check {
+// whole run, so they have no settings by directory. Paths in findings and
+// settings are relative to root, the repository root.
+func Checks(cfg Config, root string) []vibekill.Check {
 	return []vibekill.Check{
-		{Name: "dependency-cycle", Doc: "directories that depend on each other, directly or through other directories", Repo: true, Ratchet: true, Run: cycles},
+		{Name: "dependency-cycle", Doc: "directories that depend on each other, directly or through other directories", Repo: true, Ratchet: true,
+			Run: func(p *vibekill.Pass) { cycles(p, root) }},
+		{Name: "dependency-rule", Doc: "dependencies that break the layers and rules in the settings", Repo: true,
+			Run: func(p *vibekill.Pass) { cfg.Rule.check(p, root) }},
 	}
 }
 
@@ -42,11 +47,11 @@ type dependency struct {
 // cycles reports each group of directories that depend on each other once, at
 // the dependency that cut picks. With -diff, it reports only a group that is
 // new or has more directories than before.
-func cycles(p *vibekill.Pass) {
-	g := newGraph(p.Files)
+func cycles(p *vibekill.Pass, root string) {
+	g := newGraph(p.Files, root)
 	var before map[string]int
 	if p.Changed != nil {
-		before = groupOf(newGraph(p.BaseFiles()).groups())
+		before = groupOf(newGraph(p.BaseFiles(), root).groups())
 	}
 	for _, group := range g.groups() {
 		if p.Changed != nil && !grew(group, before) {
@@ -101,7 +106,7 @@ func (g *graph) explain(d dependency, group []string) []string {
 	if len(d.uses) > 0 {
 		lines = append(lines, "uses: "+list(d.uses, maxUses))
 	}
-	return append(lines, "fix: "+fix(d))
+	return append(lines, "fix: "+fix(d, "a directory that depends on none of the cycle"))
 }
 
 // chain formats directories with the number of files of each dependency
@@ -110,7 +115,7 @@ func (g *graph) chain(dirs []string) string {
 	var b strings.Builder
 	b.WriteString(dirs[0])
 	for i := 1; i < len(dirs); i++ {
-		n := len(g.imports[dirs[i-1]][dirs[i]])
+		n := len(g.sites(dirs[i-1], dirs[i]))
 		files := "files"
 		if n == 1 {
 			files = "file"
@@ -120,9 +125,9 @@ func (g *graph) chain(dirs []string) string {
 	return b.String()
 }
 
-// fix says how to break d: move the few names it uses, or invert it with an
-// interface.
-func fix(d dependency) string {
+// fix says how to remove d: move the few names it uses to dest, or invert it
+// with an interface.
+func fix(d dependency, dest string) string {
 	if n := len(d.uses); n > 0 && n <= maxMoved {
 		names := make([]string, n)
 		for i, u := range d.uses {
@@ -132,11 +137,11 @@ func fix(d dependency) string {
 		if n > 1 {
 			them = "them"
 		}
-		return fmt.Sprintf("move %s from %s to a directory that depends on none of the cycle, or let the caller pass %s in",
-			strings.Join(names, ", "), d.to, them)
+		return fmt.Sprintf("move %s from %s to %s, or let the caller pass %s in",
+			strings.Join(names, ", "), d.to, dest, them)
 	}
-	return fmt.Sprintf("move what %s uses from %s to a directory that depends on none of the cycle, or define an interface in %s that %s implements",
-		d.from, d.to, d.from, d.to)
+	return fmt.Sprintf("move what %s uses from %s to %s, or define an interface in %s that %s implements",
+		d.from, d.to, dest, d.from, d.to)
 }
 
 // groupOf maps each directory of groups to the index of its group.

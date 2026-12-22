@@ -328,7 +328,7 @@ func sift(r *vibekill.Result, checks []vibekill.Check, level levels, j *judgment
 }
 
 func allChecks(cfg *config) []vibekill.Check {
-	return slices.Concat(comments.Checks(cfg.Settings.Comments), patterns.Checks(cfg.Settings.Patterns), reuse.Checks(cfg.Settings.Reuse), api.Checks(), deps.Checks(), size.Checks(cfg.Settings.Size))
+	return slices.Concat(comments.Checks(cfg.Settings.Comments), patterns.Checks(cfg.Settings.Patterns), reuse.Checks(cfg.Settings.Reuse), api.Checks(), deps.Checks(cfg.Settings.Deps, cfg.root), size.Checks(cfg.Settings.Size))
 }
 
 func allLangs() []vibekill.Language {
