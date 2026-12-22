@@ -48,3 +48,6 @@ type Config struct{}
 
 // See file:///etc/hosts for local names, SYS___SYSCTL and "=== RUN" lines.
 var hosts = "/etc/hosts"
+
+var retries = 3  // tries before the dial gives up
+func DialAgain() {}

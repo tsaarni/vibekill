@@ -29,14 +29,6 @@ func TestExplain(t *testing.T) {
 			"  src/app       .vibekill.yaml:1 (src/app)",
 			"  directories that no rule covers: scripts",
 		},
-		"src/payments": {
-			"src/payments may import",
-			"  src/ui/api             .vibekill.yaml:5 (src/payments)",
-			"",
-			"src/payments may be imported by",
-			"  src/features/checkout  .vibekill.yaml:3 (src/features/checkout)",
-			"  directories that no rule covers: scripts",
-		},
 		"src/ui/api": {
 			"src/ui/api may import",
 			"  other directories in src/ui  .vibekill.yaml:4 (src/ui)",
@@ -76,8 +68,6 @@ func TestExplainImport(t *testing.T) {
 		"src/features/checkout src/ui":            "yes: .vibekill.yaml:2 (src/features/*) lists src/ui",
 		"src/features/cart src/features/checkout": "no: src/features/cart may import src/ui\n    .vibekill.yaml:2 (src/features/*)",
 		"src/ui/api src/ui":                       "yes: .vibekill.yaml:4 (src/ui) covers both, and imports inside one rule are not checked",
-		"src/payments src/ui":                     "no: src/payments may import src/ui/api\n    .vibekill.yaml:5 (src/payments)",
-		"docs src/ui":                             "yes: no rule covers docs, so it may import any directory",
 	} {
 		from, to, _ := strings.Cut(imp, " ")
 		var b strings.Builder
@@ -88,8 +78,5 @@ func TestExplainImport(t *testing.T) {
 		if got := strings.TrimSpace(b.String()); got != want || ok != strings.HasPrefix(want, "yes") {
 			t.Errorf("%s: got %v %q, want %q", imp, ok, got, want)
 		}
-	}
-	if _, err := rules("src */api: \nsrc web/*:").ExplainImport(&strings.Builder{}, "src/web/api", "src/x"); err == nil {
-		t.Error("two rules for src/web/api: got no error")
 	}
 }

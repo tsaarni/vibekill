@@ -30,158 +30,6 @@ func writeFiles(t *testing.T, dir string, files map[string]string) {
 	}
 }
 
-func TestCommentsTS(t *testing.T) {
-	dir := t.TempDir()
-	writeFiles(t, dir, map[string]string{
-		"sample.ts": `// === Helpers ===
-
-/**
- * Computes the invoice total including regional tax rules.
- */
-export function computeTotal(items: number[], rate: number): number {
-	// return items
-	return items.reduce((a, b) => a + b, 0) * (1 + rate);
-}
-
-export interface Store {
-	get(id: string): string;
-}
-
-/**
- * Gets the user name.
- */
-export function getUserName(user: string): string {
-	return user;
-}
-
-export const bigArrow = (a: number, b: number): number => {
-	const c = a + b;
-	const d = c * 2;
-	const e = d - 1;
-	const f = e + a;
-	const g = f + b;
-	const h = g * 3;
-	return h;
-};
-`,
-	})
-
-	cfg := comments.Default()
-	cfg.Doc.ExportedLines = 5
-	r, err := vibekill.Run([]string{dir}, []vibekill.Language{typescript.New()}, comments.Checks(cfg), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var got []string
-	for _, f := range r.Findings {
-		got = append(got, strings.TrimPrefix(f.String(), dir+"/"))
-	}
-	want := []string{
-		`sample.ts:1:1: comment draws a separator line: let the code structure show the sections (separator)`,
-		`sample.ts:7:2: comment repeats the code on the next line: delete it (restate)`,
-		`sample.ts:15:1: doc comment repeats the names in the declaration: say what it is for (restate)`,
-		`sample.ts:22:1: exported bigArrow has no doc comment: say what it does for the caller (doc)`,
-	}
-	if !slices.Equal(got, want) {
-		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
-	}
-}
-
-func TestPatternsTS(t *testing.T) {
-	dir := t.TempDir()
-	writeFiles(t, dir, map[string]string{
-		"iface.ts": `export interface Repo {
-	save(id: string): void;
-}
-`,
-		"impl.ts": `import { Repo } from "./iface";
-
-export class SqlRepo implements Repo {
-	constructor(private db: string) {}
-	save(id: string): void {
-		console.log(this.db, id);
-	}
-}
-
-export class NamespaceOnly {
-	run(): void {
-		console.log("hi");
-	}
-}
-
-export const forward = (a: string, b: number) => target(a, b);
-
-function target(a: string, b: number): string {
-	return a + b;
-}
-
-function tinyHelper(x: number): number {
-	return x + 1;
-}
-
-export function caller(x: number): number {
-	return tinyHelper(x) * 2;
-}
-
-export function errors(): void {
-	try {
-		target("a", 1);
-	} catch (e) {
-		console.error(e);
-		throw e;
-	}
-	try {
-		target("b", 2);
-	} catch (e) {}
-	// @ts-ignore
-	throw new Error("failed to load config");
-}
-`,
-		"other.ts": `// Same local name tinyHelper in another file must stay file-scoped.
-function tinyHelper(x: number): number {
-	return x + 2;
-}
-export function useTwice(x: number): number {
-	return tinyHelper(x) + tinyHelper(x);
-}
-`,
-		"utils.ts": `export function parse(s: string): number {
-	return Number(s.trim());
-}
-`,
-		"impl.test.ts": `describe("impl", () => {
-	it.skip("broken", () => {});
-	xit("also skipped", () => {});
-});
-`,
-	})
-
-	r, err := vibekill.Run([]string{dir}, []vibekill.Language{typescript.New()}, patterns.Checks(patterns.Default()), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var got []string
-	for _, f := range r.Findings {
-		got = append(got, strings.TrimPrefix(f.String(), dir+"/"))
-	}
-	want := []string{
-		`iface.ts:1:18: interface Repo has one implementation in the repository, SqlRepo: use the type unless callers need to swap it (one-impl-interface)`,
-		`impl.test.ts:2:2: test is skipped: fix it or delete it (skip-test)`,
-		`impl.test.ts:3:2: test is skipped: fix it or delete it (skip-test)`,
-		`impl.ts:10:14: NamespaceOnly is an empty class with methods: plain functions may do (empty-type-methods)`,
-		`impl.ts:16:14: forward only passes its parameters on to another function: call that one directly (pass-through)`,
-		`impl.ts:22:10: tinyHelper is short and called from one place only: inline it (single-use-func)`,
-		`impl.ts:33:4: error is both logged and rethrown: rethrow it, and log it only where it is handled (log-and-return)`,
-		`impl.ts:39:4: catch block swallows error without handling it: handle it or rethrow it (empty-catch)`,
-		`impl.ts:40:2: linter is silenced by // @ts-ignore: fix what it reports (nolint)`,
-		`impl.ts:41:8: error message starts with "failed to": say only what was being done, such as "open config" (failed-to)`,
-		`utils.ts:1:1: module name utils says nothing about its contents: move each part to the module it belongs to (util-package)`,
-	}
-	if !slices.Equal(got, want) {
-		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
-	}
-}
-
 func TestReuseTS(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("import * as ext from 'ext-lib';\nimport * as http from 'http-lib';\n\n")
@@ -391,7 +239,7 @@ func TestTSXAndSyntaxError(t *testing.T) {
 	}
 }
 
-func TestCommentsBadTSFixture(t *testing.T) {
+func TestCommentsBadTS(t *testing.T) {
 	cfg := comments.Default()
 	cfg.Doc.Complexity = 5
 	cfg.Doc.ExportedLines = 1
@@ -427,7 +275,7 @@ func TestCommentsBadTSFixture(t *testing.T) {
 	}
 }
 
-func TestCommentsGoodTSFixture(t *testing.T) {
+func TestCommentsGoodTS(t *testing.T) {
 	cfg := comments.Default()
 	cfg.Doc.Complexity = 5
 	r, err := vibekill.Run([]string{"testdata/comments/good"}, []vibekill.Language{typescript.New()}, comments.Checks(cfg), nil)
@@ -439,7 +287,7 @@ func TestCommentsGoodTSFixture(t *testing.T) {
 	}
 }
 
-func TestPatternsTSFixture(t *testing.T) {
+func TestPatternsTS(t *testing.T) {
 	r, err := vibekill.Run([]string{"testdata/patterns"}, []vibekill.Language{typescript.New()}, patterns.Checks(patterns.Default()), nil)
 	if err != nil {
 		t.Fatal(err)

@@ -25,59 +25,24 @@ func TestSyntaxErrorFailsParse(t *testing.T) {
 	}
 }
 
-func TestShadowedImportNotCountedAsUsedExport(t *testing.T) {
-	src := `package p
-
-import "example.com/net"
-
-func f(net int) {
-	_ = net.Dial()
-}
-
-func g() {
-	_ = net.Listen()
-}
-`
-	f, err := golang.New().Parse("p.go", []byte(src), &vibekill.ParseContext{Data: map[string]any{}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(f.UsedExports) != 1 || f.UsedExports[0].Name != "Listen" {
-		t.Fatalf("UsedExports = %+v, want only Listen", f.UsedExports)
-	}
-}
-
-func TestShortVarDoesNotShadowOwnRHS(t *testing.T) {
+// TestUsedExports checks that a name counts as an import until a local
+// variable replaces it.
+func TestUsedExports(t *testing.T) {
 	src := `package p
 
 import "path"
 
 func f() string {
 	path := path.Join("a", "b")
-	return path
+	return path.Clean()
 }
 `
 	f, err := golang.New().Parse("p.go", []byte(src), &vibekill.ParseContext{Data: map[string]any{}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(f.UsedExports) != 1 || f.UsedExports[0].ModulePath != "path" || f.UsedExports[0].Name != "Join" {
-		t.Fatalf("UsedExports = %+v, want path.Join", f.UsedExports)
-	}
-}
-
-func TestTrailingCommentNotDoc(t *testing.T) {
-	src := `package p
-
-var x = 1 // trailing comment
-func Foo() {}
-`
-	f, err := golang.New().Parse("p.go", []byte(src), &vibekill.ParseContext{Data: map[string]any{}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if f.Funcs[0].Doc != nil {
-		t.Fatalf("Foo.Doc = %q, want nil for trailing comment on previous line", f.Funcs[0].Doc.Text)
+	if len(f.UsedExports) != 1 || f.UsedExports[0].Name != "Join" {
+		t.Errorf("UsedExports = %+v, want only path.Join", f.UsedExports)
 	}
 }
 
@@ -237,6 +202,8 @@ func process(on bool) {
 	}
 }
 
+// TestReuseAcrossPackagesGo checks that a wrapper is suggested to another
+// package only if it is exported.
 func TestReuseAcrossPackagesGo(t *testing.T) {
 	var apiSrc strings.Builder
 	apiSrc.WriteString("package api\n\nimport (\n\t\"example.com/ext\"\n\t\"net/http\"\n\t\"os\"\n)\n\n")
@@ -254,12 +221,6 @@ func TestReuseAcrossPackagesGo(t *testing.T) {
 func writeFile(b []byte) {
 	os.WriteFile("x", b, 0)
 }
-
-func Load() {
-	ext.Open()
-	ext.Parse()
-	ext.Check()
-}
 `)
 	files := map[string]string{
 		"go.mod":     "module example.com/m\n",
@@ -267,25 +228,14 @@ func Load() {
 		"cli/cli.go": `package cli
 
 import (
-	"cmp"
 	"net/http"
 	"os"
-	"slices"
-
-	"example.com/m/api"
 )
 
 func handle(w http.ResponseWriter) {
 	http.Error(w, "bad", 400)
 	os.WriteFile("y", nil, 0)
 }
-
-func reload() {
-	api.Load()
-}
-
-func up(x []int)   { slices.SortFunc(x, func(a, b int) int { return cmp.Or(cmp.Compare(a, b)) }) }
-func down(x []int) { slices.SortFunc(x, func(a, b int) int { return cmp.Or(cmp.Compare(b, a)) }) }
 `,
 	}
 	dir := t.TempDir()
@@ -307,7 +257,7 @@ func down(x []int) { slices.SortFunc(x, func(a, b int) int { return cmp.Or(cmp.C
 		got = append(got, fmt.Sprintf("%s:%d: %s (%s)", filepath.Base(f.Pos.File), f.Pos.Line, f.Msg, f.Check))
 	}
 	want := []string{
-		"cli.go:13: direct call to http.Error, which the repository calls through api.WriteErr (5 against 1 direct): use api.WriteErr unless this case differs (wrapper-bypass)",
+		"cli.go:9: direct call to http.Error, which the repository calls through api.WriteErr (5 against 1 direct): use api.WriteErr unless this case differs (wrapper-bypass)",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

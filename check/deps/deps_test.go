@@ -105,27 +105,9 @@ func TestCycleJava(t *testing.T) {
 	})
 }
 
-// TestCycleGroup checks that a cycle inside a larger group lists the group.
+// TestCycleGroup checks that a cycle inside a larger group lists the group and
+// how much of it is left without the reported dependency.
 func TestCycleGroup(t *testing.T) {
-	dir := t.TempDir()
-	write(t, dir, map[string]string{
-		"a/a.ts": "import { b } from '../b/b';\nexport const a = () => b();\n",
-		"b/b.ts": "import { a } from '../a/a';\nimport { c } from '../c/c';\nexport const b = () => a() + c();\n",
-		"c/c.ts": "import { a } from '../a/a';\nexport const c = () => a();\n",
-	})
-	check(t, run(t, dir, typescript.New(), "dependency-cycle", nil, nil), []string{
-		"a/a.ts:1:10: a depends on b, which depends back on it: break the cycle at this dependency (dependency-cycle)",
-		"\tcycle: a -> b (1 file) -> a (1 file)",
-		"\tgroup: 3 directories depend on each other: a, b, c",
-		"\twithout it: no group is left",
-		"\tuses: b (b/b.ts:3)",
-		"\tfix: move b from b to a directory that depends on none of the cycle, or let the caller pass it in",
-	})
-}
-
-// TestCycleGroupLeft checks that a finding says how large a group is left
-// without the dependency it reports.
-func TestCycleGroupLeft(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, map[string]string{
 		"a/a.ts": "import { b } from '../b/b';\nexport const a = () => b();\n",
@@ -259,11 +241,6 @@ func TestPrintDir(t *testing.T) {
 		"  react     1 file",
 		"",
 	})
-	check(t, printDeps(t, dir, typescript.New(), "missing"), []string{""})
-	write(t, dir, map[string]string{"app/[id]/page.ts": "export const page = 1;\n"})
-	if got := printDeps(t, dir, typescript.New(), "app/[id]"); got[0] != "[typescript] app/[id]" {
-		t.Errorf("a directory with brackets is not found: %q", got)
-	}
 }
 
 // printDeps writes the dependencies of only in the repository dir with

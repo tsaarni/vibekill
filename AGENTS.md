@@ -11,6 +11,11 @@
 - `gofmt -l .` prints nothing, and `go vet ./...`, `go test ./...` and `go run ./cmd/vibekill check -diff .` pass.
 - After a change to the output, `go test ./cmd/vibekill -run ReadmeExample -update` rewrites the README example.
 
+## Tests
+
+- Test what the tool promises its users. Do not keep a test only because a bug or a review finding led to it.
+- Prefer adding a case to an existing test. Test a check once, through one language or a stub, and in the other languages only what their parsers add.
+
 ## Writing
 
 These rules cover code comments, judgment reasons, commit messages and the README.

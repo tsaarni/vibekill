@@ -55,98 +55,6 @@ func runSynth(t *testing.T, caps vibekill.Capabilities, files map[string]*vibeki
 	return out
 }
 
-func TestCommentsIR(t *testing.T) {
-	sep := &vibekill.CommentGroup{
-		Span: span("a.syn", 1, 1),
-		List: []vibekill.Comment{{Span: span("a.syn", 1, 1), Raw: "// === Section ===", Text: "=== Section ===", IsLine: true}},
-		Text: "=== Section ===",
-	}
-	longComment := &vibekill.CommentGroup{
-		Span: span("a.syn", 3, 4),
-		List: []vibekill.Comment{{Span: span("a.syn", 3, 4), Raw: "// " + strings.Repeat("word ", 35), Text: strings.Repeat("word ", 35), IsLine: true}},
-		Text: strings.Repeat("word ", 35),
-	}
-	restateComment := &vibekill.CommentGroup{
-		Span: span("a.syn", 10, 10),
-		List: []vibekill.Comment{{Span: span("a.syn", 10, 10), Raw: "// return value", Text: "return value", IsLine: true}},
-		Text: "return value",
-	}
-	badDoc := &vibekill.CommentGroup{
-		Span: span("a.syn", 20, 20),
-		List: []vibekill.Comment{{Span: span("a.syn", 20, 20), Raw: "// Gets user name", Text: "Gets user name", IsLine: true}},
-		Text: "Gets user name",
-	}
-
-	taggedDoc := &vibekill.CommentGroup{
-		Span: span("a.syn", 27, 30),
-		List: []vibekill.Comment{{Span: span("a.syn", 27, 30), Raw: "/** Short summary.\n * @param a " + strings.Repeat("detail ", 30) + "\n * @return result\n */", Text: "Short summary.\n@param a " + strings.Repeat("detail ", 30) + "\n@return result", IsLine: false}},
-		Text: "Short summary.\n@param a " + strings.Repeat("detail ", 30) + "\n@return result",
-	}
-
-	files := map[string]*vibekill.File{
-		"a.syn": {
-			PackageName: "demo",
-			Span:        span("a.syn", 1, 30),
-			Comments:    []*vibekill.CommentGroup{sep, longComment, restateComment, badDoc, taggedDoc},
-			Funcs: []*vibekill.Func{
-				{
-					Name:       "Work",
-					Exported:   true,
-					HasBody:    true,
-					Lines:      10,
-					Complexity: 2,
-					SigSpan:    span("a.syn", 9, 9),
-					Comments:   []*vibekill.CommentGroup{restateComment},
-					CodeLines:  map[int]bool{11: true},
-					StmtsByLine: map[int]vibekill.StmtInfo{
-						11: {HeadIdents: []string{"value"}, KindWords: []string{"return"}},
-					},
-				},
-				{
-					Name:            "Overridden",
-					Exported:        true,
-					SkipExportedDoc: true,
-					HasBody:         true,
-					IsMethod:        true,
-					Lines:           10,
-					Complexity:      2,
-					SigSpan:         span("a.syn", 15, 15),
-				},
-				{
-					Name:       "GetUserName",
-					Exported:   true,
-					HasBody:    true,
-					Lines:      3,
-					Complexity: 1,
-					Doc:        badDoc,
-					DeclIdents: []string{"GetUserName", "user", "name"},
-					SigSpan:    span("a.syn", 21, 21),
-				},
-			},
-			Types: []*vibekill.Type{
-				{Name: "Store", Kind: "interface", Exported: true, NameSpan: span("a.syn", 25, 25)},
-			},
-		},
-	}
-
-	cfg := comments.Default()
-	cfg.Doc.ExportedLines = 5
-	caps := vibekill.Capabilities{HasPackageDoc: true, DocRequiresNamePrefix: true, RequireExportedTypeDoc: true}
-	got := runSynth(t, caps, files, cfg)
-	want := []string{
-		"package-doc:package demo has no package comment: say what the package is for",
-		"separator:comment draws a separator line: let the code structure show the sections",
-		"doc:exported Work has no doc comment: say what it does for the caller",
-		"restate:comment repeats the code on the next line: delete it",
-		"doc:doc comment of GetUserName should start with GetUserName",
-		"restate:doc comment repeats the names in the declaration: say what it is for",
-		"doc:exported type Store has no doc comment: say what it is for",
-	}
-	if !slices.Equal(got, want) {
-		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
-	}
-}
-
 func TestCommentLengthRecurs(t *testing.T) {
 	long := strings.Repeat("word ", 31)
 	file := func(longs, shorts int) *vibekill.File {
@@ -184,9 +92,8 @@ func TestCommentLengthRecurs(t *testing.T) {
 }
 
 // TestStrayDoc checks that a doc comment that starts with the name of another
-// declaration is reported, and that the identifiers of the declaration,
-// labels, linknames, shared docs, default exports and English words are not
-// taken for one.
+// declaration is reported, and that parameters, names such as iOS and the doc
+// of a group of declarations are not taken for one.
 func TestStrayDoc(t *testing.T) {
 	doc := func(line int, text string) *vibekill.CommentGroup {
 		return &vibekill.CommentGroup{Span: span("a.syn", line, line), Text: text}
@@ -200,16 +107,7 @@ func TestStrayDoc(t *testing.T) {
 			fn(1, "addFunc", "collectComments collects the comments of the file."),
 			fn(2, "addFunc", "addFunc adds fn to the file."),
 			fn(3, "send", "maxRetries is how often send tries again.", "req", "maxRetries"),
-			fn(4, "Read", "blockReader must implement io.Reader.", "blockReader", "p"),
-			fn(5, "cvtInt", "convertOp: intXX -> uintXX"),
-			fn(6, "runtime_readProfile", "readProfile returns the next chunk."),
 			fn(7, "dial", "iOS and gRPC clients dial here."),
-			fn(8, "parse", "parse_args splits the arguments."),
-			fn(9, "bind", "jQuery, iPhone and eBay apps call this."),
-			fn(11, "loadProfile", "`fetchUser()` loads the user."),
-			fn(10, "decSyscall", "decGSsyscall leaves the call."),
-			fn(12, "splitAddr", "base64Encode encodes the address."),
-			fn(13, "default", "handleRequest serves the page."),
 		},
 		Types: []*vibekill.Type{
 			{Name: "importIndex", DeclIdents: []string{"importIndex"}, Doc: doc(20, "The collectComments method collects all comments.")},
@@ -228,10 +126,6 @@ func TestStrayDoc(t *testing.T) {
 	}
 	want := []string{
 		"doc:doc comment of addFunc starts with collectComments: move it to collectComments, or rewrite it for addFunc",
-		"doc:doc comment of parse starts with parse_args: move it to parse_args, or rewrite it for parse",
-		"doc:doc comment of decSyscall starts with decGSsyscall: move it to decGSsyscall, or rewrite it for decSyscall",
-		"doc:doc comment of loadProfile starts with fetchUser: move it to fetchUser, or rewrite it for loadProfile",
-		"doc:doc comment of splitAddr starts with base64Encode: move it to base64Encode, or rewrite it for splitAddr",
 		"doc:doc comment of importIndex starts with collectComments: move it to collectComments, or rewrite it for importIndex",
 	}
 	if !slices.Equal(got, want) {

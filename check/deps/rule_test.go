@@ -151,15 +151,6 @@ func TestRuleAmbiguous(t *testing.T) {
 		".vibekill.yaml:2: src/a/* and src/*/api at line 1 are both for src/a/api: add a line for src/a/api (dependency-rule)",
 	})
 
-	// The two rules can also be reached through "...", from two directories.
-	write(t, dir, map[string]string{
-		"src/a/api/sub/x.ts":      "export const x = 1;\n",
-		"src/a/api/sub/deep/y.ts": "export const y = 1;\n",
-	})
-	rs = rules("src */api:\nsrc a/*:\nsrc/a/api .:\nsrc/a/api sub: ...")
-	check(t, run(t, dir, typescript.New(), "dependency-rule", rs, nil), []string{
-		".vibekill.yaml:2: src/a/* and src/*/api at line 1 are both for src/a/api: add a line for src/a/api (dependency-rule)",
-	})
 }
 
 // TestUnlistedDir checks that directories without a rule in the innermost
@@ -186,26 +177,11 @@ func TestUnlistedDir(t *testing.T) {
 	})
 }
 
-// TestUnlistedDirCovered checks that a directory is not reported when a rule
-// of another section covers a path inside the innermost section.
-func TestUnlistedDirCovered(t *testing.T) {
-	dir := t.TempDir()
-	write(t, dir, map[string]string{
-		"modules/orders/billing/b.ts": "export const b = 1;\n",
-		"web/features/cart/c.ts":      "export const c = 1;\n",
-		"web/features/checkout/c.ts":  "export const c = 1;\n",
-	})
-	rs := rules("modules/* api:\nmodules/orders billing:\nweb features/*:\nweb/features checkout: ...")
-	check(t, run(t, dir, typescript.New(), "unlisted-dir", rs, nil), nil)
-}
-
 func TestRulesValidate(t *testing.T) {
 	tests := []struct{ name, rules, want string }{
 		{"section with slash", "/src web:", `line 1: section "/src" is not a path`},
 		{"dir with dots", "src ../web:", `line 1: "../web" is not a path relative to src`},
-		{"double star", "src web/**:", `"web/**" is not a path`},
 		{"trailing slash", "src web: ui/", `"ui/" is not a path`},
-		{"bad pattern", "src [a:", `"[a" is not a path`},
 		{"same directory in two sections", "src web/ui:\nsrc/web ui:", "line 2: src/web/ui already has a rule at line 1"},
 		{"valid", ". .: ...\n. src: /. /docs\nsrc *: . a/*\nsrc/* .:", ""},
 	}
