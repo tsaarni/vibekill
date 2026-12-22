@@ -163,7 +163,7 @@ func TestLoadFromRoot(t *testing.T) {
 }
 
 // TestDependencyRulePositions checks that each layer and rule of
-// dependency-rule gets the line of the config file where it starts.
+// dependency-rule gets its first and last line in the config file.
 func TestDependencyRulePositions(t *testing.T) {
 	cfg, err := loadYAML(t, `settings:
   dependency-rule:
@@ -182,15 +182,15 @@ func TestDependencyRulePositions(t *testing.T) {
 	rules := cfg.Settings.Deps.Rule
 	var got []int
 	for _, l := range rules.Layers {
-		got = append(got, l.At.Line)
+		got = append(got, l.At.Start.Line, l.At.End.Line)
 	}
 	for _, r := range rules.Rules {
-		got = append(got, r.At.Line)
+		got = append(got, r.At.Start.Line, r.At.End.Line)
 	}
-	if want := []int{4, 6, 9}; !slices.Equal(got, want) {
+	if want := []int{4, 5, 6, 7, 9, 10}; !slices.Equal(got, want) {
 		t.Errorf("got lines %v, want %v", got, want)
 	}
-	if name := rules.Layers[0].At.File; !strings.HasSuffix(name, "vibekill.yaml") {
+	if name := rules.Layers[0].At.Start.File; !strings.HasSuffix(name, "vibekill.yaml") {
 		t.Errorf("got file %q, want the config file", name)
 	}
 }

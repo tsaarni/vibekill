@@ -212,8 +212,8 @@ func load(path, root string) (*config, error) {
 	return cfg, nil
 }
 
-// locate sets the position of each layer and rule of dependency-rule to its
-// line in data, the config file at name. Findings cite these positions.
+// locate sets the lines of each layer and rule of dependency-rule in data,
+// the config file at name. Findings cite these positions.
 func locate(rules *deps.RuleConfig, data []byte, name string) error {
 	var doc yaml.Node
 	if err := yaml.Unmarshal(data, &doc); err != nil {
@@ -222,15 +222,30 @@ func locate(rules *deps.RuleConfig, data []byte, name string) error {
 	settings := lookup(&doc, "settings", "dependency-rule")
 	for i, item := range items(lookup(settings, "layers")) {
 		if i < len(rules.Layers) {
-			rules.Layers[i].At = vibekill.Pos{File: name, Line: item.Line}
+			rules.Layers[i].At = span(item, name)
 		}
 	}
 	for i, item := range items(lookup(settings, "rules")) {
 		if i < len(rules.Rules) {
-			rules.Rules[i].At = vibekill.Pos{File: name, Line: item.Line}
+			rules.Rules[i].At = span(item, name)
 		}
 	}
 	return nil
+}
+
+// span returns the lines of n in the config file at name, from the line where
+// n starts to the last line of its content.
+func span(n *yaml.Node, name string) vibekill.Span {
+	last := n.Line
+	var walk func(*yaml.Node)
+	walk = func(n *yaml.Node) {
+		last = max(last, n.Line)
+		for _, c := range n.Content {
+			walk(c)
+		}
+	}
+	walk(n)
+	return vibekill.Span{Start: vibekill.Pos{File: name, Line: n.Line}, End: vibekill.Pos{File: name, Line: last}}
 }
 
 // lookup returns the value at the path of keys in the mappings from n, or nil

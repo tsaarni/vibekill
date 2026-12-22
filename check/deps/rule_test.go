@@ -12,7 +12,8 @@ import (
 
 // at returns a note at line of .vibekill.yaml with reason.
 func at(line int, reason string) deps.Note {
-	return deps.Note{Reason: reason, At: vibekill.Pos{File: ".vibekill.yaml", Line: line}}
+	pos := vibekill.Pos{File: ".vibekill.yaml", Line: line}
+	return deps.Note{Reason: reason, At: vibekill.Span{Start: pos, End: pos}}
 }
 
 // shopLayers are layers of a shop, where cmd/shop must go through the closed
@@ -121,6 +122,51 @@ func TestRuleJava(t *testing.T) {
 		"\trule: .vibekill.yaml:3",
 		"\tuses: Connection",
 		"\tfix: move the code that uses java.sql to src/com/acme/db",
+	})
+}
+
+// TestRulePaths checks that in git a path that names only directories and
+// matches none is reported once, that a directory that git ignores counts,
+// and that a path that may name an import is not reported.
+func TestRulePaths(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, map[string]string{
+		"lang/go/parse.ts":    "export const parse = 1;\n",
+		"check/size/size.ts":  "export const size = 1;\n",
+		"docs/notes/notes.md": "No code here.\n",
+		".gitignore":          "gen/\n",
+		"gen/gen.ts":          "export const gen = 1;\n",
+	})
+	commit(t, dir)
+	cfg := deps.Config{Rule: deps.RuleConfig{
+		Layers: []deps.Layer{
+			{Name: "checks", Paths: []string{"chek/*"}, Note: at(3, "")},
+			{Name: "docs", Paths: []string{"docs/**"}, Note: at(5, "")},
+			{Name: "generated", Paths: []string{"gen"}, Note: at(6, "")},
+		},
+		Rules: []deps.Rule{{To: []string{"lang/**", "reactt/**"}, UsedOnlyBy: []string{"lang/**", "web/**"}, Note: at(7, "")}},
+	}}
+	check(t, run(t, dir, typescript.New(), "dependency-rule", cfg, nil), []string{
+		".vibekill.yaml:3: chek/* matches no directory (dependency-rule)",
+		".vibekill.yaml:7: web/** matches no directory: correct the path, or remove the entry if it names a package, because used-only-by takes only directories (dependency-rule)",
+	})
+}
+
+// TestRulePathsDiff checks that with -diff a path that matches no directory
+// is reported when any line of its layer changed, not only the first.
+func TestRulePathsDiff(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, map[string]string{
+		"check/size/size.ts": "export const size = 1;\n",
+		".vibekill.yaml":     "layers:\n  - name: checks\n    paths: [check/*]\n",
+	})
+	commit(t, dir)
+	write(t, dir, map[string]string{".vibekill.yaml": "layers:\n  - name: checks\n    paths: [chek/*]\n"})
+	note := at(2, "")
+	note.At.End.Line = 3
+	cfg := deps.Config{Rule: deps.RuleConfig{Layers: []deps.Layer{{Name: "checks", Paths: []string{"chek/*"}, Note: note}}}}
+	check(t, run(t, dir, typescript.New(), "dependency-rule", cfg, changedSinceHEAD(t)), []string{
+		".vibekill.yaml:2: chek/* matches no directory (dependency-rule)",
 	})
 }
 

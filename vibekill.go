@@ -145,7 +145,9 @@ func (p *Pass) run(checks []Check, repo bool) []Finding {
 }
 
 // Result holds the findings of Run, sorted by position, the count of
-// non-test functions checked, and the files skipped as unparsable.
+// non-test functions checked, and the files skipped as unparsable. A finding
+// that a Repo check makes in the run of each language, such as one about its
+// settings, is in Findings once.
 type Result struct {
 	Findings []Finding
 	Funcs    int
@@ -294,6 +296,9 @@ func RunFor(roots []string, langs []Language, checks []Check, dirChecks func(Lan
 			cmp.Compare(a.Check, b.Check),
 			cmp.Compare(a.Msg, b.Msg),
 		)
+	})
+	r.Findings = slices.CompactFunc(r.Findings, func(a, b Finding) bool {
+		return a.Pos == b.Pos && a.Check == b.Check && a.Msg == b.Msg && a.About == b.About
 	})
 	return r, nil
 }

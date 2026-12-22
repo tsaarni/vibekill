@@ -111,6 +111,7 @@ settings:
   - `to` and `used-only-by`: the only directories that may depend on `to`. This keeps an external library in one place.
 - `reason` and `fix`, in layers and rules, are shown in the findings. Without `fix`, the finding suggests one.
 - Paths are directories relative to the repository root. A path does not include its subdirectories: `"."` is only the root, and `lang/**` is `lang` and all directories below it. A path that matches no directory is matched against the external imports, such as `github.com/odvcencio/gotreesitter/**`. Java packages are written with slashes, such as `java/sql/**`.
+- A path in `paths`, `from`, `depends-only-on` or `used-only-by` that matches no directory in git is reported. A path in `to` or `must-not-depend-on` that matches no directory is taken as an import path, and a typo in it is not found.
 - A dependency must pass the layers and all rules. Known exceptions are judged with `-judge`, not added to the configuration.
 
 ### Judging hints

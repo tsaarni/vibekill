@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/tsaarni/vibekill"
+	"github.com/tsaarni/vibekill/internal/git"
 )
 
 // Config holds the settings of the dependency checks, by check name.
@@ -72,9 +73,11 @@ type Note struct {
 	Reason string `yaml:"reason"`
 	// Fix replaces the fix that the finding suggests.
 	Fix string `yaml:"fix"`
-	// At is the position of the layer or rule in the config file, which
-	// findings cite. The zero At is not cited.
-	At vibekill.Pos `yaml:"-"`
+	// At is where the layer or rule is in the config file, from its first
+	// line to its last. Findings cite its start, and a finding about its
+	// paths is at At, so that -diff shows it when a line of At changed. The
+	// zero At is not cited.
+	At vibekill.Span `yaml:"-"`
 }
 
 // Validate returns an error for the first layer or rule that misses a part
@@ -95,13 +98,13 @@ func (c RuleConfig) Validate() error {
 			err = validPaths(l.Paths)
 		}
 		if err != nil {
-			return fmt.Errorf("line %d: %w", l.At.Line, err)
+			return fmt.Errorf("line %d: %w", l.At.Start.Line, err)
 		}
 		names[l.Name] = true
 	}
 	for _, r := range c.Rules {
 		if err := r.validate(); err != nil {
-			return fmt.Errorf("line %d: %w", r.At.Line, err)
+			return fmt.Errorf("line %d: %w", r.At.Start.Line, err)
 		}
 	}
 	return nil
@@ -197,7 +200,7 @@ type breach struct {
 }
 
 // check reports the dependencies of the files of p that break the layers or
-// rules, and the paths that look like Java packages written with dots.
+// rules, and the paths that match nothing.
 func (c RuleConfig) check(p *vibekill.Pass, root string) {
 	if len(c.Layers)+len(c.Rules) == 0 {
 		return
@@ -210,7 +213,7 @@ func (c RuleConfig) check(p *vibekill.Pass, root string) {
 	}
 	r.checkLayers()
 	r.checkRules()
-	r.checkPaths()
+	r.checkPaths(root)
 }
 
 // checkLayers reports each directory in a layer that depends on a directory
@@ -332,33 +335,89 @@ func (r *ruleCheck) checkRule(from, to string, external bool) {
 	}
 }
 
-// checkPaths reports each path that matches no directory or import, but
-// would with slashes for its dots, as the code writes Java packages.
-func (r *ruleCheck) checkPaths() {
-	var names []string
+// checkPaths reports the paths that match nothing. Layer paths, from,
+// depends-only-on and used-only-by name only directories, so it reports
+// those that match no directory in git under root, whatever part of the
+// tree the run checks, and no directory of the run, which can be one that
+// git ignores. Outside git it does not check them. To and
+// must-not-depend-on may name external imports, so it reports only those
+// that match nothing but would with slashes for their dots, as the code
+// writes Java packages.
+func (r *ruleCheck) checkPaths(root string) {
+	dirs, inGit := gitDirs(root)
+	dirs = slices.AppendSeq(dirs, maps.Keys(r.g.files))
+	names := slices.Clone(dirs)
 	for dir := range r.g.files {
-		names = append(names, dir)
 		names = slices.AppendSeq(names, maps.Keys(r.g.external[dir]))
 	}
-	matches := func(p string) bool {
+	matches := func(p string, names []string) bool {
 		return slices.ContainsFunc(names, func(name string) bool { return match(p, name) })
 	}
-	check := func(n Note, paths []string) {
-		for _, p := range paths {
-			slashed := strings.ReplaceAll(p, ".", "/")
-			if slashed == p || matches(p) || !matches(slashed) {
-				continue
+	for _, f := range r.fields() {
+		for _, p := range f.paths {
+			report := func(format string, args ...any) {
+				r.p.ReportAbout(f.note.At, vibekill.Ref{Name: "path " + p}, format, args...)
 			}
-			r.p.ReportAbout(vibekill.Span{Start: n.At, End: n.At}, vibekill.Ref{Name: "path " + p},
-				"%s matches no directory or import: write Java packages with slashes, such as %s", p, slashed)
+			slashed := strings.ReplaceAll(p, ".", "/")
+			switch {
+			case f.key == "to" || f.key == "must-not-depend-on":
+				if slashed != p && !matches(p, names) && matches(slashed, names) {
+					report("%s matches no directory or import: write Java packages with slashes, such as %s", p, slashed)
+				}
+			case !inGit || matches(p, dirs):
+			case f.key == "depends-only-on" || f.key == "used-only-by":
+				report("%s matches no directory: correct the path, or remove the entry if it names a package, because %s takes only directories", p, f.key)
+			default:
+				report("%s matches no directory", p)
+			}
 		}
 	}
+}
+
+// field is the paths of a layer or rule under one key, such as
+// depends-only-on.
+type field struct {
+	note  Note
+	key   string
+	paths []string
+}
+
+// fields returns the fields of the layers and rules that hold paths.
+func (r *ruleCheck) fields() []field {
+	var out []field
 	for _, l := range r.Layers {
-		check(l.Note, l.Paths)
+		out = append(out, field{l.Note, "paths", l.Paths})
 	}
 	for _, rule := range r.Rules {
-		check(rule.Note, slices.Concat(rule.From, rule.DependsOnlyOn, rule.MustNotDependOn, rule.To, rule.UsedOnlyBy))
+		out = append(out,
+			field{rule.Note, "from", rule.From},
+			field{rule.Note, "depends-only-on", rule.DependsOnlyOn},
+			field{rule.Note, "must-not-depend-on", rule.MustNotDependOn},
+			field{rule.Note, "to", rule.To},
+			field{rule.Note, "used-only-by", rule.UsedOnlyBy},
+		)
 	}
+	return out
+}
+
+// gitDirs returns the directories under root of the files that git tracks or
+// would add, relative to root with slashes, with "." for root. It reports
+// false if root is not in a git work tree.
+func gitDirs(root string) ([]string, bool) {
+	out, err := git.Run("-C", root, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
+	if err != nil {
+		return nil, false
+	}
+	seen := map[string]bool{".": true}
+	for _, name := range strings.Split(string(out), "\x00") {
+		if name == "" {
+			continue
+		}
+		for dir := path.Dir(name); !seen[dir]; dir = path.Dir(dir) {
+			seen[dir] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(seen)), true
 }
 
 // report adds the finding about b, at the import that the change touched,
@@ -412,10 +471,10 @@ func (r *ruleCheck) site(path []string) site {
 // if it has neither.
 func (n Note) cite() string {
 	switch {
-	case n.At.File == "":
+	case n.At.Start.File == "":
 		return n.Reason
 	case n.Reason == "":
-		return n.At.String()
+		return n.At.Start.String()
 	}
-	return n.At.String() + ": " + n.Reason
+	return n.At.Start.String() + ": " + n.Reason
 }
