@@ -117,7 +117,9 @@ settings:
 To find the layers of a project, `vibekill -deps` prints the dependencies that these checks see. It sorts the directories by level: a directory depends only on directories at lower levels, so directories at one level never depend on each other. For each dependency, it shows the number of files that import and the names they use, with the names that the most files use first. Then it lists the external libraries with the directories that use them. For vibekill, shortened:
 
 ```text
-Dependencies between directories, from the imports of non-test files. Test files are known by name, such as *_test.go and *.test.ts.
+Dependencies between directories, from the import statements of non-test files, type-only imports included.
+Test files are known by name, such as *_test.go and *.test.ts; other files in test directories count as code.
+Paths are relative to the repository root, and . is the root.
 Directories are listed by level, highest first. A directory with no dependencies is at level 0,
 and any other is one level above the highest one it depends on. Directories in a cycle share a level.
 Each dependency shows the number of files that import it and the names they use, the most used first.
@@ -145,7 +147,12 @@ external libraries, with the directories that use them
   std                                13/13  all
 ```
 
-The levels are a starting point for the layers, and a library with few users is a candidate for `used-only-by`. A library is a Go module, an npm package, or the first two names of a Java package, such as `org.keycloak`.
+To write the layers and rules of a project:
+
+1. Run `vibekill -deps`. The levels are a starting point for the layers, and a library with few users is a candidate for `used-only-by`. A library is a Go module, an npm package, or the first two names of a Java package, such as `org.keycloak`.
+2. Write `settings.dependency-rule` in `.vibekill.yaml`, with a `reason` where the rule is not obvious.
+3. Run `vibekill -v` to see the dependencies that break the rules now. Change the code, or judge an intended exception with `-judge`.
+4. From then on, `vibekill -diff` in the build reports new dependencies that break the rules, and `dependency-cycle` reports cycles that are new or grow.
 
 ### Judging hints
 

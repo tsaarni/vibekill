@@ -15,7 +15,9 @@ import (
 
 // Intro explains the output of Print. It is meant to be written once, before
 // the output of all languages.
-const Intro = `Dependencies between directories, from the imports of non-test files. Test files are known by name, such as *_test.go and *.test.ts.
+const Intro = `Dependencies between directories, from the import statements of non-test files, type-only imports included.
+Test files are known by name, such as *_test.go and *.test.ts; other files in test directories count as code.
+Paths are relative to the repository root, and . is the root.
 Directories are listed by level, highest first. A directory with no dependencies is at level 0,
 and any other is one level above the highest one it depends on. Directories in a cycle share a level.
 Each dependency shows the number of files that import it and the names they use, the most used first.
