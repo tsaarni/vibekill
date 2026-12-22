@@ -33,8 +33,6 @@ var defaultConfig []byte
 type config struct {
 	Checks   map[string]string `yaml:"checks"`
 	Settings settings          `yaml:"settings"`
-	// Imports says which directories may import which.
-	Imports importRules `yaml:"imports"`
 	// Prompt is printed after the findings, for the agent.
 	Prompt    string     `yaml:"prompt"`
 	Overrides []override `yaml:"overrides"`
@@ -54,9 +52,16 @@ type config struct {
 // settings holds the check settings of each package, side by side in YAML.
 type settings struct {
 	Comments comments.Config `yaml:",inline"`
+	Deps     depsConfig      `yaml:"dependency-rule"`
 	Patterns patterns.Config `yaml:",inline"`
 	Reuse    reuse.Config    `yaml:",inline"`
 	Size     size.Config     `yaml:",inline"`
+}
+
+// depsConfig holds the settings of dependency-rule, which unlisted-dir uses too.
+type depsConfig struct {
+	// Imports says which directories may import which.
+	Imports importRules `yaml:"imports"`
 }
 
 // override is one more overlay of checks and settings over the top level, for
@@ -203,11 +208,12 @@ func load(path, root string) (*config, error) {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 	}
-	for i := range cfg.Imports {
-		at := &cfg.Imports[i].At
+	rules := cfg.Settings.Deps.Imports
+	for i := range rules {
+		at := &rules[i].At
 		at.Start.File, at.End.File = name, name
 	}
-	if err := deps.Rules(cfg.Imports).Validate(); err != nil {
+	if err := deps.Rules(rules).Validate(); err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 	return cfg, nil

@@ -1,13 +1,15 @@
 # The architecture of vibekill: which directories may import which.
-imports:
-  .:
-    cmd/vibekill: [., check, lang, internal/git]
-    # Each language can be added or removed alone. What they share is in
-    # lang/internal/ts.
-    lang/*: [., lang/internal/ts]
-    lang/internal/ts: [.]
-    # Each check reads only the shared model, so it can be turned off alone.
-    check/*: [.]
-    check/deps: [..., internal/git]
-    .: [internal/git]
-    internal/git: []
+settings:
+  dependency-rule:
+    imports:
+      .:
+        cmd/vibekill: [., check, lang, internal/git]
+        # Each language can be added or removed alone. What they share is in
+        # lang/internal/ts.
+        lang/*: [., lang/internal/ts]
+        lang/internal/ts: [.]
+        # Each check reads only the shared model, so it can be turned off alone.
+        check/*: [.]
+        check/deps: [..., internal/git]
+        .: [internal/git]
+        internal/git: []

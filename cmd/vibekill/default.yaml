@@ -104,22 +104,23 @@ settings:
   big-func:               # cyclomatic complexity, not counting nested
     complexity: 40        #   functions and counting a switch once
 
-# Which directories may import which. A directory may import only what its line
-# lists, and [] is nothing. Without import rules, dependency-rule and
-# unlisted-dir do nothing.
-#
-# imports:
-#   src:                        # a section: the lines below are inside src
-#     pages: [cart, tools]
-#     cart: [tools]
-#     tools: []
-#   src/cart:
-#     view: [..., prices]       # ... is what the line of src/cart allows
-#     prices: []
-#
-#   *          any directory name, each on its own: features/*: [ui]
-#   /src/log   a path from the repository root, to import from outside the section
-#   .          the files directly in the section, without its subdirectories
+  # Which directories may import which. A directory may import only what its line
+  # lists, and [] is nothing. Without import rules, dependency-rule and
+  # unlisted-dir do nothing.
+  #
+  # dependency-rule:
+  #   imports:
+  #     src:                        # a section: the lines below are inside src
+  #       pages: [cart, tools]
+  #       cart: [tools]
+  #       tools: []
+  #     src/cart:
+  #       view: [..., prices]       # ... is what the line of src/cart allows
+  #       prices: []
+  #
+  #   *          any directory name, each on its own: features/*: [ui]
+  #   /src/log   a path from the repository root, to import from outside the section
+  #   .          the files directly in the section, without its subdirectories
 
 # Other checks and settings for some directories or languages, applied over
 # the top level in order:

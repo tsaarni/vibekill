@@ -112,11 +112,11 @@ func TestOverrideErrors(t *testing.T) {
 		{"unknown check", "overrides:\n  - paths: [a]\n    checks: {dock: off}", `line 3: unknown check "dock"`},
 		{"bad level", "overrides:\n  - paths: [a]\n    checks: {doc: warn}", "line 3: check doc: \"warn\" is not error, hint or off"},
 		{"repo setting", "overrides:\n  - paths: [a]\n    settings: {copied-block: {lines: 9}}", "line 3: copied-block compares files across directories"},
-		{"imports in override", "overrides:\n  - paths: [a]\n    imports: {a: {b: []}}", "line 3: field imports not found"},
-		{"import rule without list", "imports:\n  src:\n    web:", "line 3: web needs a list of directories"},
-		{"import rule with a name", "imports:\n  src:\n    web: ui", "line 3: cannot unmarshal"},
-		{"import rule twice", "imports:\n  src:\n    web: []\n    web: [ui]", "line 4: mapping key \"web\" already defined at line 3"},
-		{"import rule with a bad path", "imports:\n  src:\n    web: [../ui]", "line 3: \"../ui\" is not a path"},
+		{"imports in override", "overrides:\n  - paths: [a]\n    settings:\n      dependency-rule: {imports: {a: {b: []}}}", "line 4: dependency-rule compares files across directories"},
+		{"import rule without list", "settings:\n  dependency-rule:\n    imports:\n      src:\n        web:", "line 5: web needs a list of directories"},
+		{"import rule with a name", "settings:\n  dependency-rule:\n    imports:\n      src:\n        web: ui", "line 5: cannot unmarshal"},
+		{"import rule twice", "settings:\n  dependency-rule:\n    imports:\n      src:\n        web: []\n        web: [ui]", "line 6: mapping key \"web\" already defined at line 5"},
+		{"import rule with a bad path", "settings:\n  dependency-rule:\n    imports:\n      src:\n        web: [../ui]", "line 5: \"../ui\" is not a path"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -168,28 +168,30 @@ func TestLoadFromRoot(t *testing.T) {
 // TestImportRules checks that the import rules keep their order, and get their
 // first and last line in the config file.
 func TestImportRules(t *testing.T) {
-	cfg, err := loadYAML(t, `imports:
-  src:
-    web: [cart, /tools]
-    cart: []
-  src/web:
-    # A comment is not part of the rule.
-    app:
-      - ...
-      - ui
+	cfg, err := loadYAML(t, `settings:
+  dependency-rule:
+    imports:
+      src:
+        web: [cart, /tools]
+        cart: []
+      src/web:
+        # A comment is not part of the rule.
+        app:
+          - ...
+          - ui
 `)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var got []string
-	for _, r := range cfg.Imports {
+	for _, r := range cfg.Settings.Deps.Imports {
 		got = append(got, fmt.Sprint(r.Section, " ", r.Dir, " ", r.Imports, " ", r.At.Start.Line, "-", r.At.End.Line))
 	}
-	want := []string{"src web [cart /tools] 3-3", "src cart [] 4-4", "src/web app [... ui] 7-9"}
+	want := []string{"src web [cart /tools] 5-5", "src cart [] 6-6", "src/web app [... ui] 9-11"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}
-	if name := cfg.Imports[0].At.Start.File; !strings.HasSuffix(name, "vibekill.yaml") {
+	if name := cfg.Settings.Deps.Imports[0].At.Start.File; !strings.HasSuffix(name, "vibekill.yaml") {
 		t.Errorf("got file %q, want the config file", name)
 	}
 }

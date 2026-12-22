@@ -65,26 +65,28 @@ overrides:
 - `overrides`: `checks` and `settings` for some `paths`, `langs` or both. With both, a file must match both, and a later override wins.
   - `paths`: directories relative to the repository root, with their subdirectories. `**` matches any number of directories.
   - `langs`: `go`, `typescript` or `java`.
-  - `copied-block`, `param-clump` and `empty-args` compare files across directories, so their settings are only at the top level.
+  - `copied-block`, `param-clump`, `empty-args` and `dependency-rule` compare files across directories, so their settings are only at the top level.
 
 ### Import rules
 
-`imports` says which directories may import which. A directory may import only the directories that its line lists. For a web shop with three directories in `src`:
+The `imports` setting of `dependency-rule` says which directories may import which. A directory may import only the directories that its line lists. For a web shop with three directories in `src`:
 
 ```yaml
-imports:
-  src:
-    pages: [cart, tools]    # pages may import cart and tools
-    cart: [tools]           # cart may import tools
-    tools: []               # tools may import nothing
+settings:
+  dependency-rule:
+    imports:
+      src:
+        pages: [cart, tools]    # pages may import cart and tools
+        cart: [tools]           # cart may import tools
+        tools: []               # tools may import nothing
 ```
 
 `src` is a section, and its lines are about the directories in it. Another section adds rules for the directories in `cart`:
 
 ```yaml
-  src/cart:
-    view: [..., prices]     # what cart may import, and prices
-    prices: []              # nothing, not even tools
+      src/cart:
+        view: [..., prices]     # what cart may import, and prices
+        prices: []              # nothing, not even tools
 ```
 
 - A line covers a directory with everything inside it, until a more specific line. Imports inside the directory of one line are not checked.
@@ -94,23 +96,25 @@ imports:
 - `.` is the files directly in the section, without its subdirectories. As a section, `.` is the repository root.
 - The rules are only about directories of the repository. Imports of libraries and of the standard library are not checked, and neither are test files.
 
-`dependency-rule` reports imports that the rules do not allow, and paths in the rules that match no directory. `unlisted-dir` reports directories in a section that have no line in it. They may be left out, such as to start with a part of a large project, and then the section does not check what they import. A listed directory still cannot import them without permission.
+`dependency-rule` reports imports that the rules do not allow, and paths in the rules that match no directory. `unlisted-dir` uses the same rules, and reports directories in a section that have no line in it. They may be left out, such as to start with a part of a large project, and then the section does not check what they import. A listed directory still cannot import them without permission.
 
 This is the architecture of vibekill itself:
 
 ```yaml
-imports:
-  .:
-    cmd/vibekill: [., check, lang, internal/git]
-    # Each language can be added or removed alone. What they share is in
-    # lang/internal/ts.
-    lang/*: [., lang/internal/ts]
-    lang/internal/ts: [.]
-    # Each check reads only the shared model, so it can be turned off alone.
-    check/*: [.]
-    check/deps: [..., internal/git]
-    .: [internal/git]
-    internal/git: []
+settings:
+  dependency-rule:
+    imports:
+      .:
+        cmd/vibekill: [., check, lang, internal/git]
+        # Each language can be added or removed alone. What they share is in
+        # lang/internal/ts.
+        lang/*: [., lang/internal/ts]
+        lang/internal/ts: [.]
+        # Each check reads only the shared model, so it can be turned off alone.
+        check/*: [.]
+        check/deps: [..., internal/git]
+        .: [internal/git]
+        internal/git: []
 ```
 
 To find the structure of a project, `vibekill -deps` prints the dependencies that these checks see. It sorts the directories by level: a directory depends only on directories at lower levels, so directories at one level never depend on each other. For each dependency, it shows the number of files that import and the names they use, with the names that the most files use first. Then it lists the external libraries with the directories that use them. For vibekill, shortened:
@@ -149,7 +153,7 @@ external libraries, with the directories that use them
 To write the import rules of a project:
 
 1. Run `vibekill -deps`. The levels are a starting point: a directory should import only from lower levels.
-2. Write `imports` in `.vibekill.yaml`, with a comment where a rule is not obvious.
+2. Write the `imports` of `dependency-rule` in `.vibekill.yaml`, with a comment where a rule is not obvious.
 3. Run `vibekill -v` to see the imports that break the rules now. Change the code, or judge an intended exception with `-judge`.
 4. From then on, `vibekill -diff` in the build reports new imports that break the rules, and `dependency-cycle` reports cycles that are new or grow.
 
