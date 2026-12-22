@@ -35,7 +35,13 @@ func (Language) Aliases() []string { return []string{"golang"} }
 func (Language) MatchFile(path string) bool { return strings.HasSuffix(path, ".go") }
 
 // SkipDir reports whether directory name should be skipped for Go trees.
-func (Language) SkipDir(name string) bool { return name == "testdata" || name == "vendor" }
+func (Language) SkipDir(name string) bool {
+	switch name {
+	case "testdata", "vendor", "node_modules":
+		return true
+	}
+	return false
+}
 
 // Caps returns Go's language capabilities and conventions.
 func (Language) Caps() vibekill.Capabilities {

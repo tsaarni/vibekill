@@ -36,7 +36,7 @@ func (Language) MatchFile(path string) bool { return strings.HasSuffix(path, ".j
 // SkipDir reports whether directory name should be skipped for Java trees.
 func (Language) SkipDir(name string) bool {
 	switch name {
-	case "target", "build", "testdata":
+	case "target", "build", "testdata", "node_modules":
 		return true
 	}
 	return false

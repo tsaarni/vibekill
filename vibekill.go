@@ -168,8 +168,8 @@ func (r *Result) filter(changed *Changed) {
 }
 
 // Run walks each root and runs checks on every directory with files matching
-// langs, skipping hidden directories, language-ignored directories and
-// generated files. With changed, only findings on changed lines are kept.
+// langs, skipping hidden directories and generated files. A directory that one
+// language skips is still searched for files of the others. With changed, only findings on changed lines are kept.
 func Run(roots []string, langs []Language, checks []Check, changed *Changed) (*Result, error) {
 	return RunFor(roots, langs, checks, func(Language, string) []Check { return checks }, changed)
 }
@@ -189,21 +189,32 @@ func RunFor(roots []string, langs []Language, checks []Check, dirChecks func(Lan
 	}
 
 	for _, root := range roots {
+		// inDir holds the languages that do not skip a directory or its parents.
+		// A root is never skipped, and it can also be a single file.
+		inDir := map[string][]Language{filepath.Clean(root): langs, filepath.Dir(root): langs}
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
 			}
 			if d.IsDir() {
+				if path == root {
+					return nil
+				}
 				name := d.Name()
-				if path != root && strings.HasPrefix(name, ".") {
+				if strings.HasPrefix(name, ".") {
 					return filepath.SkipDir
 				}
-				if path != root && anySkipDir(langs, name) {
+				for _, l := range inDir[filepath.Dir(path)] {
+					if !l.SkipDir(name) {
+						inDir[path] = append(inDir[path], l)
+					}
+				}
+				if len(inDir[path]) == 0 {
 					return filepath.SkipDir
 				}
 				return nil
 			}
-			for _, l := range langs {
+			for _, l := range inDir[filepath.Dir(path)] {
 				if l.MatchFile(path) {
 					dir := filepath.Dir(path)
 					byLang[l.Name()][dir] = append(byLang[l.Name()][dir], path)
@@ -328,15 +339,6 @@ func dropReplaced(findings []Finding, checks []Check) []Finding {
 		}
 		return false
 	})
-}
-
-func anySkipDir(langs []Language, name string) bool {
-	for _, l := range langs {
-		if l.SkipDir(name) {
-			return true
-		}
-	}
-	return false
 }
 
 func loadBaseFiles(lang Language, ctx *ParseContext, changed *Changed, dir string, files []*File) ([]*File, error) {

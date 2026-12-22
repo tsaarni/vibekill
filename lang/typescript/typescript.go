@@ -42,7 +42,7 @@ func (Language) MatchFile(path string) bool {
 // SkipDir reports whether directory name should be skipped for TypeScript trees.
 func (Language) SkipDir(name string) bool {
 	switch name {
-	case "node_modules", "dist", "build", "coverage", "testdata":
+	case "node_modules", "vendor", "dist", "build", "coverage", "testdata":
 		return true
 	}
 	return false
