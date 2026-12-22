@@ -17,10 +17,10 @@ import (
 // keys of the findings it had. It is kept in the git directory, per worktree.
 const markFile = "vibekill-mark"
 
-// repoRoot returns the top of the git repository, or the current directory
-// outside one.
-func repoRoot() string {
-	root, err := git.Line("rev-parse", "--show-toplevel")
+// repoRoot returns the top of the git repository that dir is in, or the
+// current directory if dir is not in one.
+func repoRoot(dir string) string {
+	root, err := git.Line("-C", dir, "rev-parse", "--show-toplevel")
 	if err != nil {
 		root, _ = os.Getwd()
 	}

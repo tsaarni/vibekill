@@ -33,7 +33,7 @@ var commands = []command{
 	{"check", "[flags] [dir...]", "find problems",
 		"Checks the code in each dir and its subdirectories, by default the current one.\nThe exit code is 1 if a check set to error finds something.", runCheck},
 	{"deps", "[flags] [dir]", "show which directories import which",
-		"Shows the dependencies between all directories of the repository. With dir, shows what\nthe files in it and its subdirectories import, and which directories import them.\nImports of test files are left out.", runDeps},
+		"Shows the dependencies between all directories of the repository. With dir, shows what\nthe files in it and its subdirectories import, and which directories import them.\nThe directory can be in another repository, and the root of a repository shows all of it.\nImports of test files are left out.", runDeps},
 	{"explain", "[flags] <dir> [<imported dir>]", "show which imports the rules allow",
 		"Shows what the import rules let the files directly in dir import, and which directories may\nimport them, with the line of each rule. With two directories, says whether the first may\nimport the second. The exit code is 1 if it may not.", runExplain},
 	{"judge", "[flags] [file:line:check] [dir...]", "accept a hint that is wrong",
@@ -88,7 +88,7 @@ func langFlag(fs *flag.FlagSet) *string {
 // newScope returns the scope of a run over dirs, without the checks that
 // disable names, separated by commas.
 func newScope(configPath, langs, disable string, dirs []string) (scope, error) {
-	s := scope{dirs: roots(dirs), root: repoRoot()}
+	s := scope{dirs: roots(dirs), root: repoRoot(".")}
 	var err error
 	if s.cfg, err = load(configPath, s.root); err != nil {
 		return s, err
@@ -146,12 +146,14 @@ func runDeps(fs *flag.FlagSet, args []string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	root, dir := repoRoot(), "."
+	root, dir := repoRoot("."), "."
 	if len(dirs) == 1 {
-		if dir, err = repoDir(roots(dirs)[0], root); err != nil {
+		arg := roots(dirs)[0]
+		if _, err := os.Stat(arg); err != nil {
 			return false, err
 		}
-		if _, err := os.Stat(roots(dirs)[0]); err != nil {
+		root = repoRoot(arg)
+		if dir, err = repoDir(arg, root); err != nil {
 			return false, err
 		}
 	}
@@ -180,7 +182,7 @@ func runExplain(fs *flag.FlagSet, args []string) (bool, error) {
 	if len(args) != 1 && len(args) != 2 {
 		return false, errors.New("explain takes one or two directories")
 	}
-	root := repoRoot()
+	root := repoRoot(".")
 	cfg, err := load(*configPath, root)
 	if err != nil {
 		return false, err
@@ -271,7 +273,7 @@ func runConfig(fs *flag.FlagSet, args []string) (bool, error) {
 		_, err := os.Stdout.Write(defaultConfig)
 		return true, err
 	}
-	cfg, err := load(*configPath, repoRoot())
+	cfg, err := load(*configPath, repoRoot("."))
 	if err != nil {
 		return false, err
 	}
