@@ -1,10 +1,12 @@
 # vibekill
 
-`vibekill` is a build check for vibe coding. It checks the changed lines and shows the coding agent where to refactor. Each finding says what to change, and a short prompt after the findings says how to act on them. Go, TypeScript (also TSX) and Java are supported. The code is parsed with Tree-sitter ([`gotreesitter`](https://github.com/odvcencio/gotreesitter)).
+`vibekill` is a linter for code written by coding agents. It gets the agent to go back and clean up things it would otherwise not pay attention to, such as copied functions, unnecessary comments and functions that have grown too large. It is normally run as part of the build and checks only the changed lines.
+
+Go, TypeScript (including TSX) and Java are supported. The code is parsed with Tree-sitter, using [`gotreesitter`](https://github.com/odvcencio/gotreesitter).
 
 ## Example
 
-For [the example code](cmd/vibekill/testdata/example), `vibekill check -v` prints:
+The following is printed by `vibekill check -v` for [the example code](cmd/vibekill/testdata/example):
 
 ```text
 net/flow.go:12:3: error: comment has 30 words, max 25; 3 of 4 code comments in this file are long: shorten them (comment/too-long)
@@ -32,29 +34,30 @@ How to act on these findings:
     vibekill judge path/file.go:42:reuse/similar-func -reason "..."
 vibekill check -v checks the whole tree, hints included.
 ```
+
 ## Usage
 
-`vibekill check -diff` is added to the lint step of the build. It checks the changes that are not committed. `vibekill check -v` checks all files, hints included.
+`vibekill check -diff` is meant to be run in the lint step of a build, where it checks the changes that have not been committed yet:
 
 ```sh
 go run github.com/tsaarni/vibekill/cmd/vibekill@latest check -diff
 ```
 
-Errors make the exit code 1. `vibekill check -mark` hides the findings that exist now from `-diff`, and `-diff=main` checks a branch.
+The exit code is 1 when errors are found. Hints do not affect it. The changes of a whole branch can be checked with `-diff=main`. Findings that already exist can be left out of later `-diff` runs by running `vibekill check -mark` first.
 
-| Command | What it does |
+| Command | Purpose |
 |---|---|
-| `vibekill check` | Finds problems. |
+| `vibekill check` | Checks the code and prints the findings. |
 | `vibekill deps` | Shows which directories import which. |
-| `vibekill explain` | Shows which imports the rules allow. |
-| `vibekill judge` | Accepts a hint that is wrong. |
+| `vibekill explain` | Shows which imports are allowed by the import rules. |
+| `vibekill judge` | Marks a hint as reviewed, with a reason, so that it is no longer shown. |
 | `vibekill config` | Shows the default configuration. |
 
-`vibekill <command> -h` shows the flags of a command.
+The flags of each command are shown by `vibekill <command> -h`.
 
 ### Configuration
 
-`.vibekill.yaml` at the repository root changes the defaults in [default.yaml](cmd/vibekill/default.yaml) entry by entry. `vibekill config` prints the defaults, `vibekill config -checks` lists the checks, and `-config` reads another file.
+The default configuration is in [default.yaml](cmd/vibekill/default.yaml), and it is also printed by `vibekill config`. Single entries can be changed in a `.vibekill.yaml` file at the repository root, and the defaults are used for everything else. Another file can be given with `-config`. The names of the checks are listed by `vibekill config -checks`.
 
 ```yaml
 checks:
@@ -69,17 +72,17 @@ overrides:
       comment/too-long: {words: 40}
 ```
 
-- `checks`: each check is `error`, `hint` or `off`.
+- `checks`: the level of each check, which is `error`, `hint` or `off`.
 - `settings`: the limits of the checks, by check name.
-- `prompt`: printed after the findings, for the coding agent. An empty prompt prints nothing.
-- `overrides`: `checks` and `settings` for some `paths`, `langs` or both. With both, a file must match both, and a later override wins.
-  - `paths`: directories relative to the repository root, with their subdirectories. `**` matches any number of directories.
+- `prompt`: the text that is printed for the coding agent after the findings. Nothing is printed if it is empty.
+- `overrides`: different `checks` and `settings` for some `paths`, `langs` or both. If both are given, a file must match both. If a file matches several overrides, the last one is used.
+  - `paths`: directories relative to the repository root, including their subdirectories. `**` matches any number of directories.
   - `langs`: `go`, `typescript` or `java`.
-  - `reuse/copied-block`, `pattern/param-clump`, `pattern/empty-args` and `dependency/rule` compare files across directories, so their settings are only at the top level.
+  - The settings of `reuse/copied-block`, `pattern/param-clump`, `pattern/empty-args` and `dependency/rule` cannot be overridden, because these checks compare files across directories.
 
 ### Import rules
 
-The `imports` setting of `dependency/rule` says which directories may import which. A directory may import only the directories that its line lists. For a web shop with three directories in `src`:
+The directories that may import each other are defined in the `imports` setting of `dependency/rule`. A directory may import only the directories that are listed for it. The following example is for a web shop with three directories in `src`:
 
 ```yaml
 settings:
@@ -91,7 +94,7 @@ settings:
         tools: []               # tools may import nothing
 ```
 
-`src` is a section, and its lines are about the directories in it. Another section adds rules for the directories in `cart`:
+Here `src` is a section, and each line in it is for one directory in `src`. Rules for the directories in `cart` can be added in another section:
 
 ```yaml
       src/cart:
@@ -99,16 +102,16 @@ settings:
         prices: []              # nothing, not even tools
 ```
 
-- A line covers a directory with everything inside it, until a more specific line. Imports inside the directory of one line are not checked.
-- `...` adds what the next less specific line for the directory allows, and so on if that line has `...` too. Without `...`, a line allows only what it lists.
-- `*` is any directory name, and each directory that matches is on its own. With `features/*: [ui]`, each feature may import `ui`, but no other feature.
+- A line applies to a directory and everything inside it, except where there is a more specific line. Imports between files that are covered by the same line are not checked.
+- `...` stands for everything that is allowed by the next less specific line. If that line also contains `...`, the line after it is included in the same way. Without `...`, only the listed directories are allowed.
+- `*` matches any directory name, and each matching directory is treated separately. With `features/*: [ui]`, each feature may import `ui`, but the features may not import each other.
 - Paths are relative to the section. A path that starts with `/`, such as `/src/log`, is relative to the repository root.
-- `.` is the files directly in the section, without its subdirectories. As a section, `.` is the repository root. From any section, `/.` is the files directly in the root.
-- The rules are only about directories of the repository. Imports of libraries and of the standard library are not checked, and neither are test files.
+- `.` stands for the files directly in the section, without its subdirectories. When it is used as the name of a section, it stands for the repository root. The files directly in the root can be referred to as `/.` in any section.
+- The rules apply only to directories of the repository. Imports of libraries and of the standard library are not checked, and test files are not checked either.
 
-`dependency/rule` reports imports that the rules do not allow, and paths in the rules that match no directory. `dependency/unlisted-dir` uses the same rules, and reports directories in a section that have no line in it. They may be left out, such as to start with a part of a large project, and then the section does not check what they import. A listed directory still cannot import them without permission.
+Imports that are not allowed by the rules are reported by `dependency/rule`, and so are paths in the rules that do not match any directory. Directories that have no line in their section are reported by `dependency/unlisted-dir`. It is possible to leave directories out, for example when the rules are first written for only a part of a large project. The imports of such a directory are not checked by that section, but the listed directories still need permission to import it.
 
-This is the architecture of vibekill itself:
+The import rules of `vibekill` itself are:
 
 ```yaml
 settings:
@@ -127,7 +130,7 @@ settings:
         internal/git: []
 ```
 
-`vibekill explain` shows what the rules say about one directory, with the line of each rule. The directory need not exist yet:
+The rules for one directory are shown by `vibekill explain`, together with the line where each rule is defined. The directory does not have to exist yet:
 
 ```text
 $ vibekill explain check/deps
@@ -139,7 +142,7 @@ check/deps may be imported by
   cmd/vibekill  .vibekill.yaml:6 (cmd/vibekill)
 ```
 
-With two directories, it says whether the first may import the second. The exit code is 1 if it may not:
+When two directories are given, the output says whether the first may import the second. The exit code is 1 if the import is not allowed:
 
 ```text
 $ vibekill explain check/deps lang/golang
@@ -147,7 +150,7 @@ no: check/deps may import internal/git, .
     .vibekill.yaml:13 (check/deps)
 ```
 
-To find the structure of a project, `vibekill deps` prints the dependencies that these checks see. It sorts the directories by level: a directory depends only on directories at lower levels, so directories at one level never depend on each other. For each dependency, it shows the number of files that import and the names they use, with the names that the most files use first. Then it lists the external libraries with the directories that use them. For vibekill, shortened:
+The current structure of a project is shown by `vibekill deps`. The directories are sorted by level, and each directory depends only on directories at lower levels. Directories that form a cycle are at the same level. For each dependency, the output shows how many files import it and which names they use, with the most used names first. The external libraries are listed at the end, with the directories that use them. The output for `vibekill` is shown here in a shortened form:
 
 ```text
 Dependencies between directories, from the import statements of non-test files, type-only imports included.
@@ -180,7 +183,7 @@ external libraries, with the directories that use them
   std                                13/13  all
 ```
 
-With a directory, it shows only what that directory with its subdirectories imports, and which directories import it:
+When a directory is given, the output is limited to what is imported by that directory and its subdirectories, and to the directories that import it:
 
 ```text
 $ vibekill deps check/deps
@@ -197,25 +200,28 @@ external libraries
   std           4 files
 ```
 
-To write the import rules of a project:
+The import rules for an existing project can be written in these steps:
 
-1. Run `vibekill deps`. The levels are a starting point: a directory should import only from lower levels.
-2. Write the `imports` of `dependency/rule` in `.vibekill.yaml`, with a comment where a rule is not obvious.
-3. Run `vibekill check -v` to see the imports that break the rules now. Change the code, or allow an intended exception with a line for the directory that needs it, such as `cart/legacy: [..., db]`. `vibekill judge` is only for hints.
-4. From then on, `vibekill check -diff` in the build reports new imports that break the rules, and `dependency/cycle` reports cycles that are new or grow.
+1. The levels are listed with `vibekill deps`. They are a good starting point, because a directory should normally import only from lower levels.
+2. The rules are written to `.vibekill.yaml`, with a comment where the reason for a rule is not obvious.
+3. The imports that break the rules are listed with `vibekill check -v`. Either the code is changed, or an intended exception is allowed with a separate line for the directory, such as `cart/legacy: [..., db]`. These findings are errors, so they cannot be hidden with `vibekill judge`.
+4. When `vibekill check -diff` is part of the build, new imports that break the rules are reported by `dependency/rule`, and cycles that are new or have grown are reported by `dependency/cycle`.
 
 ### Judging hints
+
+A hint can be about code that is fine as it is. Such a hint can be marked as reviewed with `vibekill judge`, and it is then no longer shown:
 
 ```sh
 vibekill judge net/addr.go:6:reuse/similar-func -reason "parses a flow key, not an address"
 ```
 
-adds an entry to `.vibekill-judged` at the repository root, which can be committed for review:
+The hint and the reason are stored in `.vibekill-judged` at the repository root. The file can be committed, so that the reasons can be reviewed with the code:
 
 ```text
 reuse/similar-func	net/addr.go	addrPort	net/flow.go:Flow	parses a flow key, not an address
 ```
-The hint is then not shown while the check, file, function and the other function stay the same. Line numbers are not stored, so the code can move. If a name changes, the hint is shown again, and `vibekill judge -prune` removes the old entry. `vibekill judge -list` prints the judged hints at their current positions, so that they are easy to open:
+
+The hint stays hidden as long as the names of the check, the file and the functions stay the same. Line numbers are not stored, so the code can be moved within the file. If one of the names changes, the hint is shown again, and the old entry can be removed with `vibekill judge -prune`. The hidden hints are listed with their current positions by `vibekill judge -list`:
 
 ```text
 $ vibekill judge -list
@@ -225,88 +231,88 @@ net/addr.go:6:1: addrPort looks like Flow at net/flow.go:8 (1.00, both call .Unm
 
 ## Checks
 
-The name of a check is its group and its rule, such as `reuse/copied-func`. Each check has a default setting: `error` makes the run fail, and `hint` is shown but can be a false positive. With `-diff`, a finding is shown only if one of its lines changed. The setting and limits of each check can be changed in the [configuration](#configuration).
+The name of a check consists of a group and a rule, as in `reuse/copied-func`. The build fails if a check with the level `error` reports something. Findings with the level `hint` are only shown, because they can be false positives. With `-diff`, a finding is shown only if at least one of its lines was changed. The level and the limits of each check can be changed in the [configuration](#configuration).
 
 ### Comments
 
-| Check | Default | What it reports, and why |
+| Check | Default | What is reported, and why |
 |---|---|---|
-| `comment/missing-on-package` | error | Go only: a package with no package comment, or with package comments in more than one file. |
-| `comment/missing-on-file` | hint | A file with no comment at the top that tells what the file is about. License headers and tool directives are not counted. If the file has only one type, a comment above that type is enough. |
-| `comment/missing` | hint | No comment above a function that is complex or long, or above an exported function with more than a few lines (or with no body). In Go also: an exported type with no comment. Overrides and well-known methods, such as `String` and `Close`, are not reported. |
-| `comment/unneeded` | hint | A comment above a function that is short, simple and not exported. Such a function is used only nearby and is quick to read, so a clear name is often enough. The check does not judge the text: keep a comment that gives a reason or a warning, and record it with `vibekill judge`. Test files are not checked. |
-| `comment/wrong-name` | hint | The comment above a function or type starts with the name of another function or variable, such as a comment left behind when its function was renamed or moved. In Go also: the comment of an exported name does not start with the name. |
-| `comment/too-long` | error | Long comments in function bodies. They are reported when half or more of the comments in the file are long (with `-diff`: in the change). One long comment can be necessary, but many long comments make the code hard to read. Comments above functions and types are not counted. |
-| `comment/too-many` | hint | A function, or all functions of a file, with too many comment lines for each line of code. A few comment lines are always allowed. Small files are not measured as a whole. |
-| `comment/repeats-code` | error | A one-line comment that only repeats the statement below it (`// increment count` above `count++`). Also a comment above a function or type that only repeats the names in the declaration (`// GetUser gets the user`). Such comments make the code longer but give no new information. |
-| `comment/divider` | error | Comments that draw lines or banners, such as `// ---------` or `// ===== Helpers =====`. Files, types and functions already show the sections. |
+| `comment/missing-on-package` | error | A Go package that has no package comment, or that has package comments in more than one file. |
+| `comment/missing-on-file` | hint | A file that has no comment at the top to describe what the file is about. License headers and tool directives are not counted. If the file has only one type, a comment above that type is enough. |
+| `comment/missing` | hint | A complex or long function that has no comment above it. Exported functions are reported already when they have more than a few lines, or when they have no body. In Go, exported types without a comment are reported too. Overrides and well-known methods, such as `String` and `Close`, are not reported. |
+| `comment/unneeded` | hint | A comment above a function that is short, simple and not exported. Such a function is used only nearby and is quick to read, so a clear name is often enough. The text of the comment is not evaluated, so a comment that gives a reason or a warning should be kept, and the hint can be hidden with `vibekill judge`. Test files are not checked. |
+| `comment/wrong-name` | hint | The comment above a function or type starts with the name of another function or variable, such as a comment left behind when its function was renamed or moved. In Go, the comment of an exported name is also reported if it does not start with that name. |
+| `comment/too-long` | error | Long comments inside functions, when at least half of the comments in the file are long. With `-diff`, only the comments in the change are considered. One long comment can be necessary, but many long comments make the code hard to read. Comments above functions and types are not counted. |
+| `comment/too-many` | hint | A function, or all functions of a file, that has too many comment lines compared to the amount of code. A few comment lines are always allowed, and small files are not measured as a whole. |
+| `comment/repeats-code` | error | A one-line comment that only repeats the statement below it (`// increment count` above `count++`). A comment above a function or type is also reported if it only repeats the names in the declaration (`// GetUser gets the user`). Such comments make the code longer without adding information. |
+| `comment/divider` | error | Comments that draw lines or banners, such as `// ---------` or `// ===== Helpers =====`. Files, types and functions already divide the code into sections. |
 
 ### Reuse
 
-These checks compare each function with all other functions of the same language in the run. So a copy is found also in a package that is far away.
+These checks compare each function with all other functions of the same language, so copies are found in distant packages as well.
 
-| Check | Default | What it reports, and why |
+| Check | Default | What is reported, and why |
 |---|---|---|
-| `reuse/copied-func` | hint | A function with the same tokens as another function, or a function that is almost a copy of a function with the same name. A small helper is often written again in each file that needs it. When this check reports a function, `reuse/similar-func`, `reuse/copied-block` and `pattern/single-use-func` do not report it. |
-| `reuse/copied-block` | hint | A sequence of lines, longer than the limit, that is also in another function, also when names are changed. The shared part should be moved into one function. |
-| `reuse/similar-func` | hint | A function, or a branch of a function, that calls mostly the same functions as another function. Rare calls count more than common calls such as `fmt.Errorf`. This often means that the same job was written two times. |
+| `reuse/copied-func` | hint | A function with the same tokens as another function, or a function that is almost a copy of a function with the same name. One shared function can be used instead. When this check reports a function, `reuse/similar-func`, `reuse/copied-block` and `pattern/single-use-func` do not report it. |
+| `reuse/copied-block` | hint | A sequence of lines, longer than the limit, that also appears in another function, even if the names are different. The shared part should be moved into one function. |
+| `reuse/similar-func` | hint | A function, or a branch of a function, that calls mostly the same functions as another function. Rare calls count more than common calls such as `fmt.Errorf`. The two functions may do the same job. |
 | `reuse/wrapper-bypass` | hint | A direct call to a function that the repository usually calls through a short wrapper. The extra work of the wrapper (logging, defaults, error wrapping) is not done for this call. |
 
 ### Size
 
-With `-diff`, these checks report only a file, type or function that is over the limit and that grew in the change. So code that was already too big does not block other work.
+With `-diff`, these checks report only a file, type or function that is over the limit and that grew in the change. Code that was already too big does not block other work.
 
-| Check | Default | What it reports, and why |
+| Check | Default | What is reported, and why |
 |---|---|---|
 | `size/file` | hint | A file with more lines than the limit. A part that belongs together, such as a type and its functions, should be moved to a new file. |
-| `size/type` | hint | A struct or class with more methods than the limit. Groups of methods that can be moved to a new type are suggested. |
+| `size/type` | hint | A struct or class with more methods than the limit. The finding suggests groups of methods that could be moved to a new type. |
 | `size/func` | hint | A function with a cyclomatic complexity over the limit. Nested functions are not counted, and a `switch` is counted once. The separate jobs of the function should be moved to separate functions. |
 
 ### Patterns
 
-| Check | Default | What it reports, and why |
+| Check | Default | What is reported, and why |
 |---|---|---|
 | `pattern/long-condition` | hint | A condition of an `if`, loop or `case` that joins more terms than the limit with `&&` or `\|\|`. The condition should get a name, with a function or with variables. Expressions in `return` statements are not counted. |
 | `pattern/param-clump` | hint | A group of parameter types that many free functions all take. The group is one concept and should be a struct. |
 | `pattern/empty-args` | hint | A call to a function with many parameters, where several arguments are `nil`, `null` or `undefined`. The function should take an options struct, or it should be split. |
-| `pattern/one-impl-interface` | hint | An interface with only one type that implements it (in Go, in the same package; in other languages, in the run). The type should be used directly, unless callers need to replace it. |
-| `pattern/empty-type-methods` | hint | A struct or class with no fields, that has methods but implements no interface. It is used only to group functions. Plain functions do the same job. |
+| `pattern/one-impl-interface` | hint | An interface with only one type that implements it (in Go within the same package, in other languages within all checked files). The type should be used directly, unless callers need to replace it. |
+| `pattern/empty-type-methods` | hint | A struct or class that has methods but no fields, and that implements no interface. It is used only to group functions, and plain functions would do the same job. |
 | `pattern/pass-through` | hint | A function that only calls another function with its own parameters. Callers can call the other function directly. |
-| `pattern/getter` | hint | Go only: a method `GetX` that only returns the field `X`. In Go, the name of this method is `X`. |
-| `pattern/literal-constructor` | hint | Go only: an unexported `newX` function that only returns a struct literal. The literal should be written where it is used. |
-| `pattern/util-package` | hint | A package (Go, Java) or file (TypeScript) with the name `util`, `utils`, `helper`, `helpers`, `common` or `misc`. The name does not tell what the package contains, so unrelated code is put there. Each part should be moved to the package where it belongs. |
-| `pattern/single-use-func` | off | A short unexported function with no branches that is called from only one place. This check is off by default, because a helper with a name is often easier to read than its code inlined. |
+| `pattern/getter` | hint | A Go method `GetX` that only returns the field `X`. By convention, such a method is named `X` in Go. |
+| `pattern/literal-constructor` | hint | An unexported Go function `newX` that only returns a struct literal. The literal should be written where it is used. |
+| `pattern/util-package` | hint | A package (Go, Java) or file (TypeScript) with the name `util`, `utils`, `helper`, `helpers`, `common` or `misc`. The name does not describe the contents. Each part should be moved to the package where it belongs. |
+| `pattern/single-use-func` | off | A short unexported function with no branches that is called from only one place. This check is off by default, because a helper with a good name is often easier to read than the same code written inline. |
 
 ### Dependencies
 
-| Check | Default | What it reports, and why |
+| Check | Default | What is reported, and why |
 |---|---|---|
-| `dependency/cycle` | hint | Directories that depend on each other, directly or through other directories, as the imports of non-test files show. All directories in a cycle must be understood, tested and changed together. Each group of such directories is reported once, at the dependency to break: with `-diff` the one the change added, else the one with the fewest files. The finding lists the cycle, the names used and a fix. With `-diff`, only cycles that are new or grow are reported. Go does not compile package cycles, so this check finds them in TypeScript and Java. |
-| `dependency/rule` | error | An import that the [import rules](#import-rules) in the configuration do not allow. The finding cites the rule with what it allows, and lists the names used and a fix. It does nothing without import rules. |
-| `dependency/unlisted-dir` | hint | Directories that a section of the import rules does not list, so that the section does not check their imports. With `-diff`, only new directories are reported. |
+| `dependency/cycle` | hint | Directories that depend on each other, directly or through other directories. Imports in test files are not counted. All directories in a cycle must be understood, tested and changed together. Each group of such directories is reported once, at the dependency that should be removed. This is the dependency with the fewest files, or with `-diff` the one that was added in the change. The finding shows the cycle, the names that are used and a suggested fix. With `-diff`, only cycles that are new or have grown are reported. Cycles between packages are not allowed by the Go compiler, so the check is mainly useful for TypeScript and Java. |
+| `dependency/rule` | error | An import that is not allowed by the [import rules](#import-rules). The finding shows the rule, the names that are used and a suggested fix. Nothing is reported if no import rules are defined. |
+| `dependency/unlisted-dir` | hint | Directories that are not listed in their section of the import rules, which means that their imports are not checked by that section. With `-diff`, only new directories are reported. |
 
 ### API
 
-| Check | Default | What it reports, and why |
+| Check | Default | What is reported, and why |
 |---|---|---|
-| `api/new` | hint | Only with `-diff`: a new exported name in a package that other packages import, when no other package uses the name yet. The name should be unexported, unless it is meant to be API. |
+| `api/new` | hint | A new exported name that is not used by any other package, in a package that others import. The name should not be exported unless it is meant to be part of the API. This check works only with `-diff`. |
 
 ### Errors
 
-| Check | Default | What it reports, and why |
+| Check | Default | What is reported, and why |
 |---|---|---|
-| `error/empty-catch` | hint | TypeScript, Java: a `catch` block with no statements. The error is hidden. |
-| `error/blank-err` | hint | Go: `_ = err`. The error was checked, but then it is ignored. |
-| `error/log-and-return` | hint | An error that is logged and then returned (Go) or thrown again (TypeScript, Java). Each layer that does this logs the same error again. An error should be logged only where it is handled. |
-| `error/failed-to` | hint | An error message that starts with "failed to". When the error is wrapped a few times, it reads "failed to load: failed to open: failed to read". The message should only tell what was being done, such as "open config". |
-| `error/recover` | hint | Go: a call to `recover()`. An error should be returned instead, unless this is a crash boundary such as the request handler of a server. |
+| `error/empty-catch` | hint | A `catch` block with no statements in TypeScript or Java. The error is hidden. |
+| `error/blank-err` | hint | An error that is discarded with `_ = err` in Go. |
+| `error/log-and-return` | hint | An error that is logged and then returned (Go) or thrown again (TypeScript, Java). If this is done in several layers, the same error is logged several times. An error should be logged only where it is handled. |
+| `error/failed-to` | hint | An error message that starts with "failed to". When the error is wrapped a few times, it reads "failed to load: failed to open: failed to read". The message should only describe what was being done, such as "open config". |
+| `error/recover` | hint | A call to `recover()` in Go. An error should normally be returned instead. An exception is code that has to survive any crash, such as the request handler of a server. |
 
 ### Bypasses
 
-| Check | Default | What it reports, and why |
+| Check | Default | What is reported, and why |
 |---|---|---|
-| `bypass/nolint` | hint | A directive that turns off a linter or a type checker: `//nolint`, `//lint:ignore`, `eslint-disable`, `@ts-ignore`, `@ts-expect-error`, `@SuppressWarnings`, `NOSONAR` and similar. The problem that the tool reports should be fixed instead. |
-| `bypass/skip-test` | hint | A skipped test: `t.Skip`, `it.skip`, `describe.skip`, `@Disabled`, `@Ignore` and similar. The test should be fixed or deleted. |
+| `bypass/nolint` | hint | A comment or annotation that turns off a linter or a type checker, such as `//nolint`, `//lint:ignore`, `eslint-disable`, `@ts-ignore`, `@ts-expect-error`, `@SuppressWarnings`, or `NOSONAR`. The reported problem should be fixed instead. |
+| `bypass/skip-test` | hint | A test that is skipped, for example with `t.Skip`, `it.skip`, `describe.skip`, `@Disabled` or `@Ignore`. The test should be fixed or deleted. |
 
 ## Architecture
 

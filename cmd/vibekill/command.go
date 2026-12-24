@@ -36,8 +36,8 @@ var commands = []command{
 		"Shows the dependencies between all directories of the repository. With dir, shows what\nthe files in it and its subdirectories import, and which directories import them.\nThe directory can be in another repository, and the root of a repository shows all of it.\nImports of test files are left out.", runDeps},
 	{"explain", "[flags] <dir> [<imported dir>]", "show which imports the rules allow",
 		"Shows what the import rules let the files directly in dir import, and which directories may\nimport them, with the line of each rule. With two directories, says whether the first may\nimport the second. The exit code is 1 if it may not.", runExplain},
-	{"judge", "[flags] [file:line:check] [dir...]", "accept a hint that is wrong",
-		"Records the hint at file:line as a false positive, with -reason. The judgments are in\n" + judgedFile + " at the repository root, without line numbers. Delete a line there to show\nthe hint again. Each dir is what to check for hints, by default the current one.", runJudge},
+	{"judge", "[flags] [file:line:check] [dir...]", "mark a hint as reviewed, so that it is no longer shown",
+		"Marks the hint at file:line as reviewed, so that it is no longer shown. The hint and\nthe -reason are stored in " + judgedFile + " at the repository root. The hint is shown\nagain if its line is deleted there. Each dir is what to check for hints, by default the current one.", runJudge},
 	{"config", "[flags]", "show the default configuration",
 		"Prints the default configuration.", runConfig},
 }
@@ -225,7 +225,7 @@ func repoDir(dir, root string) (string, error) {
 }
 
 func runJudge(fs *flag.FlagSet, args []string) (bool, error) {
-	reason := fs.String("reason", "", "`why` the hint is wrong here")
+	reason := fs.String("reason", "", "`why` the code is fine as it is")
 	list := fs.Bool("list", false, "list the judged hints at their positions, with the reasons, and exit")
 	prune := fs.Bool("prune", false, "remove the judgments whose hint no longer occurs, and exit")
 	configPath := configFlag(fs)
