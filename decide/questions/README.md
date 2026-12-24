@@ -1,4 +1,4 @@
-# Questions
+# Question library
 
 These are questions for `vibekill decide`. They are not part of the program, so none is asked until you choose it.
 

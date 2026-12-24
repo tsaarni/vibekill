@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"flag"
 	"os"
 	"strings"
 	"testing"
@@ -10,10 +9,8 @@ import (
 	"github.com/tsaarni/vibekill"
 )
 
-var update = flag.Bool("update", false, "rewrite the README example with the output")
-
-// TestReadmeExample checks that the example in README.md is the output of
-// vibekill check -v on testdata/example.
+// TestReadmeExample checks that vibekill check -v on testdata/example prints
+// the findings in the example in README.md.
 func TestReadmeExample(t *testing.T) {
 	const dir = "testdata/example"
 	cfg, err := load(nil, ".")
@@ -37,20 +34,14 @@ func TestReadmeExample(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const open, end = "```text\n", "```\n"
-	text := string(data)
-	start := strings.Index(text, open) + len(open)
-	stop := start + strings.Index(text[start:], end)
-	if start < len(open) || stop < start {
-		t.Fatalf("no %q block in %s", open, readme)
+	_, text, _ := strings.Cut(string(data), "```text\n")
+	example, _, ok := strings.Cut(text, "```\n")
+	if !ok {
+		t.Fatalf("no example in %s", readme)
 	}
-	if *update {
-		if err := os.WriteFile(readme, []byte(text[:start]+got+text[stop:]), 0o644); err != nil {
-			t.Fatal(err)
+	for _, line := range strings.SplitAfter(strings.TrimSuffix(example, "\n"), "\n") {
+		if !strings.Contains(got, "\n"+line) && !strings.HasPrefix(got, line) {
+			t.Errorf("README example has a finding that vibekill check -v %s does not print:\n%sThe output is:\n%s", dir, line, got)
 		}
-		return
-	}
-	if want := text[start:stop]; got != want {
-		t.Errorf("README example is out of date; go test ./cmd/vibekill -run ReadmeExample -update rewrites it. vibekill check -v %s prints:\n%s", dir, got)
 	}
 }

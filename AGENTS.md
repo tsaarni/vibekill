@@ -9,7 +9,7 @@
 ## Build and test
 
 - `gofmt -l .` prints nothing, and `go vet ./...`, `go test ./...` and `go run ./cmd/vibekill check -diff .` pass.
-- After a change to the output, `go test ./cmd/vibekill -run ReadmeExample -update` rewrites the README example.
+- After a change to the output, update the examples in the README and in `docs/`. A test checks the example in the README.
 
 ## Tests
 
@@ -18,7 +18,7 @@
 
 ## Writing
 
-These rules cover code comments, dismissal reasons, commit messages and the README.
+These rules cover code comments, dismissal reasons, commit messages, the README and the guides in `docs/`.
 
 - Write simple, direct technical English in a neutral tone. Join related facts into normal sentences. Avoid filler words, marketing tone, em dashes in prose, and dramatic contrasts such as "not X, but Y".
 - Write each comment as a full sentence with a subject and a verb, such as "The reuse/copied-func check reports functions that copy another one."
