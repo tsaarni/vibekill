@@ -303,14 +303,14 @@ func TestPatternsTS(t *testing.T) {
 		`app/app.ts:5:14: forward only passes its parameters on to another function: call that one directly (pattern/pass-through)`,
 		`app/app.ts:15:10: helper is short and called from one place only: inline it (pattern/single-use-func)`,
 		`app/app.ts:19:18: interface Store has one implementation in the repository, MemoryStore: use the type unless callers need to swap it (pattern/one-impl-interface)`,
-		`app/app.ts:48:4: error is both logged and rethrown: rethrow it, and log it only where it is handled (error/log-and-return)`,
-		`app/app.ts:54:4: catch block swallows error without handling it: handle it or rethrow it (error/empty-catch)`,
+		`app/app.ts:48:4: error is both logged and passed on: pass it on, and log it only where it is handled (error/log-and-return)`,
+		`app/app.ts:54:4: caught error is ignored: handle it or rethrow it (error/empty-catch)`,
 		`app/app.ts:55:8: error message starts with "failed to": say only what was being done, such as "open config" (error/failed-to)`,
 		`app/app.ts:59:2: linter is silenced by // @ts-ignore: fix what it reports (bypass/nolint)`,
 		`app/app.ts:61:2: linter is silenced by // eslint-disable-next-line no-console: fix what it reports (bypass/nolint)`,
 		`app/app.ts:76:14: MathHelpers is an empty class with methods: plain functions may do (pattern/empty-type-methods)`,
-		`app/app.ts:93:2: catch handler swallows error without handling it: handle it or rethrow it (error/empty-catch)`,
-		`app/app.ts:94:2: catch handler swallows error without handling it: handle it or rethrow it (error/empty-catch)`,
+		`app/app.ts:93:2: caught error is ignored: handle it or rethrow it (error/empty-catch)`,
+		`app/app.ts:94:2: caught error is ignored: handle it or rethrow it (error/empty-catch)`,
 		`utils.ts:1:1: module name utils says nothing about its contents: move each part to the module it belongs to (pattern/util-package)`,
 	}
 	if !slices.Equal(got, want) {

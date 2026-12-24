@@ -1,7 +1,11 @@
 // Package patterns reports code patterns that agents tend to overuse.
 package patterns
 
-import "github.com/tsaarni/vibekill"
+import (
+	"strings"
+
+	"github.com/tsaarni/vibekill"
+)
 
 // Config holds the settings of the pattern checks, by check name.
 type Config struct {
@@ -48,22 +52,24 @@ func Checks(cfg Config) []vibekill.Check {
 		{Name: "pattern/param-clump", Doc: "functions that share a group of parameter types, which belong in one struct", Repo: true, Run: cfg.Clump.paramClump},
 		{Name: "pattern/empty-args", Doc: "call passes several nil, null or undefined arguments to a long parameter list", Repo: true, Run: cfg.EmptyArgs.emptyArgs},
 		{Name: "pattern/util-package", Doc: "package or module named util, helper, common, misc or similar", Run: utilPackage},
-		{Name: "error/log-and-return", Doc: "error is logged and also returned or rethrown, so it gets reported twice", Run: langCheck("error/log-and-return")},
-		{Name: "error/failed-to", Doc: "error message wrapped as \"failed to ...\", which piles up when wrapped", Run: langCheck("error/failed-to")},
-		{Name: "error/blank-err", Doc: "error assigned to _ and ignored", Run: langCheck("error/blank-err")},
-		{Name: "error/empty-catch", Doc: "catch block swallows error without handling it", Run: langCheck("error/empty-catch")},
-		{Name: "bypass/nolint", Doc: "linter or typechecker silenced with a directive comment", Run: langCheck("bypass/nolint")},
-		{Name: "bypass/skip-test", Doc: "test skipped instead of fixed", Run: langCheck("bypass/skip-test")},
-		{Name: "error/recover", Doc: "panic swallowed with recover", Run: langCheck("error/recover")},
+		{Name: "error/log-and-return", Doc: "error is logged and also returned or rethrown, so it gets reported twice", Run: idiom(vibekill.LoggedAndPassedOn, "error is both logged and passed on: pass it on, and log it only where it is handled")},
+		{Name: "error/failed-to", Doc: "error message wrapped as \"failed to ...\", which piles up when wrapped", Run: idiom(vibekill.FailedToMessage, `error message starts with "failed to": say only what was being done, such as "open config"`)},
+		{Name: "error/blank-err", Doc: "error assigned to _ and ignored", Run: idiom(vibekill.DiscardedError, "error is discarded with _ = err: handle it or return it")},
+		{Name: "error/empty-catch", Doc: "catch block swallows error without handling it", Run: idiom(vibekill.EmptyCatch, "caught error is ignored: handle it or rethrow it")},
+		{Name: "bypass/nolint", Doc: "linter or typechecker silenced with a directive comment", Run: idiom(vibekill.SilencedLinter, "linter is silenced by %s: fix what it reports")},
+		{Name: "bypass/skip-test", Doc: "test skipped instead of fixed", Run: idiom(vibekill.SkippedTest, "test is skipped: fix it or delete it")},
+		{Name: "error/recover", Doc: "panic swallowed with recover", Run: idiom(vibekill.RecoveredPanic, "panic is recovered: return an error instead, unless this is a crash boundary")},
 	}
 }
 
-func langCheck(name string) func(*vibekill.Pass) {
+// idiom reports the idioms of kind with msg, in which %s is the code of the
+// idiom.
+func idiom(kind vibekill.IdiomKind, msg string) func(*vibekill.Pass) {
 	return func(p *vibekill.Pass) {
 		for _, f := range p.Files {
-			for _, lf := range f.LangFindings {
-				if lf.Check == name {
-					p.Report(lf.Span, "%s", lf.Msg)
+			for _, i := range f.Idioms {
+				if i.Kind == kind {
+					p.Report(i.Span, "%s", strings.ReplaceAll(msg, "%s", f.Text(i.Span)))
 				}
 			}
 		}

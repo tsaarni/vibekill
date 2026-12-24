@@ -124,12 +124,31 @@ type StmtInfo struct {
 	KindWords  []string
 }
 
-// LangFinding is a syntactic finding emitted by a language adapter for
-// language-specific idioms such as bypass/nolint, bypass/skip-test or error/blank-err.
-type LangFinding struct {
-	Check string
-	Span  Span
-	Msg   string
+// IdiomKind is what an Idiom is.
+type IdiomKind int
+
+// The idioms that languages record.
+const (
+	// SilencedLinter is a comment or an annotation that turns off a linter or
+	// typechecker.
+	SilencedLinter IdiomKind = iota
+	SkippedTest
+	// DiscardedError is an error that is assigned to nothing, as in _ = err.
+	DiscardedError
+	EmptyCatch
+	// LoggedAndPassedOn is an error that is logged and also returned or
+	// rethrown.
+	LoggedAndPassedOn
+	// FailedToMessage is an error message that starts with "failed to".
+	FailedToMessage
+	RecoveredPanic
+)
+
+// Idiom is a pattern that is written differently in each language, such as a
+// skipped test. Languages record where they see one, and checks report it.
+type Idiom struct {
+	Kind IdiomKind
+	Span Span
 }
 
 // Func is a normalized function or method declaration with precomputed facts.
@@ -222,24 +241,24 @@ type Test struct {
 
 // File is a parsed source file with normalized facts shared across checks.
 type File struct {
-	Path         string
-	Lang         string
-	PackageName  string
-	ModulePath   string
-	Test         bool
-	Span         Span
-	Doc          *CommentGroup
-	Comments     []*CommentGroup
-	Decls        []DeclSpan
-	Imports      []Import
-	Exports      []Export
-	UsedExports  []ExportRef
-	Funcs        []*Func
-	Types        []*Type
-	Tests        []Test
-	Idents       map[string]int
-	LocalKeys    []string
-	LangFindings []LangFinding
+	Path        string
+	Lang        string
+	PackageName string
+	ModulePath  string
+	Test        bool
+	Span        Span
+	Doc         *CommentGroup
+	Comments    []*CommentGroup
+	Decls       []DeclSpan
+	Imports     []Import
+	Exports     []Export
+	UsedExports []ExportRef
+	Funcs       []*Func
+	Types       []*Type
+	Tests       []Test
+	Idents      map[string]int
+	LocalKeys   []string
+	Idioms      []Idiom
 
 	// src is the source, which Run sets. It is nil for the files of Base.
 	src []byte
@@ -249,6 +268,11 @@ type File struct {
 // files that a check gets as Pass.Files.
 func (f *File) Text(s Span) string {
 	return string(f.src[s.Start.Offset:s.End.Offset])
+}
+
+// AddIdiom records an idiom of kind at s.
+func (f *File) AddIdiom(kind IdiomKind, s Span) {
+	f.Idioms = append(f.Idioms, Idiom{kind, s})
 }
 
 // MethodSets returns the method names of each non-interface type in files,

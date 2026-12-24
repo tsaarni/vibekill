@@ -1,4 +1,4 @@
-// This file reports Java idioms that agents overuse: suppressed warnings, disabled tests, empty
+// This file records Java idioms that agents overuse: suppressed warnings, disabled tests, empty
 // catches and "failed to" messages.
 
 package java
@@ -53,11 +53,7 @@ func (p *parser) checkAnnotation(anno *gotreesitter.Node) {
 	}
 	name := annotationSimpleName(nameNode.Text(p.src))
 	if name == "SuppressWarnings" {
-		p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
-			Check: "bypass/nolint",
-			Span:  treesitter.Span(p.path, anno),
-			Msg:   "linter is silenced by " + anno.Text(p.src) + ": fix what it reports",
-		})
+		p.f.AddIdiom(vibekill.SilencedLinter, treesitter.Span(p.path, anno))
 		return
 	}
 	if !p.f.Test {
@@ -65,18 +61,10 @@ func (p *parser) checkAnnotation(anno *gotreesitter.Node) {
 	}
 	switch name {
 	case "Disabled", "Ignore":
-		p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
-			Check: "bypass/skip-test",
-			Span:  treesitter.Span(p.path, anno),
-			Msg:   "test is skipped: fix it or delete it",
-		})
+		p.f.AddIdiom(vibekill.SkippedTest, treesitter.Span(p.path, anno))
 	case "Test":
 		if p.hasDisabledTestArg(anno) {
-			p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
-				Check: "bypass/skip-test",
-				Span:  treesitter.Span(p.path, anno),
-				Msg:   "test is skipped: fix it or delete it",
-			})
+			p.f.AddIdiom(vibekill.SkippedTest, treesitter.Span(p.path, anno))
 		}
 	}
 }
@@ -149,11 +137,7 @@ func (p *parser) checkFailedTo(expr *gotreesitter.Node) {
 		first = first.ChildByFieldName("left", p.lang)
 	}
 	if first != nil && first.Type(p.lang) == "string_literal" && strings.HasPrefix(unquoteJavaString(first.Text(p.src)), "failed to") {
-		p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
-			Check: "error/failed-to",
-			Span:  treesitter.Span(p.path, expr),
-			Msg:   `error message starts with "failed to": say only what was being done, such as "open config"`,
-		})
+		p.f.AddIdiom(vibekill.FailedToMessage, treesitter.Span(p.path, expr))
 	}
 }
 

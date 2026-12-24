@@ -1,4 +1,4 @@
-// This file reports TypeScript idioms that agents overuse: silenced checks, empty catch handlers,
+// This file records TypeScript idioms that agents overuse: silenced checks, empty catch handlers,
 // skipped tests and "failed to" messages.
 
 package typescript
@@ -85,11 +85,7 @@ func (p *parser) checkFailedTo(expr *gotreesitter.Node) {
 		return
 	}
 	if t := args[0].Type(p.lang); (t == "string" || t == "template_string") && strings.HasPrefix(unquoteString(args[0].Text(p.src)), "failed to") {
-		p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
-			Check: "error/failed-to",
-			Span:  treesitter.Span(p.path, expr),
-			Msg:   `error message starts with "failed to": say only what was being done, such as "open config"`,
-		})
+		p.f.AddIdiom(vibekill.FailedToMessage, treesitter.Span(p.path, expr))
 	}
 }
 
@@ -107,11 +103,7 @@ func (p *parser) checkEmptyPromiseCatch(call *gotreesitter.Node) {
 		return
 	}
 	if t := args[0].Type(p.lang); (t == "arrow_function" || t == "function_expression") && p.isEmptyCatchHandler(args[0].ChildByFieldName("body", p.lang)) {
-		p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
-			Check: "error/empty-catch",
-			Span:  treesitter.Span(p.path, call),
-			Msg:   "catch handler swallows error without handling it: handle it or rethrow it",
-		})
+		p.f.AddIdiom(vibekill.EmptyCatch, treesitter.Span(p.path, call))
 	}
 }
 
@@ -173,11 +165,7 @@ func (p *parser) checkSkipTest(call *gotreesitter.Node) {
 	case "identifier":
 		switch fn.Text(p.src) {
 		case "xit", "xtest", "xdescribe":
-			p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
-				Check: "bypass/skip-test",
-				Span:  treesitter.Span(p.path, call),
-				Msg:   "test is skipped: fix it or delete it",
-			})
+			p.f.AddIdiom(vibekill.SkippedTest, treesitter.Span(p.path, call))
 		}
 	case "member_expression":
 		obj := fn.ChildByFieldName("object", p.lang)
@@ -188,11 +176,7 @@ func (p *parser) checkSkipTest(call *gotreesitter.Node) {
 		switch obj.Text(p.src) {
 		case "it", "test", "describe":
 			if prop.Text(p.src) == "skip" || prop.Text(p.src) == "todo" {
-				p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
-					Check: "bypass/skip-test",
-					Span:  treesitter.Span(p.path, call),
-					Msg:   "test is skipped: fix it or delete it",
-				})
+				p.f.AddIdiom(vibekill.SkippedTest, treesitter.Span(p.path, call))
 			}
 		}
 	}

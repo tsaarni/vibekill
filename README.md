@@ -16,7 +16,7 @@ net/flow.go:17:2: error: comment has 26 words, max 25; 3 of 4 code comments in t
 net/addr.go:6:1: hint: addrPort looks like Flow at net/flow.go:8 (1.00, both call .Unmap, netip.AddrFromSlice, netip.AddrPortFrom): reuse it if it does the same (reuse/similar-func)
 net/flow.go:8:1: hint: Flow has 4 comment lines for 6 code lines (0.67), max 0.25: comment only what the code cannot say (comment/too-many)
 net/flow.go:8:1: hint: Flow looks like addrPort at net/addr.go:6 (1.00, both call .Unmap, netip.AddrFromSlice, netip.AddrPortFrom): reuse it if it does the same (reuse/similar-func)
-web/app.ts:6:5: hint: catch block swallows error without handling it: handle it or rethrow it (error/empty-catch)
+web/app.ts:6:5: hint: caught error is ignored: handle it or rethrow it (error/empty-catch)
 
 Checked 5 functions, not counting tests.
   check                        findings  setting

@@ -1,4 +1,4 @@
-// This file reports Go idioms that agents overuse: logged and returned errors, discarded errors,
+// This file records Go idioms that agents overuse: logged and returned errors, discarded errors,
 // recover, skipped tests and "failed to" messages.
 
 package golang
@@ -12,10 +12,6 @@ import (
 	"github.com/tsaarni/vibekill"
 	"github.com/tsaarni/vibekill/lang/internal/treesitter"
 )
-
-func (p *parser) finding(check string, n *gotreesitter.Node, msg string) {
-	p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{Check: check, Span: treesitter.Span(p.path, n), Msg: msg})
-}
 
 func (p *parser) collectIdioms(root *gotreesitter.Node) {
 	treesitter.Silenced(p.f, func(c vibekill.Comment) bool {
@@ -58,7 +54,7 @@ func (p *parser) checkLogAndReturn(ifs, body *gotreesitter.Node) {
 		}
 	}
 	if logged && returned {
-		p.finding("error/log-and-return", ifs, "error is both logged and returned: return it, and log it only where it is handled")
+		p.f.AddIdiom(vibekill.LoggedAndPassedOn, treesitter.Span(p.path, ifs))
 	}
 }
 
@@ -115,7 +111,7 @@ func (p *parser) checkCallIdioms(call *gotreesitter.Node) {
 
 	// A call of recover() recovers a panic.
 	if fn.Type(p.lang) == "identifier" && fn.Text(p.src) == "recover" && len(args) == 0 {
-		p.finding("error/recover", call, "panic is recovered: return an error instead, unless this is a crash boundary")
+		p.f.AddIdiom(vibekill.RecoveredPanic, treesitter.Span(p.path, call))
 		return
 	}
 
@@ -128,20 +124,20 @@ func (p *parser) checkCallIdioms(call *gotreesitter.Node) {
 	}
 	selName := field.Text(p.src)
 
-	// The bypass/skip-test finding applies to test files.
+	// Skipped tests are recorded in test files.
 	if p.f.Test {
 		switch selName {
 		case "Skip", "Skipf", "SkipNow":
-			p.finding("bypass/skip-test", call, "test is skipped: fix it or delete it")
+			p.f.AddIdiom(vibekill.SkippedTest, treesitter.Span(p.path, call))
 		}
 		return
 	}
 
-	// The error/failed-to finding applies to files other than tests.
+	// Messages are recorded in files other than tests.
 	if (selName == "Errorf" || selName == "New") && len(args) > 0 {
 		if t := args[0].Type(p.lang); t == "interpreted_string_literal" || t == "raw_string_literal" {
 			if s, err := strconv.Unquote(args[0].Text(p.src)); err == nil && strings.HasPrefix(s, "failed to") {
-				p.finding("error/failed-to", call, `error message starts with "failed to": say only what was being done, such as "open config"`)
+				p.f.AddIdiom(vibekill.FailedToMessage, treesitter.Span(p.path, call))
 			}
 		}
 	}
@@ -156,7 +152,7 @@ func (p *parser) checkBlankErr(assign *gotreesitter.Node) {
 	lExprs := p.exprList(lhs)
 	rExprs := p.exprList(rhs)
 	if len(lExprs) == 1 && len(rExprs) == 1 && p.isIdent(lExprs[0], "_") && p.isIdent(rExprs[0], "err") {
-		p.finding("error/blank-err", assign, "error is discarded with _ = err: handle it or return it")
+		p.f.AddIdiom(vibekill.DiscardedError, treesitter.Span(p.path, assign))
 	}
 }
 

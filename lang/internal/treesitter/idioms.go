@@ -1,4 +1,4 @@
-// This file reports the idioms that all adapters find: silenced linters and
+// This file records the idioms that all adapters find: silenced linters and
 // empty or logging catch clauses.
 
 package treesitter
@@ -9,23 +9,19 @@ import (
 	"github.com/tsaarni/vibekill"
 )
 
-// Silenced adds a nolint finding to f for each comment that turns off a linter
+// Silenced records an idiom in f for each comment that turns off a linter
 // or typechecker, as silences reports.
 func Silenced(f *vibekill.File, silences func(vibekill.Comment) bool) {
 	for _, cg := range f.Comments {
 		for _, c := range cg.List {
 			if silences(c) {
-				f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
-					Check: "bypass/nolint",
-					Span:  c.Span,
-					Msg:   "linter is silenced by " + c.Raw + ": fix what it reports",
-				})
+				f.AddIdiom(vibekill.SilencedLinter, c.Span)
 			}
 		}
 	}
 }
 
-// CatchClause adds a finding to f if clause has an empty body, or if it both
+// CatchClause records an idiom in f if clause has an empty body, or if it both
 // logs and rethrows. isLogger reports whether an expression logs.
 func (g *Grammar) CatchClause(clause *gotreesitter.Node, path string, f *vibekill.File, isLogger func(*gotreesitter.Node) bool) {
 	body := clause.ChildByFieldName("body", g.Lang)
@@ -34,11 +30,7 @@ func (g *Grammar) CatchClause(clause *gotreesitter.Node, path string, f *vibekil
 	}
 	stmts := g.BlockStmts(body)
 	if len(stmts) == 0 {
-		f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
-			Check: "error/empty-catch",
-			Span:  Span(path, clause),
-			Msg:   "catch block swallows error without handling it: handle it or rethrow it",
-		})
+		f.AddIdiom(vibekill.EmptyCatch, Span(path, clause))
 		return
 	}
 	logged, rethrown := false, false
@@ -53,10 +45,6 @@ func (g *Grammar) CatchClause(clause *gotreesitter.Node, path string, f *vibekil
 		}
 	}
 	if logged && rethrown {
-		f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
-			Check: "error/log-and-return",
-			Span:  Span(path, clause),
-			Msg:   "error is both logged and rethrown: rethrow it, and log it only where it is handled",
-		})
+		f.AddIdiom(vibekill.LoggedAndPassedOn, Span(path, clause))
 	}
 }
