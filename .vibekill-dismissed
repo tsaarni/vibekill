@@ -4,3 +4,5 @@ reuse/copied-func	lang/java/idioms.go	isSuppressComment	lang/typescript/idioms.g
 reuse/copied-func	lang/typescript/idioms.go	isSuppressComment	lang/java/idioms.go:isSuppressComment	same loop, but each language has its own suppression prefixes and case rules
 reuse/similar-func	cmd/vibekill/dismiss.go	loadDismissals	cmd/vibekill/config.go:load	both read an optional file at the root, but load must fail on a missing -config file and decodes YAML layers
 bypass/skip-test	check/reuse/recall_test.go	BenchmarkRecall		opt-in measurement on an external corpus; it runs when VIBEKILL_CORPUS names the corpus directories
+reuse/similar-func	lang/golang/golang.go	Language.Parse	lang/typescript/typescript.go:Language.Parse	the steps are the same, but each looks for the declarations of its own language
+reuse/similar-func	lang/typescript/typescript.go	Language.Parse	lang/golang/golang.go:Language.Parse	the steps are the same, but each looks for the declarations of its own language
