@@ -1,4 +1,4 @@
-// This file records TypeScript idioms that agents overuse: silenced checks, empty catch handlers,
+// This file records TypeScript idioms: silenced checks, empty catch handlers,
 // skipped tests and "failed to" messages.
 
 package typescript

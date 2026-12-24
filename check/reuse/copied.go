@@ -19,7 +19,7 @@ const (
 // copied reports functions whose tokens equal another function's, and
 // functions whose tokens nearly match another function with the same name.
 // Unlike reuse/similar-func it needs no shared calls, so it finds the small helpers
-// that agents write again in each file that needs them. Same-name methods
+// that are written again in each file that needs them. Same-name methods
 // often implement one interface, so methods count only as exact copies.
 func copied(p *vibekill.Pass) {
 	var fns []*vibekill.Func

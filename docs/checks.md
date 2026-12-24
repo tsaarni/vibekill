@@ -1,6 +1,8 @@
 # Checks
 
-Each check has a level:
+Each check finds one kind of problem. Its name has a group and a rule, such as `reuse/copied-func`.
+
+A check has one of these levels:
 
 - `error`: a finding fails the build.
 - `hint`: a finding does not fail the build. It is shown with `-v` or `-diff`.

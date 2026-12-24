@@ -33,7 +33,7 @@ checks:
   comment/repeats-code: error
   comment/divider: error
 
-  # Code patterns that agents overuse. With -diff, declarations are reported
+  # Code patterns that make code harder to read. With -diff, declarations are reported
   # when the line with their name changes.
   pattern/getter: hint
   pattern/pass-through: hint

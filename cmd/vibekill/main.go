@@ -1,5 +1,5 @@
 // Vibekill checks Go, TypeScript and Java code for comments that are missing,
-// too long or only repeat the code, and for code patterns that agents overuse.
+// too long or only repeat the code, and for other problems.
 //
 // Usage:
 //

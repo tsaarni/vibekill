@@ -1,6 +1,6 @@
 # vibekill
 
-`vibekill` is a linter for code written by coding agents. It finds problems that agents tend to leave behind, such as copied functions, comments that repeat the code, and functions that have grown too large.
+`vibekill` is a linter for code written by coding agents. It finds copied functions, comments that repeat the code, functions that have grown too large, and other problems.
 
 It supports Go, TypeScript and Java.
 

@@ -1,4 +1,4 @@
-// This file records Go idioms that agents overuse: logged and returned errors, discarded errors,
+// This file records Go idioms: logged and returned errors, discarded errors,
 // recover, skipped tests and "failed to" messages.
 
 package golang

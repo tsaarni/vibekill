@@ -1,4 +1,4 @@
-// Package patterns reports code patterns that agents tend to overuse.
+// Package patterns reports code patterns that make code harder to read or hide a problem.
 package patterns
 
 import (
