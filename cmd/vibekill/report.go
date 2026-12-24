@@ -79,13 +79,11 @@ func report(w io.Writer, r *vibekill.Result, checks []vibekill.Check, level leve
 	return len(errs) == 0
 }
 
-// printFinding prints f at level, with its detail lines indented below it.
 func printFinding(w io.Writer, level string, f vibekill.Finding) {
 	fmt.Fprintf(w, "%s: %s: %s (%s)\n", f.Pos, level, f.Msg, f.Check)
 	printDetail(w, f)
 }
 
-// printDetail prints the detail lines of f, each indented with a tab.
 func printDetail(w io.Writer, f vibekill.Finding) {
 	for _, d := range f.Detail {
 		fmt.Fprintf(w, "\t%s\n", d)

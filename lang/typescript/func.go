@@ -37,7 +37,6 @@ var tsGrammar = &ts.Grammar{
 
 var tsxGrammar = tsGrammar.WithLang(tsxLang)
 
-// grammar returns the Grammar of lang, TypeScript or TSX.
 func grammar(lang *gotreesitter.Language) *ts.Grammar {
 	if lang == tsxLang {
 		return tsxGrammar

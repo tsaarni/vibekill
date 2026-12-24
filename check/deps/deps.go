@@ -128,7 +128,6 @@ func (g *graph) chain(dirs []string) string {
 	return b.String()
 }
 
-// files formats a number of files, such as "1 file" or "3 files".
 func files(n int) string {
 	if n == 1 {
 		return "1 file"
@@ -155,7 +154,6 @@ func fix(d dependency, dest string) string {
 		d.from, d.to, dest, d.from, d.to)
 }
 
-// groupOf maps each directory of groups to the index of its group.
 func groupOf(groups [][]string) map[string]int {
 	index := map[string]int{}
 	for i, group := range groups {
@@ -176,7 +174,6 @@ func grew(group []string, before map[string]int) bool {
 	})
 }
 
-// trueFirst compares two booleans so that true sorts before false.
 func trueFirst(x, y bool) int {
 	switch {
 	case x == y:

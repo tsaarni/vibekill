@@ -153,7 +153,6 @@ func (rs Rules) ExplainImport(w io.Writer, from, to string) (bool, error) {
 	return false, nil
 }
 
-// decide is chain with an error for tied rules.
 func (rs Rules) decide(dir []string) ([]Rule, error) {
 	rules, tied := rs.chain(dir)
 	if len(tied) > 0 {
@@ -163,7 +162,6 @@ func (rs Rules) decide(dir []string) ([]Rule, error) {
 	return rules, nil
 }
 
-// cite formats r as its line in the config file and what it covers.
 func (r Rule) cite() string {
 	return fmt.Sprintf("%s:%d (%s)", r.At.Start.File, r.At.Start.Line, r.covers())
 }

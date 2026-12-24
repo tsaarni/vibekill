@@ -363,8 +363,6 @@ func splitLastDot(s string) (prefix, last string, ok bool) {
 	return s[:i], s[i+1:], true
 }
 
-// extractTypeDecl normalizes a class, interface, enum, record, or annotation
-// declaration and its methods/nested types into the file.
 func (p *parser) extractTypeDecl(decl *gotreesitter.Node, outerName string, outerExported, topLevel bool) {
 	t := decl.Type(p.lang)
 	switch t {

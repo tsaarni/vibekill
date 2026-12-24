@@ -146,7 +146,6 @@ func emptyTypeMethods(p *vibekill.Pass) {
 	}
 }
 
-// inlinable reports whether fn is short and has no branches.
 func inlinable(fn *vibekill.Func) bool {
 	return fn.StmtCount <= maxInlineStmts && fn.Lines <= maxInlineLines && fn.Complexity <= 1
 }

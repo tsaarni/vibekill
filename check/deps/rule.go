@@ -100,7 +100,6 @@ type tree struct {
 	own bool
 }
 
-// split returns the names of the path p, with none for ".".
 func split(p string) []string {
 	if p == "." {
 		return nil
@@ -114,7 +113,6 @@ func under(section []string, p string) tree {
 	return tree{slices.Concat(section, split(p)), p == "."}
 }
 
-// covers returns the tree that r is about.
 func (r Rule) covers() tree {
 	return under(split(r.Section), r.Dir)
 }
@@ -133,12 +131,12 @@ func (r Rule) target(im string, from []string) tree {
 	return under(section, im)
 }
 
-// contains reports whether the directory dir is in t.
 func (t tree) contains(dir []string) bool {
 	if len(dir) < len(t.names) || t.own && len(dir) > len(t.names) {
 		return false
 	}
 	for i, name := range t.names {
+		// Match fails only for a malformed pattern, which Validate rejects.
 		if ok, _ := path.Match(name, dir[i]); !ok {
 			return false
 		}
@@ -276,7 +274,6 @@ func (rs Rules) check(p *vibekill.Pass, root string) {
 	rs.checkPaths(p, g, root)
 }
 
-// names lists the directories of may, or says "nothing" for none.
 func names(may []permission) string {
 	if len(may) == 0 {
 		return "nothing"

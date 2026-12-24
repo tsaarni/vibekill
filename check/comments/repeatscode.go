@@ -134,7 +134,6 @@ func matchesAny(w string, parts map[string]bool) bool {
 	return false
 }
 
-// prefixOf reports whether short, of at least three letters, starts long.
 func prefixOf(short, long string) bool {
 	return len(short) >= 3 && strings.HasPrefix(long, short)
 }

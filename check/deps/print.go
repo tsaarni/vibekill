@@ -131,7 +131,6 @@ func (g *graph) printDir(w io.Writer, lang, dir string) {
 	fmt.Fprintln(w)
 }
 
-// print writes the graph of the files of lang to w.
 func (g *graph) print(w io.Writer, lang string) {
 	dirs := slices.Sorted(maps.Keys(g.files))
 	if len(dirs) == 0 {

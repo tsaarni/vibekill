@@ -55,7 +55,6 @@ func about(cg *vibekill.CommentGroup) bool {
 	return !notAbout.MatchString(cg.Text) && len(strings.Fields(cg.Text)) >= 3
 }
 
-// docOfDecl reports whether cg documents a function or type rather than the file.
 func docOfDecl(f *vibekill.File, cg *vibekill.CommentGroup) bool {
 	for _, fn := range f.Funcs {
 		if fn.Doc == cg {

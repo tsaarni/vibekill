@@ -171,7 +171,6 @@ type Result struct {
 	funcs []Span
 }
 
-// filter keeps the findings and functions that have a changed line.
 func (r *Result) filter(changed *Changed) {
 	r.Findings = slices.DeleteFunc(r.Findings, func(f Finding) bool {
 		return !changed.Touches(Span{f.Pos, f.End})
@@ -354,6 +353,9 @@ func dropReplaced(findings []Finding, checks []Check) []Finding {
 	})
 }
 
+// loadBaseFiles returns the files of dir as they were before the change, or
+// files if dir has no changes. It leaves out a file that did not parse then, so
+// the checks treat what is in it as new.
 func loadBaseFiles(lang Language, ctx *ParseContext, changed *Changed, dir string, files []*File) ([]*File, error) {
 	srcs, ok, err := changed.baseFiles(dir, lang.MatchFile)
 	if !ok || err != nil {

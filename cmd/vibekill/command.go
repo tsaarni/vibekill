@@ -42,7 +42,6 @@ var commands = []command{
 		"Prints the default configuration.", runConfig},
 }
 
-// usage writes the list of commands to w.
 func usage(w io.Writer) {
 	fmt.Fprint(w, "Usage: vibekill <command> [flags] [arguments]\n\n")
 	for _, c := range commands {

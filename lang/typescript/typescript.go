@@ -419,7 +419,6 @@ func (p *parser) extractTopDecl(decl, outer *gotreesitter.Node, doc *vibekill.Co
 	}
 }
 
-// addType adds typ to the file and, when exported, exports it as exportName.
 func (p *parser) addType(typ *vibekill.Type, exported bool, exportName, kind string) {
 	p.f.Types = append(p.f.Types, typ)
 	p.f.Decls = append(p.f.Decls, vibekill.DeclSpan{Name: typ.Name, Span: typ.Span})

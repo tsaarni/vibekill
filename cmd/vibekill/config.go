@@ -165,6 +165,7 @@ func (o override) matches(lang vibekill.Language, dir string) bool {
 	}
 	for d := dir; ; d = path.Dir(d) {
 		for _, p := range o.Paths {
+			// Match fails only for a malformed pattern, which UnmarshalYAML rejects.
 			if ok, _ := doublestar.Match(p, d); ok {
 				return true
 			}
@@ -253,7 +254,6 @@ func (rs *importRules) UnmarshalYAML(n *yaml.Node) error {
 	return n.Decode(&typed)
 }
 
-// target returns the node that n stands for, if n is an alias, or else n.
 func target(n *yaml.Node) *yaml.Node {
 	if n.Kind == yaml.AliasNode {
 		return n.Alias

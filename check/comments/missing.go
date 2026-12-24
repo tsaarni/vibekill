@@ -5,8 +5,6 @@ package comments
 
 import "github.com/tsaarni/vibekill"
 
-// missing reports functions that need a doc comment because they are complex,
-// long or exported, and exported types where the language asks for one.
 func (c Config) missing(p *vibekill.Pass) {
 	caps := p.Lang.Caps()
 	for _, f := range p.Files {

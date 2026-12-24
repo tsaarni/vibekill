@@ -36,7 +36,6 @@ var javaGrammar = &ts.Grammar{
 	},
 }
 
-// extractMethod normalizes a Java method declaration into a vibekill.Func.
 func (p *parser) extractMethod(d *gotreesitter.Node, typeName string, typeExported, isInterface bool) *vibekill.Func {
 	nameNode := d.ChildByFieldName("name", p.lang)
 	name := nameNode.Text(p.src)

@@ -215,7 +215,6 @@ func (g *graph) sites(from, to string) []site {
 	return g.external[from][to]
 }
 
-// targets returns the directories that dir depends on, sorted.
 func (g *graph) targets(dir string) []string {
 	return slices.Sorted(maps.Keys(g.imports[dir]))
 }

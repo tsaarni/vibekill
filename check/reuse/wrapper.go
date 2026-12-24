@@ -69,8 +69,6 @@ func wrapsOne(w *fn) bool {
 	return n == 1
 }
 
-// isWrapper reports whether w is a free function or static method of a few
-// statements that wraps one call and is itself called often.
 func isWrapper(w *fn, calls int) bool {
 	if w.ir.IsMethod && !w.ir.IsStatic || w.ir.StmtCount > maxWrapperStmts {
 		return false
