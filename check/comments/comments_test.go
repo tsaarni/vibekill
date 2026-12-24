@@ -132,3 +132,53 @@ func TestStrayDoc(t *testing.T) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
+
+// TestUnneeded checks that the comment of a function is reported only if the
+// function is simple and not exported, and never if comment/missing asks for it.
+func TestUnneeded(t *testing.T) {
+	line := 0
+	fn := func(name string, lines, complexity int) *vibekill.Func {
+		line++
+		doc := &vibekill.CommentGroup{Span: span("a.syn", line, line), Text: "Something about it."}
+		return &vibekill.Func{Name: name, HasBody: true, Lines: lines, Complexity: complexity, Doc: doc}
+	}
+	// group returns functions that share the comment of the first one.
+	group := func(fns ...*vibekill.Func) []*vibekill.Func {
+		for _, f := range fns {
+			f.Doc = fns[0].Doc
+		}
+		return fns
+	}
+	exported, bare := fn("exported", 5, 1), fn("bare", 5, 1)
+	exported.Exported, bare.Doc = true, nil
+	for _, tt := range []struct {
+		name  string
+		funcs []*vibekill.Func
+		test  bool
+		// missing is the complexity from which comment/missing asks for a comment.
+		missing int
+		want    []string
+	}{
+		{"simple", []*vibekill.Func{fn("simple", 19, 7)}, false, 20, []string{"simple"}},
+		{"in a test file", []*vibekill.Func{fn("helper", 5, 1)}, true, 20, nil},
+		{"long", []*vibekill.Func{fn("long", 20, 1)}, false, 20, nil},
+		{"complex", []*vibekill.Func{fn("complex", 5, 8)}, false, 20, nil},
+		{"asked by comment/missing", []*vibekill.Func{fn("asked", 5, 6)}, false, 6, nil},
+		{"exported", []*vibekill.Func{exported}, false, 20, nil},
+		{"no comment", []*vibekill.Func{bare}, false, 20, nil},
+		{"shared", group(fn("a", 1, 1), fn("b", 1, 1)), false, 20, []string{"a"}},
+		{"shared with a complex one", group(fn("a", 1, 1), fn("b", 5, 8)), false, 20, nil},
+	} {
+		cfg := comments.Default()
+		cfg.Missing.Complexity = tt.missing
+		var got []string
+		for _, f := range runSynth(t, vibekill.Capabilities{}, map[string]*vibekill.File{"a.syn": {Test: tt.test, Funcs: tt.funcs}}, cfg) {
+			if msg, ok := strings.CutPrefix(f, "comment/unneeded:"); ok {
+				got = append(got, strings.Fields(msg)[0])
+			}
+		}
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("%s: reported %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}

@@ -26,6 +26,7 @@ checks:
   comment/missing-on-package: error
   comment/missing-on-file: hint
   comment/missing: hint
+  comment/unneeded: hint
   comment/wrong-name: hint
   comment/too-long: error
   comment/too-many: hint
@@ -82,6 +83,9 @@ settings:
     complexity: 20        #   this cyclomatic complexity,
     lines: 80             #   this many lines,
     exported-lines: 8     #   or this many lines and is exported
+  comment/unneeded:       # a function that is not exported is simple with fewer than
+    lines: 20             #   this many lines
+    complexity: 8         #   and this cyclomatic complexity
   comment/too-long:       # comments inside function bodies
     words: 25             # long above this; reported when long ones recur
   comment/too-many:       # max comment lines per code line inside functions

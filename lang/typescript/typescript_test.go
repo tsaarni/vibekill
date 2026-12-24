@@ -317,3 +317,34 @@ func TestPatternsTS(t *testing.T) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
+
+// TestDeclOfComment checks that a finding on a comment names the declaration
+// below it, so that judging the finding does not hide others in the file.
+func TestDeclOfComment(t *testing.T) {
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{"a.ts": `/** One. */
+function one() { return 1; }
+
+/** Two. */
+export class Two {
+	/** Three. */
+	private three() { return 3; }
+}
+`})
+	var got []string
+	every := vibekill.Check{Name: "every", Run: func(p *vibekill.Pass) {
+		for _, cg := range p.Files[0].Comments {
+			p.Report(cg.Span, "comment")
+		}
+	}}
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{typescript.New()}, []vibekill.Check{every}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range r.Findings {
+		got = append(got, f.Decl)
+	}
+	if want := []string{"one", "Two", "Two.three"}; !slices.Equal(got, want) {
+		t.Errorf("declarations = %v, want %v", got, want)
+	}
+}

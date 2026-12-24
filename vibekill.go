@@ -120,10 +120,23 @@ func (p *Pass) ReportDetail(s Span, about Ref, detail []string, format string, a
 	})
 }
 
+// declName returns the name of the declaration that s is in, or that the
+// comment at s is above, or "" for neither.
 func (p *Pass) declName(s Span) string {
+	above := func(doc *CommentGroup) bool { return doc != nil && doc.Span.Contains(s) }
 	for _, f := range p.Files {
 		if f.Path != s.Start.File {
 			continue
+		}
+		for _, fn := range f.Funcs {
+			if above(fn.Doc) {
+				return fn.DeclName
+			}
+		}
+		for _, t := range f.Types {
+			if above(t.Doc) {
+				return t.Name
+			}
 		}
 		for _, d := range f.Decls {
 			if d.Span.Contains(s) {
