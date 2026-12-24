@@ -5,9 +5,9 @@ import "github.com/tsaarni/vibekill"
 
 // Config holds the settings of the pattern checks, by check name.
 type Config struct {
-	Clump     ClumpConfig     `yaml:"param-clump"`
-	EmptyArgs EmptyArgsConfig `yaml:"empty-args"`
-	Condition ConditionConfig `yaml:"long-condition"`
+	Clump     ClumpConfig     `yaml:"pattern/param-clump"`
+	EmptyArgs EmptyArgsConfig `yaml:"pattern/empty-args"`
+	Condition ConditionConfig `yaml:"pattern/long-condition"`
 }
 
 // ConditionConfig holds the max terms joined by && or || in one expression.
@@ -38,23 +38,23 @@ func Default() Config {
 // every instance it finds.
 func Checks(cfg Config) []vibekill.Check {
 	return []vibekill.Check{
-		{Name: "getter", Doc: "method named GetX that only returns a field", Run: getter},
-		{Name: "pass-through", Doc: "function that only calls another with the same arguments", Run: passThrough},
-		{Name: "single-use-func", Doc: "short unexported function called from one place only, which could be inlined", Run: singleUseFunc},
-		{Name: "one-impl-interface", Doc: "interface with one implementation", Repo: true, Run: oneImplInterface},
-		{Name: "empty-type-methods", Doc: "empty struct or class with methods, used as a namespace", Repo: true, Run: emptyTypeMethods},
-		{Name: "long-condition", Doc: "boolean expression joining many terms with && or ||, which a named function would explain", Run: cfg.Condition.longCondition},
-		{Name: "literal-constructor", Doc: "unexported newX function that only returns a struct literal", Run: literalConstructor},
-		{Name: "param-clump", Doc: "functions that share a group of parameter types, which belong in one struct", Repo: true, Run: cfg.Clump.paramClump},
-		{Name: "empty-args", Doc: "call passes several nil, null or undefined arguments to a long parameter list", Repo: true, Run: cfg.EmptyArgs.emptyArgs},
-		{Name: "util-package", Doc: "package or module named util, helper, common, misc or similar", Run: utilPackage},
-		{Name: "log-and-return", Doc: "error is logged and also returned or rethrown, so it gets reported twice", Run: langCheck("log-and-return")},
-		{Name: "failed-to", Doc: "error message wrapped as \"failed to ...\", which piles up when wrapped", Run: langCheck("failed-to")},
-		{Name: "blank-err", Doc: "error assigned to _ and ignored", Run: langCheck("blank-err")},
-		{Name: "empty-catch", Doc: "catch block swallows error without handling it", Run: langCheck("empty-catch")},
-		{Name: "nolint", Doc: "linter or typechecker silenced with a directive comment", Run: langCheck("nolint")},
-		{Name: "skip-test", Doc: "test skipped instead of fixed", Run: langCheck("skip-test")},
-		{Name: "recover", Doc: "panic swallowed with recover", Run: langCheck("recover")},
+		{Name: "pattern/getter", Doc: "method named GetX that only returns a field", Run: getter},
+		{Name: "pattern/pass-through", Doc: "function that only calls another with the same arguments", Run: passThrough},
+		{Name: "pattern/single-use-func", Doc: "short unexported function called from one place only, which could be inlined", Run: singleUseFunc},
+		{Name: "pattern/one-impl-interface", Doc: "interface with one implementation", Repo: true, Run: oneImplInterface},
+		{Name: "pattern/empty-type-methods", Doc: "empty struct or class with methods, used as a namespace", Repo: true, Run: emptyTypeMethods},
+		{Name: "pattern/long-condition", Doc: "boolean expression joining many terms with && or ||, which a named function would explain", Run: cfg.Condition.longCondition},
+		{Name: "pattern/literal-constructor", Doc: "unexported newX function that only returns a struct literal", Run: literalConstructor},
+		{Name: "pattern/param-clump", Doc: "functions that share a group of parameter types, which belong in one struct", Repo: true, Run: cfg.Clump.paramClump},
+		{Name: "pattern/empty-args", Doc: "call passes several nil, null or undefined arguments to a long parameter list", Repo: true, Run: cfg.EmptyArgs.emptyArgs},
+		{Name: "pattern/util-package", Doc: "package or module named util, helper, common, misc or similar", Run: utilPackage},
+		{Name: "error/log-and-return", Doc: "error is logged and also returned or rethrown, so it gets reported twice", Run: langCheck("error/log-and-return")},
+		{Name: "error/failed-to", Doc: "error message wrapped as \"failed to ...\", which piles up when wrapped", Run: langCheck("error/failed-to")},
+		{Name: "error/blank-err", Doc: "error assigned to _ and ignored", Run: langCheck("error/blank-err")},
+		{Name: "error/empty-catch", Doc: "catch block swallows error without handling it", Run: langCheck("error/empty-catch")},
+		{Name: "bypass/nolint", Doc: "linter or typechecker silenced with a directive comment", Run: langCheck("bypass/nolint")},
+		{Name: "bypass/skip-test", Doc: "test skipped instead of fixed", Run: langCheck("bypass/skip-test")},
+		{Name: "error/recover", Doc: "panic swallowed with recover", Run: langCheck("error/recover")},
 	}
 }
 

@@ -278,7 +278,7 @@ func runConfig(fs *flag.FlagSet, args []string) (bool, error) {
 		return false, err
 	}
 	for _, c := range allChecks(cfg) {
-		fmt.Printf("%-22s %-6s %s\n", c.Name, cfg.Checks[c.Name], c.Doc)
+		fmt.Printf("%-28s %-6s %s\n", c.Name, cfg.Checks[c.Name], c.Doc)
 	}
 	return true, nil
 }

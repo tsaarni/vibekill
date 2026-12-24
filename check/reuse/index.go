@@ -22,7 +22,7 @@ const (
 
 // Config holds the settings of the reuse checks, by check name.
 type Config struct {
-	Block BlockConfig `yaml:"copied-block"`
+	Block BlockConfig `yaml:"reuse/copied-block"`
 }
 
 // Default returns the settings that the vibekill command uses.
@@ -43,10 +43,10 @@ func Checks(cfg Config) []vibekill.Check {
 		return ix
 	}
 	return []vibekill.Check{
-		{Name: "similar-func", Doc: "function that looks like one the repository already has", Repo: true, Run: func(p *vibekill.Pass) { similar(p, get(p)) }},
-		{Name: "copied-func", Doc: "function that copies or nearly copies another function in the repository", Repo: true, Replaces: []string{"similar-func", "single-use-func", "copied-block"}, Run: copied},
-		{Name: "copied-block", Doc: "run of lines that repeats in another function, with names renamed or not", Repo: true, Run: cfg.Block.copiedBlock},
-		{Name: "wrapper-bypass", Doc: "direct call to a function that the repository mostly calls through a short wrapper", Repo: true, Run: func(p *vibekill.Pass) { wrapperBypass(p, get(p)) }},
+		{Name: "reuse/similar-func", Doc: "function that looks like one the repository already has", Repo: true, Run: func(p *vibekill.Pass) { similar(p, get(p)) }},
+		{Name: "reuse/copied-func", Doc: "function that copies or nearly copies another function in the repository", Repo: true, Replaces: []string{"reuse/similar-func", "pattern/single-use-func", "reuse/copied-block"}, Run: copied},
+		{Name: "reuse/copied-block", Doc: "run of lines that repeats in another function, with names renamed or not", Repo: true, Run: cfg.Block.copiedBlock},
+		{Name: "reuse/wrapper-bypass", Doc: "direct call to a function that the repository mostly calls through a short wrapper", Repo: true, Run: func(p *vibekill.Pass) { wrapperBypass(p, get(p)) }},
 	}
 }
 

@@ -79,9 +79,9 @@ func TestRuleImports(t *testing.T) {
 			}
 			write(t, dir, sources)
 			var got []string
-			for _, line := range run(t, dir, typescript.New(), "dependency-rule", rules(tt.rules), nil) {
+			for _, line := range run(t, dir, typescript.New(), "dependency/rule", rules(tt.rules), nil) {
 				if _, msg, ok := strings.Cut(line, ": "); ok && line[0] != '\t' {
-					got = append(got, strings.TrimSuffix(msg, " (dependency-rule)"))
+					got = append(got, strings.TrimSuffix(msg, " (dependency/rule)"))
 				}
 			}
 			check(t, slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(want)))
@@ -104,18 +104,18 @@ func TestRuleFinding(t *testing.T) {
 	})
 	rs := rules("src web: cart\nsrc cart:\nsrc db:")
 	cart := []string{
-		"src/cart/price.ts:1:10: src/cart may not import src/db (dependency-rule)",
+		"src/cart/price.ts:1:10: src/cart may not import src/db (dependency/rule)",
 		"\trule: .vibekill.yaml:2: src/cart may import nothing",
 		"\tuses: save (src/db/save.ts:1)",
 		"\tfix: move save from src/db to a directory that src/cart may import, or let the caller pass it in",
 	}
-	check(t, run(t, dir, typescript.New(), "dependency-rule", rs, nil), append(cart[:4:4],
-		"src/web/page.ts:1:10: src/web may not import src/db (dependency-rule)",
+	check(t, run(t, dir, typescript.New(), "dependency/rule", rs, nil), append(cart[:4:4],
+		"src/web/page.ts:1:10: src/web may not import src/db (dependency/rule)",
 		"\trule: .vibekill.yaml:1: src/web may import src/cart",
 		"\tuses: save (src/db/save.ts:1)",
 		"\tfix: move save from src/db to a directory that src/web may import, or let the caller pass it in",
 	))
-	check(t, run(t, dir, typescript.New(), "dependency-rule", rs, changedSinceHEAD(t)), cart)
+	check(t, run(t, dir, typescript.New(), "dependency/rule", rs, changedSinceHEAD(t)), cart)
 }
 
 // TestRulePaths checks that in git a path that matches no directory is
@@ -132,9 +132,9 @@ func TestRulePaths(t *testing.T) {
 	})
 	commit(t, dir)
 	rs := rules("src web: shraed gen /docs/notes ...\nsrc wbe: shared")
-	check(t, run(t, dir, typescript.New(), "dependency-rule", rs, nil), []string{
-		".vibekill.yaml:1: src/shraed matches no directory (dependency-rule)",
-		".vibekill.yaml:2: src/wbe matches no directory (dependency-rule)",
+	check(t, run(t, dir, typescript.New(), "dependency/rule", rs, nil), []string{
+		".vibekill.yaml:1: src/shraed matches no directory (dependency/rule)",
+		".vibekill.yaml:2: src/wbe matches no directory (dependency/rule)",
 	})
 }
 
@@ -147,8 +147,8 @@ func TestRuleAmbiguous(t *testing.T) {
 		"src/b/api/y.ts": "export const y = 1;\n",
 	})
 	rs := rules("src */api:\nsrc a/*:\nsrc b/*:\nsrc b/api:")
-	check(t, run(t, dir, typescript.New(), "dependency-rule", rs, nil), []string{
-		".vibekill.yaml:2: src/a/* and src/*/api at line 1 are both for src/a/api: add a line for src/a/api (dependency-rule)",
+	check(t, run(t, dir, typescript.New(), "dependency/rule", rs, nil), []string{
+		".vibekill.yaml:2: src/a/* and src/*/api at line 1 are both for src/a/api: add a line for src/a/api (dependency/rule)",
 	})
 
 }
@@ -167,13 +167,13 @@ func TestUnlistedDir(t *testing.T) {
 	})
 	commit(t, dir)
 	rs := rules("src web:\nsrc model/jpa:\nsrc/web app:")
-	check(t, run(t, dir, typescript.New(), "unlisted-dir", rs, nil), []string{
-		".vibekill.yaml:1: 1 directory has no line in section src of the import rules: src/model/xml (unlisted-dir)",
-		".vibekill.yaml:3: 1 directory has no line in section src/web of the import rules: src/web/old (unlisted-dir)",
+	check(t, run(t, dir, typescript.New(), "dependency/unlisted-dir", rs, nil), []string{
+		".vibekill.yaml:1: 1 directory has no line in section src of the import rules: src/model/xml (dependency/unlisted-dir)",
+		".vibekill.yaml:3: 1 directory has no line in section src/web of the import rules: src/web/old (dependency/unlisted-dir)",
 	})
 	write(t, dir, map[string]string{"src/web/new/n.ts": "export const n = 1;\n"})
-	check(t, run(t, dir, typescript.New(), "unlisted-dir", rs, changedSinceHEAD(t)), []string{
-		"src/web/new/n.ts:1:1: 1 directory has no line in section src/web of the import rules: src/web/new (unlisted-dir)",
+	check(t, run(t, dir, typescript.New(), "dependency/unlisted-dir", rs, changedSinceHEAD(t)), []string{
+		"src/web/new/n.ts:1:1: 1 directory has no line in section src/web of the import rules: src/web/new (dependency/unlisted-dir)",
 	})
 }
 

@@ -17,11 +17,11 @@ import (
 // rules are relative to root, the repository root.
 func Checks(rules Rules, root string) []vibekill.Check {
 	return []vibekill.Check{
-		{Name: "dependency-cycle", Doc: "directories that depend on each other, directly or through other directories", Repo: true, Ratchet: true,
+		{Name: "dependency/cycle", Doc: "directories that depend on each other, directly or through other directories", Repo: true, Ratchet: true,
 			Run: func(p *vibekill.Pass) { cycles(p, root) }},
-		{Name: "dependency-rule", Doc: "imports that the import rules in the config file do not allow", Repo: true,
+		{Name: "dependency/rule", Doc: "imports that the import rules in the config file do not allow", Repo: true,
 			Run: func(p *vibekill.Pass) { rules.check(p, root) }},
-		{Name: "unlisted-dir", Doc: "directories that a section of the import rules does not list", Repo: true, Ratchet: true,
+		{Name: "dependency/unlisted-dir", Doc: "directories that a section of the import rules does not list", Repo: true, Ratchet: true,
 			Run: func(p *vibekill.Pass) { rules.unlisted(p, root) }},
 	}
 }

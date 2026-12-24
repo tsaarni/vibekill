@@ -15,9 +15,9 @@ import (
 
 // Config holds the size limits, by check name.
 type Config struct {
-	File FileConfig `yaml:"big-file"`
-	Type TypeConfig `yaml:"big-type"`
-	Func FuncConfig `yaml:"big-func"`
+	File FileConfig `yaml:"size/file"`
+	Type TypeConfig `yaml:"size/type"`
+	Func FuncConfig `yaml:"size/func"`
 }
 
 // FileConfig holds the max lines of a file.
@@ -39,9 +39,9 @@ type FuncConfig struct {
 // Checks returns the size checks with the limits in cfg.
 func Checks(cfg Config) []vibekill.Check {
 	return []vibekill.Check{
-		{Name: "big-file", Doc: "file over the line limit that grows", Ratchet: true, Run: cfg.bigFile},
-		{Name: "big-type", Doc: "struct or class over the method limit that gains methods", Ratchet: true, Run: cfg.bigType},
-		{Name: "big-func", Doc: "function over the complexity limit that gets more complex", Ratchet: true, Run: cfg.bigFunc},
+		{Name: "size/file", Doc: "file over the line limit that grows", Ratchet: true, Run: cfg.bigFile},
+		{Name: "size/type", Doc: "struct or class over the method limit that gains methods", Ratchet: true, Run: cfg.bigType},
+		{Name: "size/func", Doc: "function over the complexity limit that gets more complex", Ratchet: true, Run: cfg.bigFunc},
 	}
 }
 

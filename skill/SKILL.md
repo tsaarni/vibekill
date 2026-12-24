@@ -9,7 +9,7 @@ Run `vibekill check -v` and `vibekill deps` at the project root. Read the code b
 
 ## Suggest refactorings
 
-A `dependency-cycle` finding lists directories that import each other. Look for the imports that cause it:
+A `dependency/cycle` finding lists directories that import each other. Look for the imports that cause it:
 
 - Two directories import each other: the side with fewer files is usually the wrong one.
 - One directory pulls most others into the cycle: some of its files import directories that import it back. Those files belong in another directory.

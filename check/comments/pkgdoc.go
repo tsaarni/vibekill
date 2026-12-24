@@ -1,5 +1,5 @@
-// The package-doc check reports packages that do not have a package comment in
-// exactly one file.
+// The doc/missing-package check reports packages that do not have a package
+// comment in exactly one file.
 
 package comments
 

@@ -54,7 +54,7 @@ func (p *parser) checkAnnotation(anno *gotreesitter.Node) {
 	name := annotationSimpleName(nameNode.Text(p.src))
 	if name == "SuppressWarnings" {
 		p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
-			Check: "nolint",
+			Check: "bypass/nolint",
 			Span:  ts.Span(p.path, anno),
 			Msg:   "linter is silenced by " + anno.Text(p.src) + ": fix what it reports",
 		})
@@ -66,14 +66,14 @@ func (p *parser) checkAnnotation(anno *gotreesitter.Node) {
 	switch name {
 	case "Disabled", "Ignore":
 		p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
-			Check: "skip-test",
+			Check: "bypass/skip-test",
 			Span:  ts.Span(p.path, anno),
 			Msg:   "test is skipped: fix it or delete it",
 		})
 	case "Test":
 		if p.hasDisabledTestArg(anno) {
 			p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
-				Check: "skip-test",
+				Check: "bypass/skip-test",
 				Span:  ts.Span(p.path, anno),
 				Msg:   "test is skipped: fix it or delete it",
 			})
@@ -150,7 +150,7 @@ func (p *parser) checkFailedTo(expr *gotreesitter.Node) {
 	}
 	if first != nil && first.Type(p.lang) == "string_literal" && strings.HasPrefix(unquoteJavaString(first.Text(p.src)), "failed to") {
 		p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
-			Check: "failed-to",
+			Check: "error/failed-to",
 			Span:  ts.Span(p.path, expr),
 			Msg:   `error message starts with "failed to": say only what was being done, such as "open config"`,
 		})

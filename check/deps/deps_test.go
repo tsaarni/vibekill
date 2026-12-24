@@ -82,8 +82,8 @@ func TestCycleTypeScript(t *testing.T) {
 		"web/api/client.test.ts": "import { view } from '../ui/view';\nview();\n",
 		"web/lib/clock.ts":       "export const now = () => new Date();\n",
 	})
-	check(t, run(t, dir, typescript.New(), "dependency-cycle", nil, nil), []string{
-		"web/api/client.ts:1:10: web/api depends on web/ui, which depends back on it: break the cycle at this dependency (dependency-cycle)",
+	check(t, run(t, dir, typescript.New(), "dependency/cycle", nil, nil), []string{
+		"web/api/client.ts:1:10: web/api depends on web/ui, which depends back on it: break the cycle at this dependency (dependency/cycle)",
 		"\tcycle: web/api -> web/ui (1 file) -> web/store (2 files) -> web/api (1 file)",
 		"\tuses: formatDate (web/ui/date.ts:1)",
 		"\tfix: move formatDate from web/ui to a directory that depends on none of the cycle, or let the caller pass it in",
@@ -97,8 +97,8 @@ func TestCycleJava(t *testing.T) {
 		"src/com/acme/billing/Invoice.java": "package com.acme.billing;\n\nimport com.acme.order.Order;\n\npublic class Invoice { Order order; }\n",
 		"src/com/acme/shared/Money.java":    "package com.acme.shared;\n\npublic class Money {}\n",
 	})
-	check(t, run(t, dir, java.New(), "dependency-cycle", nil, nil), []string{
-		"src/com/acme/billing/Invoice.java:3:1: src/com/acme/billing depends on src/com/acme/order, which depends back on it: break the cycle at this dependency (dependency-cycle)",
+	check(t, run(t, dir, java.New(), "dependency/cycle", nil, nil), []string{
+		"src/com/acme/billing/Invoice.java:3:1: src/com/acme/billing depends on src/com/acme/order, which depends back on it: break the cycle at this dependency (dependency/cycle)",
 		"\tcycle: src/com/acme/billing -> src/com/acme/order (1 file) -> src/com/acme/billing (1 file)",
 		"\tuses: Order (src/com/acme/order/Order.java:5)",
 		"\tfix: move Order from src/com/acme/order to a directory that depends on none of the cycle, or let the caller pass it in",
@@ -114,8 +114,8 @@ func TestCycleGroup(t *testing.T) {
 		"b/b.ts": "import { a } from '../a/a';\nimport { c } from '../c/c';\nexport const b = () => a() + c();\n",
 		"c/c.ts": "import { b } from '../b/b';\nexport const c = () => b();\n",
 	})
-	check(t, run(t, dir, typescript.New(), "dependency-cycle", nil, nil), []string{
-		"a/a.ts:1:10: a depends on b, which depends back on it: break the cycle at this dependency (dependency-cycle)",
+	check(t, run(t, dir, typescript.New(), "dependency/cycle", nil, nil), []string{
+		"a/a.ts:1:10: a depends on b, which depends back on it: break the cycle at this dependency (dependency/cycle)",
 		"\tcycle: a -> b (1 file) -> a (1 file)",
 		"\tgroup: 3 directories depend on each other: a, b, c",
 		"\twithout it: the largest group left has 2 of the 3 directories",
@@ -166,8 +166,8 @@ func TestCycleDiff(t *testing.T) {
 		"c/c.ts": "import { a } from '../a/a';\nexport const c = a;\n",
 		"x/x.ts": "import { y } from '../y/y';\nexport const x = () => y() + 1;\n",
 	})
-	check(t, run(t, dir, typescript.New(), "dependency-cycle", nil, changedSinceHEAD(t)), []string{
-		"b/b.ts:2:10: b depends on c, which depends back on it: break the cycle at this dependency (dependency-cycle)",
+	check(t, run(t, dir, typescript.New(), "dependency/cycle", nil, changedSinceHEAD(t)), []string{
+		"b/b.ts:2:10: b depends on c, which depends back on it: break the cycle at this dependency (dependency/cycle)",
 		"\tcycle: b -> c (1 file) -> a (1 file) -> b (1 file)",
 		"\tuses: c (c/c.ts:2)",
 		"\tfix: move c from c to a directory that depends on none of the cycle, or let the caller pass it in",

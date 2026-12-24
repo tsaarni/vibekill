@@ -16,7 +16,7 @@ func Silenced(f *vibekill.File, silences func(vibekill.Comment) bool) {
 		for _, c := range cg.List {
 			if silences(c) {
 				f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
-					Check: "nolint",
+					Check: "bypass/nolint",
 					Span:  c.Span,
 					Msg:   "linter is silenced by " + c.Raw + ": fix what it reports",
 				})
@@ -35,7 +35,7 @@ func (g *Grammar) CatchClause(clause *gotreesitter.Node, path string, f *vibekil
 	stmts := g.BlockStmts(body)
 	if len(stmts) == 0 {
 		f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
-			Check: "empty-catch",
+			Check: "error/empty-catch",
 			Span:  Span(path, clause),
 			Msg:   "catch block swallows error without handling it: handle it or rethrow it",
 		})
@@ -54,7 +54,7 @@ func (g *Grammar) CatchClause(clause *gotreesitter.Node, path string, f *vibekil
 	}
 	if logged && rethrown {
 		f.LangFindings = append(f.LangFindings, vibekill.LangFinding{
-			Check: "log-and-return",
+			Check: "error/log-and-return",
 			Span:  Span(path, clause),
 			Msg:   "error is both logged and rethrown: rethrow it, and log it only where it is handled",
 		})

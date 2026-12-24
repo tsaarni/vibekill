@@ -1,6 +1,6 @@
 # The architecture of vibekill: which directories may import which.
 settings:
-  dependency-rule:
+  dependency/rule:
     imports:
       .:
         cmd/vibekill: [., check, lang, internal/git]

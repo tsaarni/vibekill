@@ -1,5 +1,5 @@
-// The file-doc check reports files that do not start with a comment that says
-// what the file is about.
+// The doc/missing-file check reports files that do not start with a comment
+// that says what the file is about.
 
 package comments
 

@@ -15,7 +15,7 @@ import (
 )
 
 // TestRecall copies each helper's callees into its callers and reports how
-// often similar-func detects the copy. VIBEKILL_CORPUS holds colon-separated dirs.
+// often reuse/similar-func detects the copy. VIBEKILL_CORPUS holds colon-separated dirs.
 func TestRecall(t *testing.T) {
 	corpus := os.Getenv("VIBEKILL_CORPUS")
 	if corpus == "" {

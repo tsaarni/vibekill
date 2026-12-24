@@ -55,7 +55,7 @@ func report(w io.Writer, r *vibekill.Result, checks []vibekill.Check, level leve
 		return true
 	}
 	fmt.Fprintf(w, "\n%s.\n", checked)
-	fmt.Fprintf(w, "  %-22s %8s  %s\n", "check", "findings", "setting")
+	fmt.Fprintf(w, "  %-28s %8s  %s\n", "check", "findings", "setting")
 	// width fits the widest setting, such as error/hint with overrides.
 	width := 5
 	for _, lv := range set {
@@ -70,7 +70,7 @@ func report(w io.Writer, r *vibekill.Result, checks []vibekill.Check, level leve
 		if slices.Contains(set[c.Name], "error") {
 			result = "  FAILED"
 		}
-		line := fmt.Sprintf("  %-22s %8d  %-*s%s", c.Name, counts[c.Name], width+2, strings.Join(set[c.Name], "/"), result)
+		line := fmt.Sprintf("  %-28s %8d  %-*s%s", c.Name, counts[c.Name], width+2, strings.Join(set[c.Name], "/"), result)
 		fmt.Fprintln(w, strings.TrimRight(line, " "))
 	}
 	if prompt = strings.TrimSpace(prompt); prompt != "" && len(errs)+len(hinted) > 0 {

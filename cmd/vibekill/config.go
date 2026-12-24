@@ -52,13 +52,13 @@ type config struct {
 // settings holds the check settings of each package, side by side in YAML.
 type settings struct {
 	Comments comments.Config `yaml:",inline"`
-	Deps     depsConfig      `yaml:"dependency-rule"`
+	Deps     depsConfig      `yaml:"dependency/rule"`
 	Patterns patterns.Config `yaml:",inline"`
 	Reuse    reuse.Config    `yaml:",inline"`
 	Size     size.Config     `yaml:",inline"`
 }
 
-// depsConfig holds the settings of dependency-rule, which unlisted-dir uses too.
+// depsConfig holds the settings of dependency/rule, which dependency/unlisted-dir uses too.
 type depsConfig struct {
 	// Imports says which directories may import which.
 	Imports importRules `yaml:"imports"`

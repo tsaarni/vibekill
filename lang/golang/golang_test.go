@@ -64,27 +64,27 @@ func TestCommentsBadGo(t *testing.T) {
 	cfg.Doc.Complexity = 5
 	cfg.Doc.ExportedLines = 1
 	want := []string{
-		`bad.go:1:1: file has no comment at the top that says what it is about: add one above the package clause, with a blank line between them (file-doc)`,
-		`bad.go:1:1: package bad has no package comment: say what the package is for (package-doc)`,
-		`bad.go:8:1: Dial has 7 comment lines for 9 code lines (0.78), max 0.25: comment only what the code cannot say (comment-density)`,
-		`bad.go:9:2: comment repeats the code on the next line: delete it (restate)`,
-		`bad.go:11:2: comment repeats the code on the next line: delete it (restate)`,
-		`bad.go:13:3: comment repeats the code on the next line: delete it (restate)`,
-		`bad.go:21:2: comment repeats the code on the next line: delete it (restate)`,
-		`bad.go:27:1: complicated has complexity 8 and 17 lines: add a doc comment that explains what is not obvious (doc)`,
-		`bad.go:45:6: exported type Server has no doc comment: say what it is for (doc)`,
-		`bad.go:49:1: doc comment repeats the names in the declaration: say what it is for (restate)`,
-		`bad.go:54:1: doc comment of Serve should start with Serve (doc)`,
-		`bad.go:65:1: exported Send has no doc comment: say what it does for the caller (doc)`,
-		`bad.go:69:1: narrated has 7 comment lines for 7 code lines (1.00), max 0.25: comment only what the code cannot say (comment-density)`,
-		`bad.go:74:2: comment repeats the code on the next line: delete it (restate)`,
-		`bad.go:86:1: comment draws a separator line: let the code structure show the sections (separator)`,
-		`bad.go:88:1: comment draws a separator line: let the code structure show the sections (separator)`,
-		`bad.go:92:1: comment draws a separator line: let the code structure show the sections (separator)`,
-		`bad.go:94:1: comment draws a separator line: let the code structure show the sections (separator)`,
-		`bad.go:96:1: comment draws a separator line: let the code structure show the sections (separator)`,
-		`bad.go:111:1: comment draws a separator line: let the code structure show the sections (separator)`,
-		`bad.go:114:1: diagram has 5 comment lines for 0 code lines (+Inf), max 0.25: comment only what the code cannot say (comment-density)`,
+		`bad.go:1:1: file has no comment at the top that says what it is about: add one above the package clause, with a blank line between them (doc/missing-file)`,
+		`bad.go:1:1: package bad has no package comment: say what the package is for (doc/missing-package)`,
+		`bad.go:8:1: Dial has 7 comment lines for 9 code lines (0.78), max 0.25: comment only what the code cannot say (comment/density)`,
+		`bad.go:9:2: comment repeats the code on the next line: delete it (comment/restate)`,
+		`bad.go:11:2: comment repeats the code on the next line: delete it (comment/restate)`,
+		`bad.go:13:3: comment repeats the code on the next line: delete it (comment/restate)`,
+		`bad.go:21:2: comment repeats the code on the next line: delete it (comment/restate)`,
+		`bad.go:27:1: complicated has complexity 8 and 17 lines: add a doc comment that explains what is not obvious (doc/missing)`,
+		`bad.go:45:6: exported type Server has no doc comment: say what it is for (doc/missing)`,
+		`bad.go:49:1: doc comment repeats the names in the declaration: say what it is for (comment/restate)`,
+		`bad.go:54:1: doc comment of Serve should start with Serve (doc/wrong-name)`,
+		`bad.go:65:1: exported Send has no doc comment: say what it does for the caller (doc/missing)`,
+		`bad.go:69:1: narrated has 7 comment lines for 7 code lines (1.00), max 0.25: comment only what the code cannot say (comment/density)`,
+		`bad.go:74:2: comment repeats the code on the next line: delete it (comment/restate)`,
+		`bad.go:86:1: comment draws a separator line: let the code structure show the sections (comment/separator)`,
+		`bad.go:88:1: comment draws a separator line: let the code structure show the sections (comment/separator)`,
+		`bad.go:92:1: comment draws a separator line: let the code structure show the sections (comment/separator)`,
+		`bad.go:94:1: comment draws a separator line: let the code structure show the sections (comment/separator)`,
+		`bad.go:96:1: comment draws a separator line: let the code structure show the sections (comment/separator)`,
+		`bad.go:111:1: comment draws a separator line: let the code structure show the sections (comment/separator)`,
+		`bad.go:114:1: diagram has 5 comment lines for 0 code lines (+Inf), max 0.25: comment only what the code cannot say (comment/density)`,
 	}
 	got := runComments(t, "testdata/comments/bad", cfg)
 	if !slices.Equal(got, want) {
@@ -110,18 +110,18 @@ func TestPatternsGo(t *testing.T) {
 		got = append(got, strings.TrimPrefix(f.String(), "testdata/patterns/"))
 	}
 	want := []string{
-		`p/p.go:11:13: getter GetName only returns a field: name it Name (getter)`,
-		`p/p.go:15:6: Open only passes its parameters on to another function: call that one directly (pass-through)`,
-		`p/p.go:23:6: helper is short and called from one place only: inline it (single-use-func)`,
-		`p/p.go:31:6: interface Store has one implementation in the package, store: use the type unless callers need to swap it (one-impl-interface)`,
-		`p/p.go:48:6: newT only returns a struct literal: write the literal where it is used (literal-constructor)`,
-		`p/p.go:58:2: error is both logged and returned: return it, and log it only where it is handled (log-and-return)`,
-		`p/p.go:66:2: error is discarded with _ = err: handle it or return it (blank-err)`,
-		`p/p.go:67:9: error message starts with "failed to": say only what was being done, such as "open config" (failed-to)`,
-		`p/p.go:71:17: panic is recovered: return an error instead, unless this is a crash boundary (recover)`,
-		`p/p.go:72:31: linter is silenced by //nolint:ineffassign: fix what it reports (nolint)`,
-		`p/p_test.go:6:2: test is skipped: fix it or delete it (skip-test)`,
-		`utils/utils.go:1:1: package name utils says nothing about its contents: move each part to the package it belongs to (util-package)`,
+		`p/p.go:11:13: getter GetName only returns a field: name it Name (pattern/getter)`,
+		`p/p.go:15:6: Open only passes its parameters on to another function: call that one directly (pattern/pass-through)`,
+		`p/p.go:23:6: helper is short and called from one place only: inline it (pattern/single-use-func)`,
+		`p/p.go:31:6: interface Store has one implementation in the package, store: use the type unless callers need to swap it (pattern/one-impl-interface)`,
+		`p/p.go:48:6: newT only returns a struct literal: write the literal where it is used (pattern/literal-constructor)`,
+		`p/p.go:58:2: error is both logged and returned: return it, and log it only where it is handled (error/log-and-return)`,
+		`p/p.go:66:2: error is discarded with _ = err: handle it or return it (error/blank-err)`,
+		`p/p.go:67:9: error message starts with "failed to": say only what was being done, such as "open config" (error/failed-to)`,
+		`p/p.go:71:17: panic is recovered: return an error instead, unless this is a crash boundary (error/recover)`,
+		`p/p.go:72:31: linter is silenced by //nolint:ineffassign: fix what it reports (bypass/nolint)`,
+		`p/p_test.go:6:2: test is skipped: fix it or delete it (bypass/skip-test)`,
+		`utils/utils.go:1:1: package name utils says nothing about its contents: move each part to the package it belongs to (pattern/util-package)`,
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -192,10 +192,10 @@ func process(on bool) {
 		got = append(got, fmt.Sprintf("%d: %s (%s)", f.Pos.Line, f.Msg, f.Check))
 	}
 	want := []string{
-		"257: load looks like reload at " + filepath.Base(dir) + "/api.go:264 (0.86, both call ext.Check, ext.Close, ext.Open, ext.Parse): reuse it if it does the same (similar-func)",
-		"265: code in reload looks like load at " + filepath.Base(dir) + "/api.go:257 (1.00, both call ext.Check, ext.Close, ext.Open, ext.Parse): reuse it if it does the same (similar-func)",
-		"273: direct call to http.Error, which the repository calls through writeErr (5 against 1 direct): use writeErr unless this case differs (wrapper-bypass)",
-		"284: code in process looks like load at " + filepath.Base(dir) + "/api.go:257 (1.00, both call ext.Check, ext.Close, ext.Open, ext.Parse): reuse it if it does the same (similar-func)",
+		"257: load looks like reload at " + filepath.Base(dir) + "/api.go:264 (0.86, both call ext.Check, ext.Close, ext.Open, ext.Parse): reuse it if it does the same (reuse/similar-func)",
+		"265: code in reload looks like load at " + filepath.Base(dir) + "/api.go:257 (1.00, both call ext.Check, ext.Close, ext.Open, ext.Parse): reuse it if it does the same (reuse/similar-func)",
+		"273: direct call to http.Error, which the repository calls through writeErr (5 against 1 direct): use writeErr unless this case differs (reuse/wrapper-bypass)",
+		"284: code in process looks like load at " + filepath.Base(dir) + "/api.go:257 (1.00, both call ext.Check, ext.Close, ext.Open, ext.Parse): reuse it if it does the same (reuse/similar-func)",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -257,7 +257,7 @@ func handle(w http.ResponseWriter) {
 		got = append(got, fmt.Sprintf("%s:%d: %s (%s)", filepath.Base(f.Pos.File), f.Pos.Line, f.Msg, f.Check))
 	}
 	want := []string{
-		"cli.go:9: direct call to http.Error, which the repository calls through api.WriteErr (5 against 1 direct): use api.WriteErr unless this case differs (wrapper-bypass)",
+		"cli.go:9: direct call to http.Error, which the repository calls through api.WriteErr (5 against 1 direct): use api.WriteErr unless this case differs (reuse/wrapper-bypass)",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -330,9 +330,9 @@ func helper() { Dial() }
 		got = append(got, f.String())
 	}
 	want := []string{
-		"net/net.go:5:6: Dial is new API that no other package uses: unexport it unless it is meant as API (api-new)",
-		"net/net.go:9:6: Flow is new API that no other package uses: unexport it unless it is meant as API (api-new)",
-		"net/new.go:3:5: Moved is new API that no other package uses: unexport it unless it is meant as API (api-new)",
+		"net/net.go:5:6: Dial is new API that no other package uses: unexport it unless it is meant as API (api/new)",
+		"net/net.go:9:6: Flow is new API that no other package uses: unexport it unless it is meant as API (api/new)",
+		"net/new.go:3:5: Moved is new API that no other package uses: unexport it unless it is meant as API (api/new)",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -355,13 +355,13 @@ func TestCommentLengthInCode(t *testing.T) {
 	}
 	var got []string
 	for _, f := range r.Findings {
-		if f.Check == "comment-length" {
+		if f.Check == "comment/length" {
 			got = append(got, filepath.Base(f.Pos.String()))
 		}
 	}
 	want := []string{"p.go:6:2", "p.go:8:2", "p.go:19:2"}
 	if !slices.Equal(got, want) {
-		t.Fatalf("comment-length findings = %v, want the comments in F and G but not docs or fields %v", got, want)
+		t.Fatalf("comment/length findings = %v, want the comments in F and G but not docs or fields %v", got, want)
 	}
 }
 
@@ -385,13 +385,13 @@ func TestFileDoc(t *testing.T) {
 	}
 	var got []string
 	for _, f := range r.Findings {
-		if f.Check == "file-doc" {
+		if f.Check == "doc/missing-file" {
 			got = append(got, filepath.Base(f.Pos.File))
 		}
 	}
 	slices.Sort(got)
 	if want := []string{"build.go", "funcdoc.go", "license.go"}; !slices.Equal(got, want) {
-		t.Errorf("file-doc in %v, want %v", got, want)
+		t.Errorf("doc/missing-file in %v, want %v", got, want)
 	}
 }
 
@@ -446,12 +446,12 @@ func C() map[string]int {
 	}
 	var got []string
 	for _, f := range r.Findings {
-		if f.Check == "copied-block" {
+		if f.Check == "reuse/copied-block" {
 			got = append(got, f.Decl+":"+fmt.Sprint(f.Pos.Line))
 		}
 	}
 	if want := []string{"A:10", "B:24"}; !slices.Equal(got, want) {
-		t.Errorf("copied-block = %v, want %v", got, want)
+		t.Errorf("reuse/copied-block = %v, want %v", got, want)
 	}
 }
 
@@ -482,12 +482,12 @@ func G(a, b, c, d, e bool) bool {
 	}
 	var got []string
 	for _, f := range r.Findings {
-		if f.Check == "long-condition" {
+		if f.Check == "pattern/long-condition" {
 			got = append(got, fmt.Sprint(f.Pos.Line))
 		}
 	}
 	if want := []string{"4"}; !slices.Equal(got, want) {
-		t.Errorf("long-condition on lines %v, want %v: five terms in an if, not four, not returned", got, want)
+		t.Errorf("pattern/long-condition on lines %v, want %v: five terms in an if, not four, not returned", got, want)
 	}
 }
 

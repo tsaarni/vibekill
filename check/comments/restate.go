@@ -1,5 +1,5 @@
-// The restate check reports comments that only repeat the code below them or
-// the names in a declaration.
+// The comment/restate check reports comments that only repeat the code below
+// them or the names in a declaration.
 
 package comments
 

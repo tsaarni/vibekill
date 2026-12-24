@@ -125,7 +125,7 @@ type StmtInfo struct {
 }
 
 // LangFinding is a syntactic finding emitted by a language adapter for
-// language-specific idioms such as nolint, skip-test or blank-err.
+// language-specific idioms such as bypass/nolint, bypass/skip-test or error/blank-err.
 type LangFinding struct {
 	Check string
 	Span  Span

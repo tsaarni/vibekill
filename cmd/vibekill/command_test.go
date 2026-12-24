@@ -13,7 +13,7 @@ import (
 func TestCommands(t *testing.T) {
 	dir := t.TempDir()
 	for name, text := range map[string]string{
-		".vibekill.yaml": "settings:\n  dependency-rule:\n    imports:\n      .:\n        web: [log]\n        log: []\n",
+		".vibekill.yaml": "settings:\n  dependency/rule:\n    imports:\n      .:\n        web: [log]\n        log: []\n",
 		"web/web.ts":     "import { log } from '../log/log';\nexport const web = log;\n",
 		"log/log.ts":     "export const log = 1;\n",
 	} {

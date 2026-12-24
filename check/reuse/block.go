@@ -1,5 +1,5 @@
-// The copied-block check reports runs of lines that repeat in another function,
-// with or without renamed names.
+// The reuse/copied-block check reports runs of lines that repeat in another
+// function, with or without renamed names.
 
 package reuse
 

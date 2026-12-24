@@ -1,5 +1,5 @@
-// The param-clump check reports parameter types that several functions take
-// together.
+// The pattern/param-clump check reports parameter types that several functions
+// take together.
 
 package patterns
 

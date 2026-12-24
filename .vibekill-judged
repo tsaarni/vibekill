@@ -1,6 +1,6 @@
-copied-block	lang/golang/func.go	parser.calleeKey	lang/typescript/func.go:parser.calleeKey	the steps are the same, but each follows its language: Go selectors and package imports vs TS members with named and namespace imports
-copied-block	lang/typescript/func.go	parser.calleeKey	lang/golang/func.go:parser.calleeKey	the steps are the same, but each follows its language: Go selectors and package imports vs TS members with named and namespace imports
-copied-func	lang/java/idioms.go	isSuppressComment	lang/typescript/idioms.go:isSuppressComment	same loop, but each language has its own suppression prefixes and case rules
-copied-func	lang/typescript/idioms.go	isSuppressComment	lang/java/idioms.go:isSuppressComment	same loop, but each language has its own suppression prefixes and case rules
-similar-func	cmd/vibekill/judged.go	loadJudgments	cmd/vibekill/config.go:load	both read an optional file at the root, but load must fail on a missing -config file and decodes YAML layers
-skip-test	check/reuse/recall_test.go	TestRecall		opt-in measurement on an external corpus; it runs when VIBEKILL_CORPUS names the corpus directories
+reuse/copied-block	lang/golang/func.go	parser.calleeKey	lang/typescript/func.go:parser.calleeKey	the steps are the same, but each follows its language: Go selectors and package imports vs TS members with named and namespace imports
+reuse/copied-block	lang/typescript/func.go	parser.calleeKey	lang/golang/func.go:parser.calleeKey	the steps are the same, but each follows its language: Go selectors and package imports vs TS members with named and namespace imports
+reuse/copied-func	lang/java/idioms.go	isSuppressComment	lang/typescript/idioms.go:isSuppressComment	same loop, but each language has its own suppression prefixes and case rules
+reuse/copied-func	lang/typescript/idioms.go	isSuppressComment	lang/java/idioms.go:isSuppressComment	same loop, but each language has its own suppression prefixes and case rules
+reuse/similar-func	cmd/vibekill/judged.go	loadJudgments	cmd/vibekill/config.go:load	both read an optional file at the root, but load must fail on a missing -config file and decodes YAML layers
+bypass/skip-test	check/reuse/recall_test.go	TestRecall		opt-in measurement on an external corpus; it runs when VIBEKILL_CORPUS names the corpus directories

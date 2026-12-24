@@ -1,5 +1,5 @@
-// The similar-func check reports functions that call the same things as a
-// function the repository already has.
+// The reuse/similar-func check reports functions that call the same things as
+// a function the repository already has.
 
 package reuse
 

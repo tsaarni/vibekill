@@ -67,7 +67,7 @@ func TestParamClump(t *testing.T) {
 		}
 		var got []string
 		for _, f := range r.Findings {
-			if f.Check == "param-clump" {
+			if f.Check == "pattern/param-clump" {
 				got = append(got, f.Msg)
 			}
 		}
@@ -114,7 +114,7 @@ func TestEmptyArgs(t *testing.T) {
 	}
 	var got []string
 	for _, f := range r.Findings {
-		if f.Check == "empty-args" {
+		if f.Check == "pattern/empty-args" {
 			got = append(got, f.Msg)
 		}
 	}

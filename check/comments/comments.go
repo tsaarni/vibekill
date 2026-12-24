@@ -10,9 +10,9 @@ import (
 
 // Config holds the settings of the comment checks, by check name.
 type Config struct {
-	Doc     DocConfig     `yaml:"doc"`
-	Length  LengthConfig  `yaml:"comment-length"`
-	Density DensityConfig `yaml:"comment-density"`
+	Doc     DocConfig     `yaml:"doc/missing"`
+	Length  LengthConfig  `yaml:"comment/length"`
+	Density DensityConfig `yaml:"comment/density"`
 }
 
 // DocConfig says when a function needs a doc comment: at least Complexity,
@@ -48,13 +48,14 @@ func Default() Config {
 // Checks returns the comment checks with the settings in cfg.
 func Checks(cfg Config) []vibekill.Check {
 	return []vibekill.Check{
-		{Name: "package-doc", Doc: "package has no package comment", Run: pkgDoc},
-		{Name: "file-doc", Doc: "file has no comment at the top that says what it is about", Run: fileDoc},
-		{Name: "doc", Doc: "complex, long or large exported function has no doc comment, or a doc comment names another declaration", Run: cfg.doc},
-		{Name: "comment-length", Doc: "comments in code are long by habit", Run: cfg.length},
-		{Name: "comment-density", Doc: "too many comment lines per code line in a function or file", Run: cfg.density},
-		{Name: "restate", Doc: "comment only repeats the name or code next to it", Run: restate},
-		{Name: "separator", Doc: "banner or divider comment such as // ----- or // === Section ===", Run: separator},
+		{Name: "doc/missing-package", Doc: "package has no package comment", Run: pkgDoc},
+		{Name: "doc/missing-file", Doc: "file has no comment at the top that says what it is about", Run: fileDoc},
+		{Name: "doc/missing", Doc: "complex, long or large exported function, or in Go an exported type, has no doc comment", Run: cfg.missing},
+		{Name: "doc/wrong-name", Doc: "doc comment starts with the name of another declaration, or in Go not with its own", Run: wrongName},
+		{Name: "comment/length", Doc: "comments in code are long by habit", Run: cfg.length},
+		{Name: "comment/density", Doc: "too many comment lines per code line in a function or file", Run: cfg.density},
+		{Name: "comment/restate", Doc: "comment only repeats the name or code next to it", Run: restate},
+		{Name: "comment/separator", Doc: "banner or divider comment such as // ----- or // === Section ===", Run: separator},
 	}
 }
 

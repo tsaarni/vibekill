@@ -1,4 +1,4 @@
-// The comment-density check reports functions and files with too many comment
+// The comment/density check reports functions and files with too many comment
 // lines per code line.
 
 package comments

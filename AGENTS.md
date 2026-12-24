@@ -21,6 +21,6 @@
 These rules cover code comments, judgment reasons, commit messages and the README.
 
 - Write simple, direct technical English. Avoid filler words, marketing tone, em dashes in prose, and dramatic contrasts such as "not X, but Y".
-- Write each comment as a full sentence with a subject and a verb, such as "The copied-func check reports functions that copy another one."
+- Write each comment as a full sentence with a subject and a verb, such as "The reuse/copied-func check reports functions that copy another one."
 - Write doc comments from the caller's view. Say what it is for, its side effects, failure modes and defaults, and what an empty or zero value means.
 - Write commit messages as a short title with no description.

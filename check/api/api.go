@@ -14,7 +14,7 @@ import (
 // so they report nothing without Pass.Changed.
 func Checks() []vibekill.Check {
 	return []vibekill.Check{
-		{Name: "api-new", Doc: "new exported name that no other package or module uses", Repo: true, Run: apiNew},
+		{Name: "api/new", Doc: "new exported name that no other package or module uses", Repo: true, Run: apiNew},
 	}
 }
 
