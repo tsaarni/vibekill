@@ -44,18 +44,18 @@ func runComments(t *testing.T, dir string, cfg comments.Config) []string {
 
 func TestCommentsBadJava(t *testing.T) {
 	cfg := comments.Default()
-	cfg.Doc.Complexity = 5
-	cfg.Doc.ExportedLines = 5
+	cfg.Missing.Complexity = 5
+	cfg.Missing.ExportedLines = 5
 	got := runComments(t, "testdata/comments/bad", cfg)
 	want := []string{
-		`Bad.java:3:1: comment draws a separator line: let the code structure show the sections (comment/separator)`,
-		`Bad.java:17:3: comment repeats the code on the next line: delete it (comment/restate)`,
-		`Bad.java:21:2: doc comment repeats the names in the declaration: say what it is for (comment/restate)`,
-		`Bad.java:62:2: overCommented has 4 comment lines for 4 code lines (1.00), max 0.25: comment only what the code cannot say (comment/density)`,
-		`Bad.java:73:2: complexOverride has complexity 5 and 16 lines: add a doc comment that explains what is not obvious (doc/missing)`,
-		`Bad.java:90:2: exported longUndocumented has no doc comment: say what it does for the caller (doc/missing)`,
-		`Store.java:1:1: file has no comment at the top that says what it is about: add one at the top of the file (doc/missing-file)`,
-		`Store.java:4:2: exported get has no doc comment: say what it does for the caller (doc/missing)`,
+		`Bad.java:3:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
+		`Bad.java:17:3: comment repeats the code on the next line: delete it (comment/repeats-code)`,
+		`Bad.java:21:2: doc comment repeats the names in the declaration: say what it is for (comment/repeats-code)`,
+		`Bad.java:62:2: overCommented has 4 comment lines for 4 code lines (1.00), max 0.25: comment only what the code cannot say (comment/too-many)`,
+		`Bad.java:73:2: complexOverride has complexity 5 and 16 lines: add a doc comment that explains what is not obvious (comment/missing)`,
+		`Bad.java:90:2: exported longUndocumented has no doc comment: say what it does for the caller (comment/missing)`,
+		`Store.java:1:1: file has no comment at the top that says what it is about: add one at the top of the file (comment/missing-on-file)`,
+		`Store.java:4:2: exported get has no doc comment: say what it does for the caller (comment/missing)`,
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -64,8 +64,8 @@ func TestCommentsBadJava(t *testing.T) {
 
 func TestCommentsGoodJava(t *testing.T) {
 	cfg := comments.Default()
-	cfg.Doc.Complexity = 5
-	cfg.Doc.ExportedLines = 5
+	cfg.Missing.Complexity = 5
+	cfg.Missing.ExportedLines = 5
 	if got := runComments(t, "testdata/comments/good", cfg); len(got) > 0 {
 		t.Errorf("unexpected findings:\n%s", strings.Join(got, "\n"))
 	}

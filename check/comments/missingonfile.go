@@ -1,4 +1,4 @@
-// The doc/missing-file check reports files that do not start with a comment
+// The comment/missing-on-file check reports files that do not start with a comment
 // that says what the file is about.
 
 package comments
@@ -14,7 +14,7 @@ import (
 // licenses and tool directives.
 var notAbout = regexp.MustCompile(`(?i)copyright|spdx-license|licensed under|^\s*(go:|\+build|@ts-|eslint|prettier|nolint|<reference|@jsx|jshint)`)
 
-func fileDoc(p *vibekill.Pass) {
+func missingOnFile(p *vibekill.Pass) {
 	for _, f := range p.Files {
 		if f.Test || hasFileDoc(f) {
 			continue

@@ -22,17 +22,15 @@ prompt: |
   vibekill check -v checks the whole tree, hints included.
 
 checks:
-  # Comments above packages, files, functions and types.
-  doc/missing-package: error
-  doc/missing-file: hint
-  doc/missing: hint
-  doc/wrong-name: hint
-
-  # Comments in general.
-  comment/length: error
-  comment/density: hint
-  comment/restate: error
-  comment/separator: error
+  # Comments that are missing, wrong, too long or add nothing.
+  comment/missing-on-package: error
+  comment/missing-on-file: hint
+  comment/missing: hint
+  comment/wrong-name: hint
+  comment/too-long: error
+  comment/too-many: hint
+  comment/repeats-code: error
+  comment/divider: error
 
   # Code patterns that agents overuse. With -diff, declarations are reported
   # when the line with their name changes.
@@ -80,13 +78,13 @@ checks:
 
 # Tuning, by check name.
 settings:
-  doc/missing:            # a function needs a doc comment if it has at least
+  comment/missing:        # a function needs a comment above it if it has at least
     complexity: 20        #   this cyclomatic complexity,
     lines: 80             #   this many lines,
     exported-lines: 8     #   or this many lines and is exported
-  comment/length:         # comments inside function bodies
+  comment/too-long:       # comments inside function bodies
     words: 25             # long above this; reported when long ones recur
-  comment/density:        # max comment lines per code line inside functions
+  comment/too-many:       # max comment lines per code line inside functions
     func: 0.25
     file: 0.10
     free-lines: 2         # a function may have this many regardless
@@ -135,6 +133,6 @@ settings:
 #   - paths: ["**/testdata", examples]   # relative to the repository root; includes subdirectories
 #     langs: [go]                        # optional, as is paths
 #     checks:
-#       doc/missing: off
+#       comment/missing: off
 #     settings:
-#       comment/length: {words: 40}
+#       comment/too-long: {words: 40}

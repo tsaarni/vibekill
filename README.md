@@ -7,19 +7,19 @@
 For [the example code](cmd/vibekill/testdata/example), `vibekill check -v` prints:
 
 ```text
-net/flow.go:12:3: error: comment has 30 words, max 25; 3 of 4 code comments in this file are long: shorten them (comment/length)
-net/flow.go:15:2: error: comment has 28 words, max 25; 3 of 4 code comments in this file are long: shorten them (comment/length)
-net/flow.go:17:2: error: comment has 26 words, max 25; 3 of 4 code comments in this file are long: shorten them (comment/length)
+net/flow.go:12:3: error: comment has 30 words, max 25; 3 of 4 code comments in this file are long: shorten them (comment/too-long)
+net/flow.go:15:2: error: comment has 28 words, max 25; 3 of 4 code comments in this file are long: shorten them (comment/too-long)
+net/flow.go:17:2: error: comment has 26 words, max 25; 3 of 4 code comments in this file are long: shorten them (comment/too-long)
 
 net/addr.go:6:1: hint: addrPort looks like Flow at net/flow.go:8 (1.00, both call .Unmap, netip.AddrFromSlice, netip.AddrPortFrom): reuse it if it does the same (reuse/similar-func)
-net/flow.go:8:1: hint: Flow has 4 comment lines for 6 code lines (0.67), max 0.25: comment only what the code cannot say (comment/density)
+net/flow.go:8:1: hint: Flow has 4 comment lines for 6 code lines (0.67), max 0.25: comment only what the code cannot say (comment/too-many)
 net/flow.go:8:1: hint: Flow looks like addrPort at net/addr.go:6 (1.00, both call .Unmap, netip.AddrFromSlice, netip.AddrPortFrom): reuse it if it does the same (reuse/similar-func)
 web/app.ts:6:5: hint: catch block swallows error without handling it: handle it or rethrow it (error/empty-catch)
 
 Checked 5 functions, not counting tests.
   check                        findings  setting
-  comment/length                      3  error    FAILED
-  comment/density                     1  hint
+  comment/too-long                    3  error    FAILED
+  comment/too-many                    1  hint
   error/empty-catch                   1  hint
   reuse/similar-func                  2  hint
 
@@ -58,15 +58,15 @@ Errors make the exit code 1. `vibekill check -mark` hides the findings that exis
 
 ```yaml
 checks:
-  doc/missing: error
+  comment/missing: error
 settings:
   size/file: {lines: 1000}
 overrides:
   - paths: ["**/testdata", examples]
-    checks: {doc/missing: off, comment/length: hint}
+    checks: {comment/missing: off, comment/too-long: hint}
   - langs: [typescript]
     settings:
-      comment/length: {words: 40}
+      comment/too-long: {words: 40}
 ```
 
 - `checks`: each check is `error`, `hint` or `off`.
@@ -227,23 +227,18 @@ net/addr.go:6:1: addrPort looks like Flow at net/flow.go:8 (1.00, both call .Unm
 
 The name of a check is its group and its rule, such as `reuse/copied-func`. Each check has a default setting: `error` makes the run fail, and `hint` is shown but can be a false positive. With `-diff`, a finding is shown only if one of its lines changed. The setting and limits of each check can be changed in the [configuration](#configuration).
 
-### Doc comments
-
-| Check | Default | What it reports, and why |
-|---|---|---|
-| `doc/missing-package` | error | Go only: a package with no package comment, or with package comments in more than one file. |
-| `doc/missing` | hint | No doc comment on a function that is complex or long, or on an exported function with more than a few lines (or with no body). In Go also: an exported type with no doc comment. Overrides and well-known methods, such as `String` and `Close`, are not reported. |
-| `doc/wrong-name` | hint | A doc comment that starts with the name of another function or variable, such as a doc left behind when its function was renamed or moved. In Go also: a doc comment of an exported name that does not start with the name. |
-| `doc/missing-file` | hint | A file with no comment at the top that tells what the file is about. License headers and tool directives are not counted. If the file has only one type, a doc comment on that type is enough. |
-
 ### Comments
 
 | Check | Default | What it reports, and why |
 |---|---|---|
-| `comment/length` | error | Long comments in function bodies. They are reported when half or more of the comments in the file are long (with `-diff`: in the change). One long comment can be necessary, but many long comments make the code hard to read. Doc comments are not counted. |
-| `comment/restate` | error | A one-line comment that only repeats the statement below it (`// increment count` above `count++`). Also a doc comment that only repeats the names in the declaration (`// GetUser gets the user`). Such comments make the code longer but give no new information. |
-| `comment/separator` | error | Comments that draw lines or banners, such as `// ---------` or `// ===== Helpers =====`. Files, types and functions already show the sections. |
-| `comment/density` | hint | A function, or all functions of a file, with too many comment lines for each line of code. A few comment lines are always allowed. Small files are not measured as a whole. |
+| `comment/missing-on-package` | error | Go only: a package with no package comment, or with package comments in more than one file. |
+| `comment/missing-on-file` | hint | A file with no comment at the top that tells what the file is about. License headers and tool directives are not counted. If the file has only one type, a comment above that type is enough. |
+| `comment/missing` | hint | No comment above a function that is complex or long, or above an exported function with more than a few lines (or with no body). In Go also: an exported type with no comment. Overrides and well-known methods, such as `String` and `Close`, are not reported. |
+| `comment/wrong-name` | hint | The comment above a function or type starts with the name of another function or variable, such as a comment left behind when its function was renamed or moved. In Go also: the comment of an exported name does not start with the name. |
+| `comment/too-long` | error | Long comments in function bodies. They are reported when half or more of the comments in the file are long (with `-diff`: in the change). One long comment can be necessary, but many long comments make the code hard to read. Comments above functions and types are not counted. |
+| `comment/too-many` | hint | A function, or all functions of a file, with too many comment lines for each line of code. A few comment lines are always allowed. Small files are not measured as a whole. |
+| `comment/repeats-code` | error | A one-line comment that only repeats the statement below it (`// increment count` above `count++`). Also a comment above a function or type that only repeats the names in the declaration (`// GetUser gets the user`). Such comments make the code longer but give no new information. |
+| `comment/divider` | error | Comments that draw lines or banners, such as `// ---------` or `// ===== Helpers =====`. Files, types and functions already show the sections. |
 
 ### Reuse
 

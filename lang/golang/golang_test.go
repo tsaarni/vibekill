@@ -61,30 +61,30 @@ func runComments(t *testing.T, dir string, cfg comments.Config) []string {
 
 func TestCommentsBadGo(t *testing.T) {
 	cfg := comments.Default()
-	cfg.Doc.Complexity = 5
-	cfg.Doc.ExportedLines = 1
+	cfg.Missing.Complexity = 5
+	cfg.Missing.ExportedLines = 1
 	want := []string{
-		`bad.go:1:1: file has no comment at the top that says what it is about: add one above the package clause, with a blank line between them (doc/missing-file)`,
-		`bad.go:1:1: package bad has no package comment: say what the package is for (doc/missing-package)`,
-		`bad.go:8:1: Dial has 7 comment lines for 9 code lines (0.78), max 0.25: comment only what the code cannot say (comment/density)`,
-		`bad.go:9:2: comment repeats the code on the next line: delete it (comment/restate)`,
-		`bad.go:11:2: comment repeats the code on the next line: delete it (comment/restate)`,
-		`bad.go:13:3: comment repeats the code on the next line: delete it (comment/restate)`,
-		`bad.go:21:2: comment repeats the code on the next line: delete it (comment/restate)`,
-		`bad.go:27:1: complicated has complexity 8 and 17 lines: add a doc comment that explains what is not obvious (doc/missing)`,
-		`bad.go:45:6: exported type Server has no doc comment: say what it is for (doc/missing)`,
-		`bad.go:49:1: doc comment repeats the names in the declaration: say what it is for (comment/restate)`,
-		`bad.go:54:1: doc comment of Serve should start with Serve (doc/wrong-name)`,
-		`bad.go:65:1: exported Send has no doc comment: say what it does for the caller (doc/missing)`,
-		`bad.go:69:1: narrated has 7 comment lines for 7 code lines (1.00), max 0.25: comment only what the code cannot say (comment/density)`,
-		`bad.go:74:2: comment repeats the code on the next line: delete it (comment/restate)`,
-		`bad.go:86:1: comment draws a separator line: let the code structure show the sections (comment/separator)`,
-		`bad.go:88:1: comment draws a separator line: let the code structure show the sections (comment/separator)`,
-		`bad.go:92:1: comment draws a separator line: let the code structure show the sections (comment/separator)`,
-		`bad.go:94:1: comment draws a separator line: let the code structure show the sections (comment/separator)`,
-		`bad.go:96:1: comment draws a separator line: let the code structure show the sections (comment/separator)`,
-		`bad.go:111:1: comment draws a separator line: let the code structure show the sections (comment/separator)`,
-		`bad.go:114:1: diagram has 5 comment lines for 0 code lines (+Inf), max 0.25: comment only what the code cannot say (comment/density)`,
+		`bad.go:1:1: file has no comment at the top that says what it is about: add one above the package clause, with a blank line between them (comment/missing-on-file)`,
+		`bad.go:1:1: package bad has no package comment: say what the package is for (comment/missing-on-package)`,
+		`bad.go:8:1: Dial has 7 comment lines for 9 code lines (0.78), max 0.25: comment only what the code cannot say (comment/too-many)`,
+		`bad.go:9:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
+		`bad.go:11:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
+		`bad.go:13:3: comment repeats the code on the next line: delete it (comment/repeats-code)`,
+		`bad.go:21:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
+		`bad.go:27:1: complicated has complexity 8 and 17 lines: add a doc comment that explains what is not obvious (comment/missing)`,
+		`bad.go:45:6: exported type Server has no doc comment: say what it is for (comment/missing)`,
+		`bad.go:49:1: doc comment repeats the names in the declaration: say what it is for (comment/repeats-code)`,
+		`bad.go:54:1: doc comment of Serve should start with Serve (comment/wrong-name)`,
+		`bad.go:65:1: exported Send has no doc comment: say what it does for the caller (comment/missing)`,
+		`bad.go:69:1: narrated has 7 comment lines for 7 code lines (1.00), max 0.25: comment only what the code cannot say (comment/too-many)`,
+		`bad.go:74:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
+		`bad.go:86:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
+		`bad.go:88:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
+		`bad.go:92:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
+		`bad.go:94:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
+		`bad.go:96:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
+		`bad.go:111:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
+		`bad.go:114:1: diagram has 5 comment lines for 0 code lines (+Inf), max 0.25: comment only what the code cannot say (comment/too-many)`,
 	}
 	got := runComments(t, "testdata/comments/bad", cfg)
 	if !slices.Equal(got, want) {
@@ -94,7 +94,7 @@ func TestCommentsBadGo(t *testing.T) {
 
 func TestCommentsGoodGo(t *testing.T) {
 	cfg := comments.Default()
-	cfg.Doc.Complexity = 5
+	cfg.Missing.Complexity = 5
 	if got := runComments(t, "testdata/comments/good", cfg); len(got) > 0 {
 		t.Errorf("unexpected findings:\n%s", strings.Join(got, "\n"))
 	}
@@ -355,13 +355,13 @@ func TestCommentLengthInCode(t *testing.T) {
 	}
 	var got []string
 	for _, f := range r.Findings {
-		if f.Check == "comment/length" {
+		if f.Check == "comment/too-long" {
 			got = append(got, filepath.Base(f.Pos.String()))
 		}
 	}
 	want := []string{"p.go:6:2", "p.go:8:2", "p.go:19:2"}
 	if !slices.Equal(got, want) {
-		t.Fatalf("comment/length findings = %v, want the comments in F and G but not docs or fields %v", got, want)
+		t.Fatalf("comment/too-long findings = %v, want the comments in F and G but not docs or fields %v", got, want)
 	}
 }
 
@@ -385,13 +385,13 @@ func TestFileDoc(t *testing.T) {
 	}
 	var got []string
 	for _, f := range r.Findings {
-		if f.Check == "doc/missing-file" {
+		if f.Check == "comment/missing-on-file" {
 			got = append(got, filepath.Base(f.Pos.File))
 		}
 	}
 	slices.Sort(got)
 	if want := []string{"build.go", "funcdoc.go", "license.go"}; !slices.Equal(got, want) {
-		t.Errorf("doc/missing-file in %v, want %v", got, want)
+		t.Errorf("comment/missing-on-file in %v, want %v", got, want)
 	}
 }
 

@@ -1,4 +1,4 @@
-// The comment/length check reports long comments inside function bodies when
+// The comment/too-long check reports long comments inside function bodies when
 // they recur.
 
 package comments
@@ -17,7 +17,7 @@ const minLong = 3
 // them, and at least half of the comments under review. With -diff the
 // comments under review are the changed ones, otherwise all of the file.
 // Docs are left alone: long docs are common in human code.
-func (c Config) length(p *vibekill.Pass) {
+func (c Config) tooLong(p *vibekill.Pass) {
 	for _, f := range p.Files {
 		type long struct {
 			cg *vibekill.CommentGroup
@@ -30,7 +30,7 @@ func (c Config) length(p *vibekill.Pass) {
 				continue
 			}
 			reviewed++
-			if n := proseWords(cg.Text); n > c.Length.Words {
+			if n := proseWords(cg.Text); n > c.TooLong.Words {
 				longs = append(longs, long{cg, n})
 			}
 		}
@@ -43,7 +43,7 @@ func (c Config) length(p *vibekill.Pass) {
 		}
 		for _, l := range longs {
 			p.Report(l.cg.Span, "comment has %d words, max %d; %d of %d code comments in this %s are long: shorten them",
-				l.n, c.Length.Words, len(longs), reviewed, where)
+				l.n, c.TooLong.Words, len(longs), reviewed, where)
 		}
 	}
 }

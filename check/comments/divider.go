@@ -1,4 +1,4 @@
-// The comment/separator check reports banner and divider comments that mark
+// The comment/divider check reports banner and divider comments that mark
 // sections.
 
 package comments
@@ -9,11 +9,11 @@ import (
 	"github.com/tsaarni/vibekill"
 )
 
-func separator(p *vibekill.Pass) {
+func divider(p *vibekill.Pass) {
 	for _, f := range p.Files {
 		for _, cg := range f.Comments {
 			for _, line := range commentLines(cg) {
-				if isSeparator(line) {
+				if isDivider(line) {
 					p.Report(cg.Span, "comment draws a separator line: let the code structure show the sections")
 					break
 				}
@@ -39,7 +39,7 @@ func commentLines(cg *vibekill.CommentGroup) []string {
 	return lines
 }
 
-func isSeparator(line string) bool {
+func isDivider(line string) bool {
 	line = strings.TrimSpace(line)
 	if line == "" || strings.IndexByte("-=*#~_+/", line[0]) < 0 {
 		return false

@@ -33,7 +33,7 @@ type Grammar struct {
 	NestedTypes map[string]bool
 	// CaseTypes are the switch cases among BranchTypes.
 	CaseTypes map[string]bool
-	// StmtTypes are the statements described for restate.
+	// StmtTypes are the statements described for repeats-code.
 	StmtTypes map[string]bool
 	// EmptyTypes are the literals for no value, such as nil or null.
 	EmptyTypes map[string]bool

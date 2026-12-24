@@ -1,4 +1,4 @@
-// The doc/missing check reports complex, long or exported functions and types
+// The comment/missing check reports complex, long or exported functions and types
 // that have no doc comment.
 
 package comments
@@ -34,5 +34,5 @@ func (c Config) needsExportedDoc(fn *vibekill.Func, caps vibekill.Capabilities) 
 	if !fn.Exported || fn.SkipExportedDoc || fn.IsMethod && caps.InterfaceMethods[fn.Name] {
 		return false
 	}
-	return !fn.HasBody || fn.Lines >= c.Doc.ExportedLines
+	return !fn.HasBody || fn.Lines >= c.Missing.ExportedLines
 }

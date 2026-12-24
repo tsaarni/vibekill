@@ -30,13 +30,13 @@ func TestInRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := inRun([]string{filepath.Join(dir, "web")}, ts, []vibekill.Check{{Name: "doc/missing"}})
+	in := inRun([]string{filepath.Join(dir, "web")}, ts, []vibekill.Check{{Name: "comment/missing"}})
 	for file, want := range map[string]bool{"web/ui/a.ts": true, "web/a.go": false, "website/a.ts": false} {
-		if got := in("doc/missing", filepath.Join(dir, file)); got != want {
+		if got := in("comment/missing", filepath.Join(dir, file)); got != want {
 			t.Errorf("%s in the run = %v, want %v", file, got, want)
 		}
 	}
-	if in("comment/restate", filepath.Join(dir, "web/a.ts")) {
+	if in("comment/repeats-code", filepath.Join(dir, "web/a.ts")) {
 		t.Error("a check that is not in the run counts")
 	}
 }

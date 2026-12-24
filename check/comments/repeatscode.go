@@ -1,4 +1,4 @@
-// The comment/restate check reports comments that only repeat the code below
+// The comment/repeats-code check reports comments that only repeat the code below
 // them or the names in a declaration.
 
 package comments
@@ -9,19 +9,19 @@ import (
 	"github.com/tsaarni/vibekill"
 )
 
-func restate(p *vibekill.Pass) {
+func repeatsCode(p *vibekill.Pass) {
 	for _, f := range p.Files {
 		for _, fn := range f.Funcs {
 			if hasText(fn.Doc) {
-				restateDoc(p, fn.Doc, fn.DeclIdents)
+				repeatsName(p, fn.Doc, fn.DeclIdents)
 			}
 			for _, cg := range fn.Comments {
-				restateLine(p, cg, fn)
+				repeatsNextLine(p, cg, fn)
 			}
 		}
 		for _, t := range f.Types {
 			if hasText(t.Doc) {
-				restateDoc(p, t.Doc, t.DeclIdents)
+				repeatsName(p, t.Doc, t.DeclIdents)
 			}
 		}
 	}
@@ -57,7 +57,7 @@ var stmtWords = map[string][]string{
 	"await":  {"wait", "waits", "await", "awaits"},
 }
 
-func restateLine(p *vibekill.Pass, cg *vibekill.CommentGroup, fn *vibekill.Func) {
+func repeatsNextLine(p *vibekill.Pass, cg *vibekill.CommentGroup, fn *vibekill.Func) {
 	line := cg.Span.End.Line
 	if len(cg.List) != 1 || !cg.List[0].IsLine || cg.List[0].IsDirective || fn.CodeLines[line] {
 		return
@@ -85,7 +85,7 @@ func restateLine(p *vibekill.Pass, cg *vibekill.CommentGroup, fn *vibekill.Func)
 	}
 }
 
-func restateDoc(p *vibekill.Pass, doc *vibekill.CommentGroup, idents []string) {
+func repeatsName(p *vibekill.Pass, doc *vibekill.CommentGroup, idents []string) {
 	parts := identParts(idents)
 	if allMatch(contentWords(doc.Text, docStopWords), parts) {
 		p.Report(doc.Span, "doc comment repeats the names in the declaration: say what it is for")

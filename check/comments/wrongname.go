@@ -1,4 +1,4 @@
-// The doc/wrong-name check reports doc comments that start with the name of
+// The comment/wrong-name check reports doc comments that start with the name of
 // another declaration, or do not start with their own name where the language
 // asks for it.
 

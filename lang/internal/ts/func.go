@@ -42,7 +42,7 @@ type Body struct {
 	Scope *Scope
 	// Key returns the callee key of a call node, or "".
 	Key func(*gotreesitter.Node, *Scope) string
-	// Info describes a statement for restate.
+	// Info describes a statement for repeats-code.
 	Info func(*gotreesitter.Node) vibekill.StmtInfo
 }
 

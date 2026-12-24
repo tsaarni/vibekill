@@ -32,39 +32,39 @@ func TestOverrides(t *testing.T) {
 		// want holds check:setting of each finding.
 		want []string
 	}{
-		{"none", "", []string{"comment/length:error", "error/empty-catch:hint"}},
+		{"none", "", []string{"comment/too-long:error", "error/empty-catch:hint"}},
 		{"off by path", `
 overrides:
   - paths: [net]
-    checks: {comment/length: off}`, []string{"error/empty-catch:hint"}},
+    checks: {comment/too-long: off}`, []string{"error/empty-catch:hint"}},
 		{"doublestar", `
 overrides:
   - paths: ["**/web"]
-    checks: {error/empty-catch: off}`, []string{"comment/length:error"}},
+    checks: {error/empty-catch: off}`, []string{"comment/too-long:error"}},
 		{"by lang alias", `
 overrides:
   - langs: [ts]
-    checks: {error/empty-catch: error}`, []string{"comment/length:error", "error/empty-catch:error"}},
+    checks: {error/empty-catch: error}`, []string{"comment/too-long:error", "error/empty-catch:error"}},
 		{"lang and path both match", `
 overrides:
   - langs: [go]
     paths: [web]
-    checks: {error/empty-catch: off}`, []string{"comment/length:error", "error/empty-catch:hint"}},
+    checks: {error/empty-catch: off}`, []string{"comment/too-long:error", "error/empty-catch:hint"}},
 		{"later wins", `
 overrides:
   - paths: [net]
-    checks: {comment/length: off}
+    checks: {comment/too-long: off}
   - langs: [go]
-    checks: {comment/length: hint}`, []string{"comment/length:hint", "error/empty-catch:hint"}},
+    checks: {comment/too-long: hint}`, []string{"comment/too-long:hint", "error/empty-catch:hint"}},
 		{"on only in an override", `
 checks: {error/empty-catch: off}
 overrides:
   - paths: [web]
-    checks: {error/empty-catch: error}`, []string{"comment/length:error", "error/empty-catch:error"}},
+    checks: {error/empty-catch: error}`, []string{"comment/too-long:error", "error/empty-catch:error"}},
 		{"settings", `
 overrides:
   - paths: [net]
-    settings: {comment/length: {words: 40}}`, []string{"error/empty-catch:hint"}},
+    settings: {comment/too-long: {words: 40}}`, []string{"error/empty-catch:hint"}},
 	}
 	dir, err := filepath.Abs("testdata/example")
 	if err != nil {
@@ -87,7 +87,7 @@ overrides:
 			}
 			var got []string
 			for _, f := range r.Findings {
-				if f.Check == "comment/length" || f.Check == "error/empty-catch" {
+				if f.Check == "comment/too-long" || f.Check == "error/empty-catch" {
 					got = append(got, f.Check+":"+s.level(f.Check, f.Pos.File))
 				}
 			}
@@ -103,12 +103,12 @@ func TestOverrideErrors(t *testing.T) {
 	tests := []struct {
 		name, yaml, want string
 	}{
-		{"no paths or langs", "overrides:\n  - checks: {doc/missing: off}", "line 2: an override needs paths or langs"},
+		{"no paths or langs", "overrides:\n  - checks: {comment/missing: off}", "line 2: an override needs paths or langs"},
 		{"unknown lang", "overrides:\n  - langs: [cobol]", "line 2: unknown language"},
 		{"absolute path", "overrides:\n  - paths: [/src]", "not a slash-separated pattern"},
-		{"unknown field", "overrides:\n  - paths: [a]\n    chekcs: {doc/missing: off}", "line 3: field chekcs not found"},
+		{"unknown field", "overrides:\n  - paths: [a]\n    chekcs: {comment/missing: off}", "line 3: field chekcs not found"},
 		{"unknown check", "overrides:\n  - paths: [a]\n    checks: {dock: off}", `line 3: unknown check "dock"`},
-		{"bad level", "overrides:\n  - paths: [a]\n    checks: {doc/missing: warn}", "line 3: check doc/missing: \"warn\" is not error, hint or off"},
+		{"bad level", "overrides:\n  - paths: [a]\n    checks: {comment/missing: warn}", "line 3: check comment/missing: \"warn\" is not error, hint or off"},
 		{"repo setting", "overrides:\n  - paths: [a]\n    settings: {reuse/copied-block: {lines: 9}}", "line 3: reuse/copied-block compares files across directories"},
 		{"import rule without list", "settings:\n  dependency/rule:\n    imports:\n      src:\n        web:", "line 5: web needs a list of directories, such as [ui], or []"},
 		{"imports without section", "settings:\n  dependency/rule:\n    imports:\n      src/web: [ui]", "line 4: section src/web needs a line for each directory in it, such as web: [ui]"},
@@ -148,7 +148,7 @@ func TestDisableOverrides(t *testing.T) {
 // its paths are relative to the root.
 func TestLoadFromRoot(t *testing.T) {
 	root := t.TempDir()
-	text := "overrides:\n  - paths: [svc/api]\n    checks: {doc/missing: off}\n"
+	text := "overrides:\n  - paths: [svc/api]\n    checks: {comment/missing: off}\n"
 	if err := os.WriteFile(filepath.Join(root, ".vibekill.yaml"), []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -156,8 +156,8 @@ func TestLoadFromRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := cfg.at(golang.New(), "svc/api").Checks["doc/missing"]; got != "off" {
-		t.Errorf("doc/missing in svc/api = %q, want off from the override", got)
+	if got := cfg.at(golang.New(), "svc/api").Checks["comment/missing"]; got != "off" {
+		t.Errorf("comment/missing in svc/api = %q, want off from the override", got)
 	}
 }
 

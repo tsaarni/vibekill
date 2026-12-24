@@ -157,7 +157,8 @@ type Func struct {
 	// ParamTypes holds the type of each of Params as written, or "" for a type
 	// not written.
 	ParamTypes []string
-	// DeclIdents holds the identifiers in the signature, for restateDoc.
+	// DeclIdents holds the identifiers in the signature, for the check
+	// comment/repeats-code.
 	DeclIdents     []string
 	Comments       []*CommentGroup
 	CodeLines      map[int]bool
@@ -200,7 +201,8 @@ type Type struct {
 	NameSpan Span
 	Doc      *CommentGroup
 	Exported bool
-	// DeclIdents holds the identifiers in the declaration, for restateDoc.
+	// DeclIdents holds the identifiers in the declaration, for the check
+	// comment/repeats-code.
 	DeclIdents []string
 	// Fields holds the field names, or the type name of an embedded field.
 	Fields        []string

@@ -81,7 +81,7 @@ func TestCommentLengthRecurs(t *testing.T) {
 	} {
 		var got []string
 		for _, f := range runSynth(t, vibekill.Capabilities{}, map[string]*vibekill.File{"a.syn": file(tc.longs, tc.shorts)}, cfg) {
-			if strings.HasPrefix(f, "comment/length:") {
+			if strings.HasPrefix(f, "comment/too-long:") {
 				got = append(got, f)
 			}
 		}
@@ -120,13 +120,13 @@ func TestStrayDoc(t *testing.T) {
 		&vibekill.Func{Name: "joinArgs", DeclIdents: []string{"joinArgs"}, Complexity: 1, Doc: shared})
 	var got []string
 	for _, f := range runSynth(t, vibekill.Capabilities{}, files, comments.Default()) {
-		if strings.HasPrefix(f, "doc/wrong-name:") {
+		if strings.HasPrefix(f, "comment/wrong-name:") {
 			got = append(got, f)
 		}
 	}
 	want := []string{
-		"doc/wrong-name:doc comment of addFunc starts with collectComments: move it to collectComments, or rewrite it for addFunc",
-		"doc/wrong-name:doc comment of importIndex starts with collectComments: move it to collectComments, or rewrite it for importIndex",
+		"comment/wrong-name:doc comment of addFunc starts with collectComments: move it to collectComments, or rewrite it for addFunc",
+		"comment/wrong-name:doc comment of importIndex starts with collectComments: move it to collectComments, or rewrite it for importIndex",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

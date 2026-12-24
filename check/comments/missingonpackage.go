@@ -1,11 +1,11 @@
-// The doc/missing-package check reports packages that do not have a package
+// The comment/missing-on-package check reports packages that do not have a package
 // comment in exactly one file.
 
 package comments
 
 import "github.com/tsaarni/vibekill"
 
-func pkgDoc(p *vibekill.Pass) {
+func missingOnPackage(p *vibekill.Pass) {
 	if !p.Lang.Caps().HasPackageDoc {
 		return
 	}
