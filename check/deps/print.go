@@ -83,7 +83,7 @@ func (g *graph) printDir(w io.Writer, lang, dir string) {
 	contains := func(d string) bool { return d == dir || strings.HasPrefix(d, dir+"/") }
 	imports, importedBy, libraries := edges{}, edges{}, edges{}
 	found := false
-	for _, from := range slices.Sorted(maps.Keys(g.files)) {
+	for _, from := range slices.Sorted(maps.Keys(g.filesIn)) {
 		inside := contains(from)
 		found = found || inside
 		for _, to := range g.targets(from) {
@@ -97,8 +97,8 @@ func (g *graph) printDir(w io.Writer, lang, dir string) {
 			}
 		}
 		if inside {
-			for key, sites := range g.external[from] {
-				libraries.add(g.libraries[key], sites, nil)
+			for key, sites := range g.externalImports[from] {
+				libraries.add(g.libraryOf[key], sites, nil)
 			}
 		}
 	}
@@ -129,7 +129,7 @@ func (g *graph) printDir(w io.Writer, lang, dir string) {
 }
 
 func (g *graph) print(w io.Writer, lang string) {
-	dirs := slices.Sorted(maps.Keys(g.files))
+	dirs := slices.Sorted(maps.Keys(g.filesIn))
 	if len(dirs) == 0 {
 		return
 	}
@@ -182,8 +182,8 @@ func (g *graph) print(w io.Writer, lang string) {
 
 	users := map[string][]string{}
 	for _, dir := range dirs {
-		for key := range g.external[dir] {
-			lib := g.libraries[key]
+		for key := range g.externalImports[dir] {
+			lib := g.libraryOf[key]
 			if !slices.Contains(users[lib], dir) {
 				users[lib] = append(users[lib], dir)
 			}
@@ -239,7 +239,7 @@ func (g *graph) levels(cycles map[string][]string) map[string]int {
 		return dir
 	}
 	members := map[string][]string{}
-	for dir := range g.files {
+	for dir := range g.filesIn {
 		members[unit(dir)] = append(members[unit(dir)], dir)
 	}
 	memo := map[string]int{}
@@ -260,7 +260,7 @@ func (g *graph) levels(cycles map[string][]string) map[string]int {
 		return l
 	}
 	out := map[string]int{}
-	for dir := range g.files {
+	for dir := range g.filesIn {
 		out[dir] = level(unit(dir))
 	}
 	return out

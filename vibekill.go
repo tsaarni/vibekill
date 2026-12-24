@@ -366,6 +366,7 @@ func loadBaseFiles(lang Language, ctx *ParseContext, changed *Changed, dir strin
 		}
 		path := filepath.Join(dir, name)
 		if f, err := lang.Parse(path, src, ctx); err == nil {
+			f.src = src
 			base = append(base, f)
 		}
 	}

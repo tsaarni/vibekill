@@ -274,9 +274,7 @@ type File struct {
 	src []byte
 }
 
-// Text returns the source code between two positions of the file. It works
-// only for the current version of a file, and not for the version from before
-// a change.
+// Text returns the source code between two positions of the file.
 func (f *File) Text(s Span) string {
 	return string(f.src[s.Start.Offset:s.End.Offset])
 }

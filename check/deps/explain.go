@@ -19,7 +19,7 @@ func Dirs(dirs map[string]bool, root string) vibekill.Check {
 		Name: "dependency-dirs",
 		Repo: true,
 		Run: func(p *vibekill.Pass) {
-			for dir := range newGraph(p.Files, root).files {
+			for dir := range newGraph(p.Files, root).filesIn {
 				dirs[dir] = true
 			}
 		},

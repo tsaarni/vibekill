@@ -15,11 +15,12 @@ import (
 
 // Changed holds the lines that differ from a git revision.
 type Changed struct {
-	lines map[string]map[int]bool
-	dirs  map[string]bool
-	paths map[string]string
-	root  string
-	base  string
+	lines    map[string]map[int]bool
+	newFiles map[string]bool
+	dirs     map[string]bool
+	paths    map[string]string
+	root     string
+	base     string
 }
 
 // ChangedSince returns the lines of the working tree that differ from the
@@ -49,11 +50,12 @@ func ChangedFrom(commit string) (*Changed, error) {
 		root = real
 	}
 	c := &Changed{
-		lines: map[string]map[int]bool{},
-		dirs:  map[string]bool{},
-		paths: map[string]string{},
-		root:  root,
-		base:  commit,
+		lines:    map[string]map[int]bool{},
+		newFiles: map[string]bool{},
+		dirs:     map[string]bool{},
+		paths:    map[string]string{},
+		root:     root,
+		base:     commit,
 	}
 	diff, err := git.Run("-c", "core.quotePath=false", "diff", "-U0", "--no-color", "--no-ext-diff",
 		"--src-prefix=a/", "--dst-prefix=b/", c.base)
@@ -103,7 +105,7 @@ func ChangedFrom(commit string) (*Changed, error) {
 	}
 	for _, name := range strings.Split(string(untracked), "\x00") {
 		if name != "" {
-			c.lines[filepath.Join(root, name)] = nil
+			c.newFiles[filepath.Join(root, name)] = true
 			c.dirs[filepath.Dir(filepath.Join(root, name))] = true
 		}
 	}
@@ -113,8 +115,8 @@ func ChangedFrom(commit string) (*Changed, error) {
 // Has reports whether line of file is changed. A relative file is taken from
 // the current directory.
 func (c *Changed) Has(file string, line int) bool {
-	lines, ok := c.lines[c.abs(file)]
-	return ok && (lines == nil || lines[line])
+	path := c.abs(file)
+	return c.newFiles[path] || c.lines[path][line]
 }
 
 // Touches reports whether a line of s is changed.

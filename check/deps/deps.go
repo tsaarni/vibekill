@@ -68,7 +68,7 @@ func (g *graph) cut(group []string, changed *vibekill.Changed) dependency {
 			if !slices.Contains(group, to) {
 				continue
 			}
-			sites := g.imports[from][to]
+			sites := g.internalImports[from][to]
 			d := dependency{from: from, to: to, at: sites[0], files: len(sites), uses: g.uses(from, to)}
 			if changed != nil {
 				if i := slices.IndexFunc(sites, func(s site) bool { return changed.Touches(s.imp.Span) }); i >= 0 {

@@ -222,7 +222,7 @@ func (rs Rules) check(p *vibekill.Pass, root string) {
 	}
 	g := newGraph(p.Files, root)
 	reported := map[string]bool{}
-	for _, from := range slices.Sorted(maps.Keys(g.files)) {
+	for _, from := range slices.Sorted(maps.Keys(g.filesIn)) {
 		dir := split(from)
 		rules, tied := rs.chain(dir)
 		if len(tied) > 0 {
@@ -284,7 +284,7 @@ func (rs Rules) checkPaths(p *vibekill.Pass, g *graph, root string) {
 	if !inGit {
 		return
 	}
-	dirs = slices.AppendSeq(dirs, maps.Keys(g.files))
+	dirs = slices.AppendSeq(dirs, maps.Keys(g.filesIn))
 	missing := func(t tree) bool {
 		return !slices.ContainsFunc(dirs, func(dir string) bool { return t.contains(split(dir)) })
 	}
@@ -332,7 +332,7 @@ func (rs Rules) unlisted(p *vibekill.Pass, root string) {
 
 func (rs Rules) withoutRule(g *graph) map[string]map[string]*vibekill.File {
 	out := map[string]map[string]*vibekill.File{}
-	for _, name := range slices.Sorted(maps.Keys(g.files)) {
+	for _, name := range slices.Sorted(maps.Keys(g.filesIn)) {
 		dir := split(name)
 		section := ""
 		var in tree
@@ -351,7 +351,7 @@ func (rs Rules) withoutRule(g *graph) map[string]map[string]*vibekill.File {
 		}
 		top := rs.outermost(dir, depth)
 		if out[section][top] == nil {
-			out[section][top] = g.files[name][0]
+			out[section][top] = g.filesIn[name][0]
 		}
 	}
 	return out

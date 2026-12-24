@@ -19,13 +19,12 @@ import (
 // module with files in the other. Directories are paths relative to the
 // repository root with slashes.
 type graph struct {
-	files     map[string][]*vibekill.File
-	imports   map[string]map[string][]site
-	external  map[string]map[string][]site
-	names     map[string]string
-	libraries map[string]string
-	dirs      map[string][]string
-	defs      map[export]map[string]vibekill.Pos
+	filesIn         map[string][]*vibekill.File
+	internalImports map[string]map[string][]site
+	externalImports map[string]map[string][]site
+	libraryOf       map[string]string
+	dirsOf          map[string][]string
+	definedIn       map[export]map[string]vibekill.Pos
 }
 
 // site is the import that makes a file depend on a directory, where a
@@ -35,7 +34,7 @@ type site struct {
 	imp  vibekill.Import
 }
 
-// export identifies a definition in defs by its module and name.
+// export identifies a definition in definedIn by its module and name.
 type export struct {
 	module, name string
 }
@@ -56,13 +55,12 @@ func (u use) String() string {
 
 func newGraph(files []*vibekill.File, root string) *graph {
 	g := &graph{
-		files:     map[string][]*vibekill.File{},
-		imports:   map[string]map[string][]site{},
-		external:  map[string]map[string][]site{},
-		names:     map[string]string{},
-		libraries: map[string]string{},
-		dirs:      map[string][]string{},
-		defs:      map[export]map[string]vibekill.Pos{},
+		filesIn:         map[string][]*vibekill.File{},
+		internalImports: map[string]map[string][]site{},
+		externalImports: map[string]map[string][]site{},
+		libraryOf:       map[string]string{},
+		dirsOf:          map[string][]string{},
+		definedIn:       map[export]map[string]vibekill.Pos{},
 	}
 	root = realPath(root)
 	dirOf := map[string]string{}
@@ -75,26 +73,26 @@ func newGraph(files []*vibekill.File, root string) *graph {
 			dir = repoDir(root, filepath.Dir(f.Path))
 			dirOf[filepath.Dir(f.Path)] = dir
 		}
-		g.files[dir] = append(g.files[dir], f)
-		if !slices.Contains(g.dirs[f.ModulePath], dir) {
-			g.dirs[f.ModulePath] = append(g.dirs[f.ModulePath], dir)
+		g.filesIn[dir] = append(g.filesIn[dir], f)
+		if !slices.Contains(g.dirsOf[f.ModulePath], dir) {
+			g.dirsOf[f.ModulePath] = append(g.dirsOf[f.ModulePath], dir)
 		}
 		for _, ex := range f.Exports {
 			key := export{f.ModulePath, ex.Name}
-			if g.defs[key] == nil {
-				g.defs[key] = map[string]vibekill.Pos{}
+			if g.definedIn[key] == nil {
+				g.definedIn[key] = map[string]vibekill.Pos{}
 			}
-			if _, ok := g.defs[key][dir]; !ok {
-				g.defs[key][dir] = vibekill.Pos{File: filepath.ToSlash(ex.Span.Start.File), Line: ex.Span.Start.Line}
+			if _, ok := g.definedIn[key][dir]; !ok {
+				g.definedIn[key][dir] = vibekill.Pos{File: filepath.ToSlash(ex.Span.Start.File), Line: ex.Span.Start.Line}
 			}
 		}
 	}
-	for dir, files := range g.files {
+	for dir, files := range g.filesIn {
 		for _, f := range files {
 			g.addImports(dir, f)
 		}
 	}
-	for _, deps := range []map[string]map[string][]site{g.imports, g.external} {
+	for _, deps := range []map[string]map[string][]site{g.internalImports, g.externalImports} {
 		for _, targets := range deps {
 			for _, sites := range targets {
 				slices.SortFunc(sites, func(a, b site) int { return cmp.Compare(a.file.Path, b.file.Path) })
@@ -126,16 +124,15 @@ func repoDir(root, dir string) string {
 func (g *graph) addImports(dir string, f *vibekill.File) {
 	seen := map[string]bool{}
 	for _, im := range f.Imports {
-		targets, deps := g.resolve(f, im.ModulePath, im.ImportedName), g.imports
-		external := len(g.dirs[im.ModulePath]) == 0
+		targets, deps := g.resolve(f, im.ModulePath, im.ImportedName), g.internalImports
+		external := len(g.dirsOf[im.ModulePath]) == 0
 		if external && im.Library == "" {
 			continue
 		}
 		if external {
-			key := importKey(f, im.ModulePath)
-			targets, deps = []string{key}, g.external
-			g.names[key] = im.ModulePath
-			g.libraries[key] = cmp.Or(im.Library, im.ModulePath)
+			key := slashPath(f, im.ModulePath)
+			targets, deps = []string{key}, g.externalImports
+			g.libraryOf[key] = cmp.Or(im.Library, im.ModulePath)
 		}
 		for _, to := range targets {
 			if to == dir || seen[to] {
@@ -151,15 +148,15 @@ func (g *graph) addImports(dir string, f *vibekill.File) {
 }
 
 func (g *graph) resolve(f *vibekill.File, module, name string) []string {
-	dirs := g.dirs[module]
+	dirs := g.dirsOf[module]
 	if len(dirs) < 2 {
 		return dirs
 	}
 	var out []string
 	for _, dir := range dirs {
-		_, defines := g.defs[export{module, name}][dir]
+		_, defines := g.definedIn[export{module, name}][dir]
 		if name == "" || name == "*" {
-			defines = slices.ContainsFunc(g.files[dir], func(d *vibekill.File) bool {
+			defines = slices.ContainsFunc(g.filesIn[dir], func(d *vibekill.File) bool {
 				return d.ModulePath == module && slices.ContainsFunc(d.Exports, func(ex vibekill.Export) bool { return f.Idents[ex.Name] > 0 })
 			})
 		}
@@ -170,7 +167,7 @@ func (g *graph) resolve(f *vibekill.File, module, name string) []string {
 	return out
 }
 
-func importKey(f *vibekill.File, module string) string {
+func slashPath(f *vibekill.File, module string) string {
 	if f.Lang == "java" {
 		return strings.ReplaceAll(module, ".", "/")
 	}
@@ -178,18 +175,18 @@ func importKey(f *vibekill.File, module string) string {
 }
 
 func (g *graph) sites(from, to string) []site {
-	if sites, ok := g.imports[from][to]; ok {
+	if sites, ok := g.internalImports[from][to]; ok {
 		return sites
 	}
-	return g.external[from][to]
+	return g.externalImports[from][to]
 }
 
 func (g *graph) targets(dir string) []string {
-	return slices.Sorted(maps.Keys(g.imports[dir]))
+	return slices.Sorted(maps.Keys(g.internalImports[dir]))
 }
 
 func (g *graph) groups() [][]string {
-	return components(slices.Sorted(maps.Keys(g.files)), g.targets)
+	return components(slices.Sorted(maps.Keys(g.filesIn)), g.targets)
 }
 
 func (g *graph) largestWithout(group []string, d dependency) int {
@@ -292,7 +289,7 @@ func (g *graph) uses(from, to string) []use {
 			}
 			inFile[ref.Name] = true
 			if files[ref.Name] == 0 {
-				out = append(out, use{ref.Name, g.defs[export{ref.ModulePath, ref.Name}][to]})
+				out = append(out, use{ref.Name, g.definedIn[export{ref.ModulePath, ref.Name}][to]})
 			}
 			files[ref.Name]++
 		}
@@ -304,8 +301,8 @@ func (g *graph) uses(from, to string) []use {
 }
 
 func (g *graph) in(f *vibekill.File, ref vibekill.ExportRef, to string) bool {
-	if len(g.dirs[ref.ModulePath]) == 0 {
-		return importKey(f, ref.ModulePath) == to
+	if len(g.dirsOf[ref.ModulePath]) == 0 {
+		return slashPath(f, ref.ModulePath) == to
 	}
 	return slices.Contains(g.resolve(f, ref.ModulePath, ref.Name), to)
 }
