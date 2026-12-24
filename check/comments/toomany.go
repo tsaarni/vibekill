@@ -20,14 +20,16 @@ func (c Config) tooMany(p *vibekill.Pass) {
 			}
 			fileComments += comments
 			fileCode += code
-			if comments > c.TooMany.FreeLines && ratio(comments, code) > c.TooMany.Func {
-				p.Report(fn.Span, "%s has %d comment lines for %d code lines (%.2f), max %.2f: comment only what the code cannot say",
-					fn.Name, comments, code, ratio(comments, code), c.TooMany.Func)
+			limit := max(c.TooMany.FreeLines, maxComments(code, c.TooMany.Func))
+			if comments > limit {
+				p.Report(fn.Span, "%s has %d comment lines for %d code lines, max %d: comment only what the code cannot say",
+					fn.Name, comments, code, limit)
 			}
 		}
-		if fileCode >= c.TooMany.FileMinLines && ratio(fileComments, fileCode) > c.TooMany.File {
-			p.Report(f.Span, "functions have %d comment lines for %d code lines (%.2f), max %.2f: comment only what the code cannot say",
-				fileComments, fileCode, ratio(fileComments, fileCode), c.TooMany.File)
+		limit := maxComments(fileCode, c.TooMany.File)
+		if fileCode >= c.TooMany.FileMinLines && fileComments > limit {
+			p.Report(f.Span, "functions have %d comment lines for %d code lines, max %d: comment only what the code cannot say",
+				fileComments, fileCode, limit)
 		}
 	}
 }
@@ -40,6 +42,7 @@ func textLines(cg *vibekill.CommentGroup) int {
 	return strings.Count(text, "\n") + 1
 }
 
-func ratio(a, b int) float64 {
-	return float64(a) / float64(b)
+func maxComments(code int, ratio float64) int {
+	// The small addition keeps 0.29 * 100 from rounding down to 28.
+	return int(float64(code)*ratio + 1e-9)
 }

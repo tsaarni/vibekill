@@ -253,7 +253,7 @@ func TestCommentsBadTS(t *testing.T) {
 	}
 	want := []string{
 		`bad.ts:1:1: file has no comment at the top that says what it is about: add one at the top of the file (comment/missing-on-file)`,
-		`bad.ts:6:1: dial has 7 comment lines for 8 code lines (0.88), max 0.25: comment only what the code cannot say (comment/too-many)`,
+		`bad.ts:6:1: dial has 7 comment lines for 8 code lines, max 2: comment only what the code cannot say (comment/too-many)`,
 		`bad.ts:7:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
 		`bad.ts:9:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
 		`bad.ts:11:3: comment repeats the code on the next line: delete it (comment/repeats-code)`,
@@ -261,7 +261,7 @@ func TestCommentsBadTS(t *testing.T) {
 		`bad.ts:24:1: complicated has complexity 8 and 17 lines: add a doc comment that explains what is not obvious (comment/missing)`,
 		`bad.ts:46:1: doc comment repeats the names in the declaration: say what it is for (comment/repeats-code)`,
 		`bad.ts:63:1: exported send has no doc comment: say what it does for the caller (comment/missing)`,
-		`bad.ts:67:1: narrated has 7 comment lines for 7 code lines (1.00), max 0.25: comment only what the code cannot say (comment/too-many)`,
+		`bad.ts:67:1: narrated has 7 comment lines for 7 code lines, max 2: comment only what the code cannot say (comment/too-many)`,
 		`bad.ts:72:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
 		`bad.ts:84:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
 		`bad.ts:86:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,

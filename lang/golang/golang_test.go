@@ -83,7 +83,7 @@ func TestCommentsBadGo(t *testing.T) {
 	want := []string{
 		`bad.go:1:1: file has no comment at the top that says what it is about: add one above the package clause, with a blank line between them (comment/missing-on-file)`,
 		`bad.go:1:1: package bad has no package comment: say what the package is for (comment/missing-on-package)`,
-		`bad.go:8:1: Dial has 7 comment lines for 9 code lines (0.78), max 0.25: comment only what the code cannot say (comment/too-many)`,
+		`bad.go:8:1: Dial has 7 comment lines for 9 code lines, max 2: comment only what the code cannot say (comment/too-many)`,
 		`bad.go:9:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
 		`bad.go:11:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
 		`bad.go:13:3: comment repeats the code on the next line: delete it (comment/repeats-code)`,
@@ -93,7 +93,7 @@ func TestCommentsBadGo(t *testing.T) {
 		`bad.go:49:1: doc comment repeats the names in the declaration: say what it is for (comment/repeats-code)`,
 		`bad.go:54:1: doc comment of Serve should start with Serve (comment/wrong-name)`,
 		`bad.go:65:1: exported Send has no doc comment: say what it does for the caller (comment/missing)`,
-		`bad.go:69:1: narrated has 7 comment lines for 7 code lines (1.00), max 0.25: comment only what the code cannot say (comment/too-many)`,
+		`bad.go:69:1: narrated has 7 comment lines for 7 code lines, max 2: comment only what the code cannot say (comment/too-many)`,
 		`bad.go:74:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
 		`bad.go:86:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
 		`bad.go:88:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
@@ -101,7 +101,7 @@ func TestCommentsBadGo(t *testing.T) {
 		`bad.go:94:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
 		`bad.go:96:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
 		`bad.go:111:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
-		`bad.go:114:1: diagram has 5 comment lines for 0 code lines (+Inf), max 0.25: comment only what the code cannot say (comment/too-many)`,
+		`bad.go:114:1: diagram has 5 comment lines for 0 code lines, max 2: comment only what the code cannot say (comment/too-many)`,
 	}
 	got := runComments(t, "testdata/comments/bad", cfg)
 	if !slices.Equal(got, want) {

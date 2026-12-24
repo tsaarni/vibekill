@@ -52,7 +52,7 @@ func TestCommentsBadJava(t *testing.T) {
 		`Bad.java:3:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
 		`Bad.java:17:3: comment repeats the code on the next line: delete it (comment/repeats-code)`,
 		`Bad.java:21:2: doc comment repeats the names in the declaration: say what it is for (comment/repeats-code)`,
-		`Bad.java:62:2: overCommented has 4 comment lines for 4 code lines (1.00), max 0.25: comment only what the code cannot say (comment/too-many)`,
+		`Bad.java:62:2: overCommented has 4 comment lines for 4 code lines, max 2: comment only what the code cannot say (comment/too-many)`,
 		`Bad.java:73:2: complexOverride has complexity 5 and 16 lines: add a doc comment that explains what is not obvious (comment/missing)`,
 		`Bad.java:90:2: exported longUndocumented has no doc comment: say what it does for the caller (comment/missing)`,
 		`Store.java:1:1: file has no comment at the top that says what it is about: add one at the top of the file (comment/missing-on-file)`,
