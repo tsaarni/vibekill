@@ -49,6 +49,7 @@ func Testify() {}
 `,
 		"b.ts": "// Two functions.\nconst one = () => 1, two = () => 2;\n",
 		"b.test.ts": `describe("b", () => {
+	// It has a comment.
 	it("adds", () => {});
 	test.each([1, 2])("each %d", (n) => {});
 	test.skip("skipped", () => {});
@@ -77,7 +78,7 @@ func Testify() {}
 		{"comments", decide.Question{View: "comment"}, []string{"a.go:3 Open", "a.go:6 shut", "b.ts:1 one"}},
 		{"exported", decide.Question{View: "comment", Exported: &yes}, []string{"a.go:3 Open"}},
 		{"not exported", decide.Question{View: "function", Exported: &no}, []string{"a.go:7 shut", "a.go:11 plain", "b.ts:2 one", "b.ts:2 two"}},
-		{"tests", decide.Question{View: "test"}, []string{"CTest.java:2 CTest.adds", "a_test.go:7 TestOpen", "a_test.go:10 TestShut", "b.test.ts:2 adds", "b.test.ts:3 each %d"}},
+		{"tests", decide.Question{View: "test"}, []string{"CTest.java:2 CTest.adds", "a_test.go:7 TestOpen", "a_test.go:10 TestShut", "b.test.ts:3 adds", "b.test.ts:4 each %d"}},
 	} {
 		langs := []vibekill.Language{golang.New(), java.New(), typescript.New()}
 		cases, _, err := decide.Cases([]string{dir}, langs, []decide.Question{tt.q}, nil)
@@ -90,7 +91,7 @@ func Testify() {}
 			if want, ok := map[string]string{
 				"shut":     "// shut is not exported.\nfunc shut() int {\n\treturn 1 // One.\n}",
 				"TestShut": "// TestShut has a comment.\nfunc TestShut(t *testing.T) {}",
-				"adds":     `it("adds", () => {})`,
+				"adds":     "// It has a comment.\n\tit(\"adds\", () => {})",
 			}[c.Name]; ok && c.Text != want {
 				t.Errorf("%s: text of %s is %q, want %q", tt.name, c.Name, c.Text, want)
 			}

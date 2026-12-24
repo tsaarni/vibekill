@@ -235,7 +235,7 @@ type Test struct {
 	// Name is the name of the function or the title of the call.
 	Name string
 	Span Span
-	// Doc is the comment above a test function, or nil.
+	// Doc is the comment above the test, or nil.
 	Doc *CommentGroup
 }
 

@@ -149,7 +149,7 @@ func (p *parser) addTest(call *gotreesitter.Node) {
 			title = strings.Trim(arg.Text(p.src), "'\"`")
 		case "arrow_function", "function_expression":
 			if title != "" {
-				p.f.Tests = append(p.f.Tests, vibekill.Test{Name: title, Span: treesitter.Span(p.path, call)})
+				p.f.Tests = append(p.f.Tests, vibekill.Test{Name: title, Span: treesitter.Span(p.path, call), Doc: p.docFor(call)})
 			}
 			return
 		}
