@@ -211,6 +211,15 @@ type Type struct {
 	HasSuperclass bool
 }
 
+// Test is a test function or, in TypeScript, a call such as it("...", fn).
+type Test struct {
+	// Name is the name of the function or the title of the call.
+	Name string
+	Span Span
+	// Doc is the comment above a test function, or nil.
+	Doc *CommentGroup
+}
+
 // File is a parsed source file with normalized facts shared across checks.
 type File struct {
 	Path         string
@@ -227,9 +236,19 @@ type File struct {
 	UsedExports  []ExportRef
 	Funcs        []*Func
 	Types        []*Type
+	Tests        []Test
 	Idents       map[string]int
 	LocalKeys    []string
 	LangFindings []LangFinding
+
+	// src is the source, which Run sets. It is nil for the files of Base.
+	src []byte
+}
+
+// Text returns the source at s, which must be a span of f. It is only for the
+// files that a check gets as Pass.Files.
+func (f *File) Text(s Span) string {
+	return string(f.src[s.Start.Offset:s.End.Offset])
 }
 
 // MethodSets returns the method names of each non-interface type in files,

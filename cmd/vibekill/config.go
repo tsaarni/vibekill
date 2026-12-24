@@ -25,6 +25,7 @@ import (
 	"github.com/tsaarni/vibekill/check/patterns"
 	"github.com/tsaarni/vibekill/check/reuse"
 	"github.com/tsaarni/vibekill/check/size"
+	"github.com/tsaarni/vibekill/decide"
 )
 
 //go:embed default.yaml
@@ -36,12 +37,17 @@ type config struct {
 	// Prompt is printed after the findings, for the agent.
 	Prompt    string     `yaml:"prompt"`
 	Overrides []override `yaml:"overrides"`
+	// Questions is for the decide command, which decodes it with the questions
+	// method. The checks do not use it.
+	Questions yaml.Node `yaml:"questions"`
 
 	// overlays holds the defaults and the config file, decoded in order.
 	overlays [][]byte
+	// name is the config file as the user would write it, for errors.
+	name string
 	// root is the repository root, which paths in settings are relative to.
 	root string
-	// disabled holds the checks that -disable turns off everywhere.
+	// disabled holds the checks that -only and -skip turn off everywhere.
 	disabled []string
 	// cache holds the configs by the indexes of the matching overrides.
 	cache map[string]*config
@@ -204,6 +210,7 @@ func load(path, root string) (*config, error) {
 	if path == "" {
 		name = fromWorkDir(name)
 	}
+	cfg.name = name
 	for _, data := range cfg.overlays {
 		if err := decodeOverlay(cfg, data); err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
@@ -218,6 +225,27 @@ func load(path, root string) (*config, error) {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 	return cfg, nil
+}
+
+// questions returns the questions that decide asks: the built-in ones with the
+// questions section of the config file over them.
+func (c *config) questions() ([]decide.Question, error) {
+	project := map[string]decide.Question{}
+	for _, data := range c.overlays {
+		// Rest takes the other sections, which load has checked.
+		file := struct {
+			Questions map[string]decide.Question `yaml:"questions"`
+			Rest      map[string]yaml.Node       `yaml:",inline"`
+		}{Questions: project}
+		if err := decodeOverlay(&file, data); err != nil {
+			return nil, fmt.Errorf("%s: %w", c.name, err)
+		}
+	}
+	questions, err := decide.Questions(project)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", c.name, err)
+	}
+	return questions, nil
 }
 
 // importRules is the import rules in the order of the config file.

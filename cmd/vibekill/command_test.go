@@ -33,6 +33,7 @@ func TestCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.Chdir(old)
+	t.Setenv(provider.KeyVar, "")
 	for _, tt := range []struct{ args, want string }{
 		{"explain web", "yes"},
 		{"explain web log", "yes"},
@@ -40,6 +41,11 @@ func TestCommands(t *testing.T) {
 		{"explain log -config .vibekill.yaml web", "no"},
 		{"deps web", "yes"},
 		{"dismiss -list", "yes"},
+		{"check -only dependency/rule", "yes"},
+		{"check -only x", "-only: x is unknown or turned off; vibekill config -checks lists the checks"},
+		{"decide", "decide needs an API key for Gemini: set GEMINI_API_KEY"},
+		{"decide -dry-run", "yes"},
+		{"decide -dry-run -skip x", "-skip: x is unknown or turned off; the questions are decide/hidden-error, decide/unneeded-comment, decide/weak-test"},
 		{"config", "yes"},
 		{"config -checks", "yes"},
 	} {
@@ -52,6 +58,32 @@ func TestCommands(t *testing.T) {
 		}
 		if got != tt.want {
 			t.Errorf("%s: got %q, want %q", tt.args, got, tt.want)
+		}
+	}
+}
+
+// TestSelection checks which names -only and -skip turn off.
+func TestSelection(t *testing.T) {
+	tests := []struct {
+		sel  selection
+		want string
+	}{
+		{selection{}, ""},
+		{selection{only: "a/x"}, "a/y decide/z"},
+		{selection{only: "z, a/x"}, "a/y"},
+		{selection{skip: "decide/z,a/y"}, "a/y decide/z"},
+		{selection{only: "a/x,a/y", skip: "a/y"}, "a/y decide/z"},
+		{selection{only: "x"}, "-only: x is unknown or turned off"},
+		{selection{skip: "a/q"}, "-skip: a/q is unknown or turned off"},
+	}
+	for _, tt := range tests {
+		off, err := tt.sel.off([]string{"a/x", "a/y", "decide/z"})
+		got := strings.Join(off, " ")
+		if err != nil {
+			got = err.Error()
+		}
+		if got != tt.want {
+			t.Errorf("%+v: got %q, want %q", tt.sel, got, tt.want)
 		}
 	}
 }

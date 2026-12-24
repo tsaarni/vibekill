@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -144,6 +145,9 @@ func (p *parser) addFunc(fn *vibekill.Func) {
 	f := p.f
 	f.Funcs = append(f.Funcs, fn)
 	f.Decls = append(f.Decls, vibekill.DeclSpan{Name: fn.DeclName, Span: fn.Span})
+	if f.Test && isTest(fn) {
+		f.Tests = append(f.Tests, vibekill.Test{Name: fn.DeclName, Span: fn.Span, Doc: fn.Doc})
+	}
 	if fn.IsMethod {
 		f.LocalKeys = append(f.LocalKeys, "."+fn.Name)
 		return
@@ -181,6 +185,13 @@ func isGoDirective(raw string) bool {
 		strings.HasPrefix(rest, "extern ") ||
 		strings.HasPrefix(rest, "nolint") ||
 		strings.HasPrefix(rest, "lint:")
+}
+
+// isTest reports whether fn is a test function or a test method of a suite.
+// TestMain with a *testing.M only starts the tests.
+func isTest(fn *vibekill.Func) bool {
+	rest, ok := strings.CutPrefix(fn.Name, "Test")
+	return ok && (rest == "" || !unicode.IsLower([]rune(rest)[0])) && !slices.Contains(fn.ParamTypes, "*testing.M")
 }
 
 func isExported(name string) bool {

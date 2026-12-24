@@ -460,6 +460,9 @@ func (p *parser) extractBodyMembers(body *gotreesitter.Node, typeName string, ty
 			fn := p.extractMethod(member, typeName, typeExported, isInterface)
 			f.Funcs = append(f.Funcs, fn)
 			f.Decls = append(f.Decls, vibekill.DeclSpan{Name: fn.DeclName, Span: fn.Span})
+			if f.Test && slices.ContainsFunc([]string{"Test", "ParameterizedTest", "RepeatedTest"}, func(a string) bool { return p.hasAnnotation(member, a) }) {
+				f.Tests = append(f.Tests, vibekill.Test{Name: fn.DeclName, Span: fn.Span, Doc: fn.Doc})
+			}
 		case "class_declaration", "interface_declaration", "enum_declaration", "record_declaration", "annotation_type_declaration":
 			p.extractTypeDecl(member, typeName, typeExported, false)
 		}

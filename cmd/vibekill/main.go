@@ -93,13 +93,12 @@ func (s scope) run(changed *vibekill.Changed) (*vibekill.Result, error) {
 	r.Findings = slices.DeleteFunc(r.Findings, func(f vibekill.Finding) bool {
 		return s.level(f.Check, f.Pos.File) == "off"
 	})
-	warnSkipped(r)
+	warnSkipped(r.Skipped)
 	return r, nil
 }
 
-// warnSkipped prints the files that the run could not check.
-func warnSkipped(r *vibekill.Result) {
-	for _, err := range r.Skipped {
+func warnSkipped(skipped []error) {
+	for _, err := range skipped {
 		fmt.Fprintf(os.Stderr, "warning: skipped %v\n", err)
 	}
 }

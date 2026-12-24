@@ -4,6 +4,7 @@
 package typescript
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/odvcencio/gotreesitter"
@@ -30,6 +31,7 @@ func (p *parser) collectIdioms(root *gotreesitter.Node) {
 		case "call_expression":
 			if p.f.Test {
 				p.checkSkipTest(n)
+				p.addTest(n)
 			} else {
 				p.checkEmptyPromiseCatch(n)
 			}
@@ -124,6 +126,42 @@ func (p *parser) isEmptyCatchHandler(body *gotreesitter.Node) bool {
 		return true
 	}
 	return false
+}
+
+// addTest adds call to the tests of the file if it is a test, such as
+// it("title", fn), test.only("title", fn) or test.each(rows)("title", fn).
+func (p *parser) addTest(call *gotreesitter.Node) {
+	fn, args := call.ChildByFieldName("function", p.lang), call.ChildByFieldName("arguments", p.lang)
+	for fn != nil && fn.Type(p.lang) != "identifier" {
+		switch fn.Type(p.lang) {
+		case "call_expression":
+			fn = fn.ChildByFieldName("function", p.lang)
+		case "member_expression":
+			// Others are not tests, such as test.describe, or do not run.
+			prop := fn.ChildByFieldName("property", p.lang)
+			if prop == nil || !slices.Contains([]string{"only", "each", "concurrent", "sequential", "fails", "failing"}, prop.Text(p.src)) {
+				return
+			}
+			fn = fn.ChildByFieldName("object", p.lang)
+		default:
+			return
+		}
+	}
+	if fn == nil || args == nil || fn.Text(p.src) != "it" && fn.Text(p.src) != "test" {
+		return
+	}
+	title := ""
+	for i := 0; i < args.ChildCount(); i++ {
+		switch arg := args.Child(i); arg.Type(p.lang) {
+		case "string", "template_string":
+			title = strings.Trim(arg.Text(p.src), "'\"`")
+		case "arrow_function", "function_expression":
+			if title != "" {
+				p.f.Tests = append(p.f.Tests, vibekill.Test{Name: title, Span: ts.Span(p.path, call)})
+			}
+			return
+		}
+	}
 }
 
 func (p *parser) checkSkipTest(call *gotreesitter.Node) {

@@ -3,7 +3,7 @@ settings:
   dependency/rule:
     imports:
       .:
-        cmd/vibekill: [., check, lang, internal/git]
+        cmd/vibekill: [., check, decide, lang, internal/git]
         # Each language can be added or removed alone. What they share is in
         # lang/internal/ts.
         lang/*: [., lang/internal/ts]
@@ -11,5 +11,7 @@ settings:
         # Each check reads only the shared model, so it can be turned off alone.
         check/*: [.]
         check/deps: [..., internal/git]
+        # The questions are independent of the checks.
+        decide: [.]
         .: [internal/git]
         internal/git: []

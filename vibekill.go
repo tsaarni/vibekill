@@ -278,6 +278,7 @@ func RunFor(roots []string, langs []Language, checks []Check, dirChecks func(Lan
 					r.Skipped = append(r.Skipped, err)
 					continue
 				}
+				file.src = src
 				p.Files = append(p.Files, file)
 				if !file.Test {
 					for _, fn := range file.Funcs {

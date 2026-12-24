@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/tsaarni/vibekill"
+	"github.com/tsaarni/vibekill/decide"
 	"github.com/tsaarni/vibekill/lang/golang"
 )
 
@@ -127,9 +128,9 @@ func TestOverrideErrors(t *testing.T) {
 	}
 }
 
-// TestDisableOverrides checks that -disable also turns a check off in the
+// TestSkipOverrides checks that -skip also turns a check off in the
 // overrides that turn it on.
-func TestDisableOverrides(t *testing.T) {
+func TestSkipOverrides(t *testing.T) {
 	cfg, err := loadYAML(t, "overrides:\n  - paths: [web]\n    checks: {error/empty-catch: error}")
 	if err != nil {
 		t.Fatal(err)
@@ -140,7 +141,7 @@ func TestDisableOverrides(t *testing.T) {
 		t.Fatal(err)
 	}
 	if slices.ContainsFunc(checks, func(c vibekill.Check) bool { return c.Name == "error/empty-catch" }) {
-		t.Error("error/empty-catch runs after -disable")
+		t.Error("error/empty-catch runs after -skip")
 	}
 }
 
@@ -198,6 +199,63 @@ func TestCheckNames(t *testing.T) {
 	for _, c := range allChecks(&config{}) {
 		if !name.MatchString(c.Name) {
 			t.Errorf("check %q is not named group/rule, such as reuse/copied-func", c.Name)
+		}
+	}
+}
+
+// TestQuestions checks how the questions section changes the questions that
+// decide asks, and that the checks accept a config file with it.
+func TestQuestions(t *testing.T) {
+	const own = "\n  decide/own:\n    view: comment\n    statement: S\n    message: M\n"
+	tests := []struct {
+		name string
+		yaml string
+		// want holds the name, cutoff and statement of each question that is
+		// not as built in, or the end of the error.
+		want string
+	}{
+		{"none", "", "decide/hidden-error, decide/unneeded-comment, decide/weak-test"},
+		{"added", "questions:" + own, "decide/hidden-error, decide/own 0.8 S, decide/unneeded-comment, decide/weak-test"},
+		{"turned off", "questions:\n  decide/unneeded-comment: off", "decide/hidden-error, decide/weak-test"},
+		{"replaced", "questions:" + strings.Replace(own, "own", "unneeded-comment", 1), "decide/hidden-error, decide/unneeded-comment 0.8 S, decide/weak-test"},
+		{"cutoff", "questions:" + own + "    cutoff: 0", "decide/hidden-error, decide/own 0 S, decide/unneeded-comment, decide/weak-test"},
+		{"off for an unknown name", "questions:\n  decide/unneded-comment: off", "decide/unneded-comment: there is no built-in question with this name to turn off"},
+		{"not off", "questions:\n  decide/unneeded-comment: hint", `question is "hint": write its fields, or off`},
+		{"no prefix", "questions:" + strings.Replace(own, "decide/", "", 1), "own: the name of a question starts with decide/"},
+		{"unknown view", "questions:" + strings.Replace(own, "comment", "file", 1), `decide/own: unknown view "file": use comment, function, test`},
+		{"exported in a view without it", "questions:" + strings.Replace(own, "comment", "test", 1) + "    exported: true", "decide/own: the view test does not support the field exported"},
+		{"unknown field", "questions:" + own + "    langs: [go]", "line 6: field langs not found in type decide.fields"},
+		{"no statement", "questions:" + strings.Replace(own, "S", `""`, 1), "decide/own: a question needs a statement"},
+		{"no message", "questions:" + strings.Replace(own, "M", `""`, 1), "decide/own: a question needs a message"},
+		{"cutoff over 1", "questions:" + own + "    cutoff: 70", "decide/own: cutoff 70 is not from 0 to 1"},
+	}
+	builtin, err := decide.Questions(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range tests {
+		cfg, err := loadYAML(t, tt.yaml)
+		if err != nil {
+			t.Errorf("%s: the checks do not accept the file: %v", tt.name, err)
+			continue
+		}
+		questions, err := cfg.questions()
+		if err != nil {
+			if !strings.HasSuffix(err.Error(), tt.want) || tt.want == "" {
+				t.Errorf("%s: got error %q, want %q", tt.name, err, tt.want)
+			}
+			continue
+		}
+		var got []string
+		for _, q := range questions {
+			if slices.ContainsFunc(builtin, func(b decide.Question) bool { return b.Name == q.Name && b.Statement == q.Statement }) {
+				got = append(got, q.Name)
+			} else {
+				got = append(got, fmt.Sprintf("%s %v %s", q.Name, *q.Cutoff, q.Statement))
+			}
+		}
+		if got := strings.Join(got, ", "); got != tt.want {
+			t.Errorf("%s: got %q, want %q", tt.name, got, tt.want)
 		}
 	}
 }

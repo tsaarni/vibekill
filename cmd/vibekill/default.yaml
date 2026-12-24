@@ -140,3 +140,17 @@ settings:
 #       comment/missing: off
 #     settings:
 #       comment/too-long: {words: 40}
+
+# Questions that vibekill decide asks a decision model. The checks do not use
+# them. A question with the name of a built-in one replaces it:
+#
+# questions:
+#   decide/unneeded-comment: off         # turns off the built-in question
+#   decide/full-sentences:
+#     view: comment                      # each comment above a function; or function, test
+#     exported: false                    # optional: only functions that are not exported
+#     statement: The comment has a sentence without a verb.   # true if there is a problem
+#     true-when: ...                     # optional: describes code with the problem
+#     false-when: ...                    # optional: describes code without it
+#     cutoff: 0.8                        # optional: the lowest probability for a hint
+#     message: write the comment as a full sentence

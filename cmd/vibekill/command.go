@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/tsaarni/vibekill"
@@ -32,6 +33,8 @@ type command struct {
 var commands = []command{
 	{"check", "[flags] [dir...]", "find problems",
 		"Checks the code in each dir and its subdirectories, by default the current one.\nThe exit code is 1 if a check set to error finds something.", runCheck},
+	{"decide", "[flags] [dir...]", "ask a decision model about the code",
+		"Asks a decision model questions about the code in each dir and its subdirectories, by\ndefault the current one. The questions are about the meaning of the code, such as whether\na comment only repeats it. The code is sent to Google, with the API key in GEMINI_API_KEY.\nThe answers are printed as hints, so the exit code is 0 with or without them.", runDecide},
 	{"deps", "[flags] [dir]", "show which directories import which",
 		"Shows the dependencies between all directories of the repository. With dir, shows what\nthe files in it and its subdirectories import, and which directories import them.\nThe directory can be in another repository, and the root of a repository shows all of it.\nImports of test files are left out.", runDeps},
 	{"explain", "[flags] <dir> [<imported dir>]", "show which imports the rules allow",
@@ -84,24 +87,73 @@ func langFlag(fs *flag.FlagSet) *string {
 	return fs.String("lang", "", "comma-separated `languages` to read (default all)")
 }
 
-// newScope returns the scope of a run over dirs, without the checks that
-// disable names, separated by commas.
-func newScope(configPath, langs, disable string, dirs []string) (scope, error) {
+// selection holds the flags -only and -skip, which are lists of names
+// separated by commas. The zero value selects everything.
+type selection struct{ only, skip string }
+
+func selectionFlags(fs *flag.FlagSet, what string) *selection {
+	var s selection
+	fs.StringVar(&s.only, "only", "", "comma-separated `"+what+"` to run, without the others")
+	fs.StringVar(&s.skip, "skip", "", "comma-separated `"+what+"` to skip")
+	return &s
+}
+
+// off returns the names in on that do not run: those that -only leaves out and
+// those that -skip has. A name in the flags that is not in on is an error.
+// The names of questions may leave out decide/.
+func (s selection) off(on []string) ([]string, error) {
+	parse := func(option, list string) ([]string, error) {
+		var out []string
+		for _, name := range strings.Split(list, ",") {
+			if name = strings.TrimSpace(name); name == "" {
+				continue
+			}
+			i := slices.IndexFunc(on, func(n string) bool { return n == name || n == "decide/"+name })
+			if i < 0 {
+				return nil, fmt.Errorf("%s: %s is unknown or turned off", option, name)
+			}
+			out = append(out, on[i])
+		}
+		return out, nil
+	}
+	only, err := parse("-only", s.only)
+	if err != nil {
+		return nil, err
+	}
+	skip, err := parse("-skip", s.skip)
+	if err != nil {
+		return nil, err
+	}
+	var off []string
+	for _, n := range on {
+		if len(only) > 0 && !slices.Contains(only, n) || slices.Contains(skip, n) {
+			off = append(off, n)
+		}
+	}
+	return off, nil
+}
+
+// newScope returns the scope of a run over dirs with the checks that sel
+// leaves on.
+func newScope(configPath, langs string, sel selection, dirs []string) (scope, error) {
 	s := scope{dirs: roots(dirs), root: repoRoot(".")}
 	var err error
 	if s.cfg, err = load(configPath, s.root); err != nil {
 		return s, err
 	}
-	var off []string
-	for _, name := range strings.Split(disable, ",") {
-		if name = strings.TrimSpace(name); name != "" {
-			off = append(off, name)
-		}
-	}
-	s.cfg.disable(off)
 	if s.checks, err = s.cfg.checks(); err != nil {
 		return s, err
 	}
+	var on []string
+	for _, c := range s.checks {
+		on = append(on, c.Name)
+	}
+	off, err := sel.off(on)
+	if err != nil {
+		return s, fmt.Errorf("%w; vibekill config -checks lists the checks", err)
+	}
+	s.cfg.disable(off)
+	s.checks = slices.DeleteFunc(s.checks, func(c vibekill.Check) bool { return slices.Contains(off, c.Name) })
 	s.langs, err = selectLangs(allLangs(), langs)
 	return s, err
 }
@@ -111,13 +163,13 @@ func runCheck(fs *flag.FlagSet, args []string) (bool, error) {
 	fs.Var(&diff, "diff", "check only lines changed since the mark (see -mark), or since HEAD without one; -diff=REV checks the changes since the merge base of REV and HEAD, such as -diff=main for the branch")
 	verbose := fs.Bool("v", false, "also list hints without -diff")
 	mark := fs.Bool("mark", false, "record the working tree and its findings as the session start for -diff, and exit")
-	disable := fs.String("disable", "", "comma-separated `checks` to skip")
+	sel := selectionFlags(fs, "checks")
 	langs, configPath := langFlag(fs), configFlag(fs)
 	dirs, err := parse(fs, args)
 	if err != nil {
 		return false, err
 	}
-	s, err := newScope(*configPath, *langs, *disable, dirs)
+	s, err := newScope(*configPath, *langs, *sel, dirs)
 	if err != nil {
 		return false, err
 	}
@@ -161,7 +213,7 @@ func runDeps(fs *flag.FlagSet, args []string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	warnSkipped(r)
+	warnSkipped(r.Skipped)
 	if out.Len() == 0 {
 		return false, fmt.Errorf("no supported source files in %s", dir)
 	}
@@ -209,7 +261,7 @@ func runExplain(fs *flag.FlagSet, args []string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	warnSkipped(r)
+	warnSkipped(r.Skipped)
 	return true, rules.Explain(os.Stdout, seen, dirs[0])
 }
 
@@ -242,7 +294,7 @@ func runDismiss(fs *flag.FlagSet, args []string) (bool, error) {
 		}
 		where, rest = rest[0], rest[1:]
 	}
-	s, err := newScope(*configPath, "", "", rest)
+	s, err := newScope(*configPath, "", selection{}, rest)
 	if err != nil {
 		return false, err
 	}

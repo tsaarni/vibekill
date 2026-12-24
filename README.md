@@ -45,9 +45,12 @@ go run github.com/tsaarni/vibekill/cmd/vibekill@latest check -diff
 
 The exit code is 1 when errors are found. Hints do not affect it. The changes of a whole branch can be checked with `-diff=main`. Findings that already exist can be left out of later `-diff` runs by running `vibekill check -mark` first.
 
+Single checks are run with `-only` and skipped with `-skip`, such as `vibekill check -only reuse/copied-func,api/new`. The exit code then depends only on the checks that were run.
+
 | Command | Purpose |
 |---|---|
 | `vibekill check` | Checks the code and prints the findings. |
+| `vibekill decide` | Asks a decision model about the code, and needs an API key. |
 | `vibekill deps` | Shows which directories import which. |
 | `vibekill explain` | Shows which imports are allowed by the import rules. |
 | `vibekill dismiss` | Hides a hint that is wrong, with a reason. |
@@ -75,6 +78,7 @@ overrides:
 - `checks`: the level of each check, which is `error`, `hint` or `off`.
 - `settings`: the limits of the checks, by check name.
 - `prompt`: the text that is printed for the coding agent after the findings. Nothing is printed if it is empty.
+- `questions`: the questions of [`vibekill decide`](#asking-a-decision-model). The checks do not use them.
 - `overrides`: different `checks` and `settings` for some `paths`, `langs` or both. If both are given, a file must match both. If a file matches several overrides, the last one is used.
   - `paths`: directories relative to the repository root, including their subdirectories. `**` matches any number of directories.
   - `langs`: `go`, `typescript` or `java`.
@@ -228,6 +232,60 @@ $ vibekill dismiss -list
 net/addr.go:6:1: addrPort looks like Flow at net/flow.go:8 (1.00, both call .Unmap, netip.AddrFromSlice, netip.AddrPortFrom): reuse it if it does the same (reuse/similar-func)
 	dismissed: parses a flow key, not an address
 ```
+
+### Asking a decision model
+
+Some problems depend on the meaning of the code, such as a comment that only repeats the function below it. `vibekill decide` asks a decision model about them. It is separate from `vibekill check`, which does not use a model.
+
+```sh
+export GEMINI_API_KEY=...
+vibekill decide -diff
+```
+
+```text
+client/client.go:23:1: hint: comment says nothing that the code does not: delete it (decide/unneeded-comment)
+
+model: gemini-decision-2
+requests: 2
+hints: 1
+input tokens: 700
+cost: $0.0001 ($0.10 per 1M input tokens, paid tier)
+```
+
+The code is sent to Google. With a key of the free tier, Google may use it to improve its products. The number of requests and their estimated cost are shown by `vibekill decide -diff -dry-run`, which sends nothing and needs no key. With `-v`, it also prints the questions and the code that would be sent. After a run, the tokens are those that Google counted, and the price is calculated from them. A key of the free tier costs nothing.
+
+- With `-diff`, only code with changed lines is sent. It is compared with `HEAD`, also after `vibekill check -mark`. The changes of a whole branch are selected with `-diff=main`.
+- With `-only`, only the named questions are asked, such as `vibekill decide -only weak-test,hidden-error`. With `-skip`, they are skipped. Each question is a separate request for each piece of code, so this also costs less.
+- The findings are hints, so the exit code is 0. It is 2 if the key is missing or a request fails, and then no hints are printed. Code that the model refuses to answer about is skipped with a warning.
+- The hints cannot be hidden with `vibekill dismiss`.
+
+| Question | What is reported |
+|---|---|
+| `decide/unneeded-comment` | A comment above a function that is not exported, if the function is as easy to understand without it. |
+| `decide/weak-test` | A test that would still pass if the behaviour in its name were broken. |
+| `decide/hidden-error` | A function that hides a failure from its caller. |
+
+The current wording of these questions has not been measured on labelled code. A project can add its own questions in `.vibekill.yaml`, or turn off a built-in one:
+
+```yaml
+questions:
+  decide/unneeded-comment: off
+  decide/full-sentences:
+    view: comment
+    statement: "The comment above the function breaks this rule: Write each comment as a full sentence with a subject and a verb."
+    message: "write the comment as a full sentence"
+```
+
+| Field | Meaning |
+|---|---|
+| `view` | The code that the question is about: `comment` for each comment above a function, `function` for each function, or `test` for each test. The model reads the whole function or test with its comment. Only `test` selects code in test files. |
+| `statement` | A statement that is true when the code has the problem. The model returns the probability that it is true. |
+| `message` | The text of the hint. |
+| `exported` | Optional, for `comment` and `function`. `true` selects only exported functions, and `false` only the others. |
+| `true-when`, `false-when` | Optional. Descriptions of code for which the statement is true or false. |
+| `cutoff` | Optional. The lowest probability that gives a hint, from 0 to 1. The default is 0.8. |
+
+The probabilities are listed by `vibekill decide -v`, which helps to choose the cutoff. A question with the name of a built-in one replaces it.
 
 ## Checks
 
