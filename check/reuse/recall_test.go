@@ -14,12 +14,15 @@ import (
 	"github.com/tsaarni/vibekill/lang/typescript"
 )
 
-// TestRecall copies each helper's callees into its callers and reports how
-// often reuse/similar-func detects the copy. VIBEKILL_CORPUS holds colon-separated dirs.
-func TestRecall(t *testing.T) {
+// BenchmarkRecall copies each helper's callees into its callers and logs how
+// often reuse/similar-func detects the copy. VIBEKILL_CORPUS holds the
+// directories to measure, separated by colons. One iteration is enough:
+//
+//	VIBEKILL_CORPUS=dir go test ./check/reuse -run '^$' -bench Recall -benchtime 1x
+func BenchmarkRecall(b *testing.B) {
 	corpus := os.Getenv("VIBEKILL_CORPUS")
 	if corpus == "" {
-		t.Skip("VIBEKILL_CORPUS is not set")
+		b.Skip("VIBEKILL_CORPUS is not set")
 	}
 	byLang := map[string]*index{}
 	capture := vibekill.Check{
@@ -29,7 +32,7 @@ func TestRecall(t *testing.T) {
 	}
 	langs := []vibekill.Language{golang.New(), typescript.New(), java.New()}
 	if _, err := vibekill.Run(strings.Split(corpus, ":"), langs, []vibekill.Check{capture}, nil); err != nil {
-		t.Fatal(err)
+		b.Fatal(err)
 	}
 	for _, langName := range slices.Sorted(maps.Keys(byLang)) {
 		ix := byLang[langName]
@@ -39,7 +42,7 @@ func TestRecall(t *testing.T) {
 				reported++
 			}
 		}
-		t.Logf("[%s] %d functions, unchanged ones reported %.1f per 100", langName, len(ix.fns), pct(reported, len(ix.fns)))
+		b.Logf("[%s] %d functions, unchanged ones reported %.1f per 100", langName, len(ix.fns), pct(reported, len(ix.fns)))
 		// Real copies come with error handling and logging, so each gets the
 		// two most common calls of the corpus too.
 		ranked := slices.SortedFunc(maps.Keys(ix.df), func(a, b string) int {
@@ -79,7 +82,7 @@ func TestRecall(t *testing.T) {
 					}
 				}
 			}
-			t.Logf("  [%s] partial=%-5v inBlock=%-5v copies %d: reported %.0f%%", langName, v.partial, v.inBlock, cases, pct(found, cases))
+			b.Logf("  [%s] partial=%-5v inBlock=%-5v copies %d: reported %.0f%%", langName, v.partial, v.inBlock, cases, pct(found, cases))
 		}
 	}
 }
