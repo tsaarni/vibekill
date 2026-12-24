@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"sync"
 
@@ -17,29 +18,38 @@ import (
 type Case struct {
 	Question Question
 	Subject
-	// Score is the probability from the model, which Ask sets.
+	// Score is the probability from the model with two decimals, as it is
+	// printed. Ask sets it.
 	Score float64
-	// Tokens is the number of input tokens that the request took, which Ask sets.
-	Tokens int
 	// Refused is whether the model did not answer, so that there is no Score.
 	Refused bool
 }
 
 // Hint reports whether the score is high enough for a hint.
 func (c Case) Hint() bool {
-	return !c.Refused && c.Score >= *c.Question.Cutoff
+	return !c.Refused && c.Question.Cutoff != nil && c.Score >= *c.Question.Cutoff
+}
+
+// Usage is what a run of Ask took.
+type Usage struct {
+	// Refused is the number of requests that the model did not answer.
+	Refused int
+	// Tokens is the number of input tokens that the provider counted.
+	Tokens int
 }
 
 // parallel is the number of requests that Ask sends at the same time.
 const parallel = 8
 
-// Ask sets the score of each case to the answer of m, or Refused if m returns
+// Ask sends a request to m for each case. It sets the score of the case, or Refused if m returns
 // ErrRefused. If a request fails in another way, it cancels the others and
 // returns the error, and the scores are incomplete.
-func Ask(ctx context.Context, m Model, cases []Case) error {
+func Ask(ctx context.Context, m Model, cases []Case) (Usage, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
+	var usage Usage
 	next := make(chan *Case)
+	var mu sync.Mutex
 	var wg sync.WaitGroup
 	for range min(parallel, len(cases)) {
 		wg.Add(1)
@@ -47,17 +57,22 @@ func Ask(ctx context.Context, m Model, cases []Case) error {
 			defer wg.Done()
 			for c := range next {
 				a, err := m(ctx, c.Question, c.Text)
-				c.Tokens = a.Tokens
-				if errors.Is(err, ErrRefused) {
-					c.Refused = true
-					continue
-				}
-				if err != nil {
+				c.Refused = errors.Is(err, ErrRefused)
+				if err != nil && !c.Refused {
+					if errors.As(err, new(textError)) {
+						err = fmt.Errorf("%s: %w", c.Pos, err)
+					}
 					// Only the first cancel sets the cause.
-					cancel(fmt.Errorf("%s: %w", c.Pos, err))
+					cancel(err)
 					continue
 				}
-				c.Score = a.Probability
+				c.Score = math.Round(a.Probability*100) / 100
+				mu.Lock()
+				usage.Tokens += a.Tokens
+				if c.Refused {
+					usage.Refused++
+				}
+				mu.Unlock()
 			}
 		}()
 	}
@@ -69,7 +84,7 @@ func Ask(ctx context.Context, m Model, cases []Case) error {
 	}
 	close(next)
 	wg.Wait()
-	return context.Cause(ctx)
+	return usage, context.Cause(ctx)
 }
 
 // Cases returns what the questions ask about the files of langs under roots,

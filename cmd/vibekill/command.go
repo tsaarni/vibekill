@@ -79,8 +79,20 @@ func parse(fs *flag.FlagSet, args []string) ([]string, error) {
 	}
 }
 
-func configFlag(fs *flag.FlagSet) *string {
-	return fs.String("config", "", "YAML `file` with checks and settings (default .vibekill.yaml at the repository root, if it exists)")
+// files is the value of a flag that can be given several times.
+type files []string
+
+func (f *files) String() string { return strings.Join(*f, ", ") }
+
+func (f *files) Set(name string) error {
+	*f = append(*f, name)
+	return nil
+}
+
+func configFlag(fs *flag.FlagSet) *files {
+	var f files
+	fs.Var(&f, "config", "YAML `file` with checks and settings; can be repeated, and later files change the entries of earlier ones (default .vibekill.yaml at the repository root, if it exists)")
+	return &f
 }
 
 func langFlag(fs *flag.FlagSet) *string {
@@ -135,10 +147,10 @@ func (s selection) off(on []string) ([]string, error) {
 
 // newScope returns the scope of a run over dirs with the checks that sel
 // leaves on.
-func newScope(configPath, langs string, sel selection, dirs []string) (scope, error) {
+func newScope(configs files, langs string, sel selection, dirs []string) (scope, error) {
 	s := scope{dirs: roots(dirs), root: repoRoot(".")}
 	var err error
-	if s.cfg, err = load(configPath, s.root); err != nil {
+	if s.cfg, err = load(configs, s.root); err != nil {
 		return s, err
 	}
 	if s.checks, err = s.cfg.checks(); err != nil {
@@ -164,12 +176,12 @@ func runCheck(fs *flag.FlagSet, args []string) (bool, error) {
 	verbose := fs.Bool("v", false, "also list hints without -diff")
 	mark := fs.Bool("mark", false, "record the working tree and its findings as the session start for -diff, and exit")
 	sel := selectionFlags(fs, "checks")
-	langs, configPath := langFlag(fs), configFlag(fs)
+	langs, configs := langFlag(fs), configFlag(fs)
 	dirs, err := parse(fs, args)
 	if err != nil {
 		return false, err
 	}
-	s, err := newScope(*configPath, *langs, *sel, dirs)
+	s, err := newScope(*configs, *langs, *sel, dirs)
 	if err != nil {
 		return false, err
 	}
@@ -225,7 +237,7 @@ func runDeps(fs *flag.FlagSet, args []string) (bool, error) {
 }
 
 func runExplain(fs *flag.FlagSet, args []string) (bool, error) {
-	configPath := configFlag(fs)
+	configs := configFlag(fs)
 	args, err := parse(fs, args)
 	if err != nil {
 		return false, err
@@ -234,7 +246,7 @@ func runExplain(fs *flag.FlagSet, args []string) (bool, error) {
 		return false, errors.New("explain takes one or two directories")
 	}
 	root := repoRoot(".")
-	cfg, err := load(*configPath, root)
+	cfg, err := load(*configs, root)
 	if err != nil {
 		return false, err
 	}
@@ -279,7 +291,7 @@ func runDismiss(fs *flag.FlagSet, args []string) (bool, error) {
 	reason := fs.String("reason", "", "`why` the code is fine as it is")
 	list := fs.Bool("list", false, "list the dismissed hints at their positions, with the reasons, and exit")
 	prune := fs.Bool("prune", false, "remove the dismissals whose hint no longer occurs, and exit")
-	configPath := configFlag(fs)
+	configs := configFlag(fs)
 	rest, err := parse(fs, args)
 	if err != nil {
 		return false, err
@@ -294,7 +306,7 @@ func runDismiss(fs *flag.FlagSet, args []string) (bool, error) {
 		}
 		where, rest = rest[0], rest[1:]
 	}
-	s, err := newScope(*configPath, "", selection{}, rest)
+	s, err := newScope(*configs, "", selection{}, rest)
 	if err != nil {
 		return false, err
 	}
@@ -309,7 +321,7 @@ func runDismiss(fs *flag.FlagSet, args []string) (bool, error) {
 
 func runConfig(fs *flag.FlagSet, args []string) (bool, error) {
 	list := fs.Bool("checks", false, "list the checks with their settings in this repository and descriptions instead")
-	configPath := configFlag(fs)
+	configs := configFlag(fs)
 	rest, err := parse(fs, args)
 	if err != nil {
 		return false, err
@@ -318,13 +330,13 @@ func runConfig(fs *flag.FlagSet, args []string) (bool, error) {
 		return false, errors.New("config takes no arguments")
 	}
 	if !*list {
-		if *configPath != "" {
+		if len(*configs) > 0 {
 			return false, errors.New("config prints the defaults: use -config only with -checks")
 		}
 		_, err := os.Stdout.Write(defaultConfig)
 		return true, err
 	}
-	cfg, err := load(*configPath, repoRoot("."))
+	cfg, err := load(*configs, repoRoot("."))
 	if err != nil {
 		return false, err
 	}

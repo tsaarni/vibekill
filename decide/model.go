@@ -21,7 +21,7 @@ type Model func(ctx context.Context, q Question, text string) (Answer, error)
 
 // Answer is the answer of a Model. With ErrRefused, only Tokens can be set.
 type Answer struct {
-	// Probability is the probability that the statement is true.
+	// Probability is how likely the statement is true, from 0 to 1.
 	Probability float64
 	// Tokens is the number of input tokens that the provider counted, or 0 if it
 	// did not say.
@@ -35,6 +35,9 @@ var ErrRateLimit = errors.New("the rate limit of the model is reached")
 // ErrRefused is the error of a Model when the provider does not answer
 // questions about the text, such as when a safety filter blocks it.
 var ErrRefused = errors.New("the model refused to answer")
+
+// textError is an error about one text, which other requests may not have.
+type textError struct{ error }
 
 // Provider adapts the API of one provider. It says what a request contains
 // and how to read an answer, and Model does the rest.
@@ -53,32 +56,34 @@ type Provider struct {
 	url string
 	// setKey adds the API key to the headers of a request.
 	setKey func(h http.Header, key string)
-	// request returns the body of the request that asks q about text, which
-	// is sent as JSON.
+	// request returns the body of the request that asks q about text, which is
+	// sent as JSON.
 	request func(q Question, text string) any
 	// answer reads the body of a response with any HTTP status.
 	answer func(body []byte) response
-	// tokens estimates the tokens of a request with this many bytes of
-	// question and code.
+	// tokens estimates the tokens of a request with this many bytes of question
+	// and code.
 	tokens func(bytes int) int
 }
 
-// Estimate returns about how many input tokens it takes to ask about the cases.
+// Estimate returns about how many input tokens Ask takes for the cases.
 func (p Provider) Estimate(cases []Case) int {
 	total := 0
 	for _, c := range cases {
 		q := c.Question
-		total += p.tokens(len(q.Statement) + len(q.TrueWhen) + len(q.FalseWhen) + len(c.Text))
+		total += p.tokens(len(c.Text) + len(q.Statement) + len(q.TrueWhen) + len(q.FalseWhen))
 	}
 	return total
 }
 
 // response is what the body of a response says. The zero value says nothing.
 type response struct {
-	// probability is nil if the response has none.
+	// probability is the answer, or nil if there is none.
 	probability *float64
 	// refused is whether the provider does not answer about the text.
 	refused bool
+	// badKey is whether the provider does not accept the API key.
+	badKey bool
 	// message is the error message, if there is one.
 	message string
 	tokens  int
@@ -166,11 +171,14 @@ func (s sender) send(ctx context.Context, body []byte) (Answer, time.Duration, e
 		if resp.StatusCode >= 500 {
 			return Answer{}, s.wait, err
 		}
+		if resp.StatusCode == http.StatusBadRequest && !r.badKey {
+			err = textError{err}
+		}
 		return Answer{}, 0, err
 	case r.probability == nil:
-		return Answer{}, 0, fmt.Errorf("the answer of %s has no probability", s.provider.Name)
+		return Answer{}, 0, textError{fmt.Errorf("the answer of %s has no probability", s.provider.Name)}
 	}
-	return Answer{*r.probability, r.tokens}, 0, nil
+	return Answer{Probability: *r.probability, Tokens: r.tokens}, 0, nil
 }
 
 // retryAfter returns the wait that the server asks for in seconds, up to

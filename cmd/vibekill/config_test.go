@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/tsaarni/vibekill"
-	"github.com/tsaarni/vibekill/decide"
 	"github.com/tsaarni/vibekill/lang/golang"
 )
 
@@ -21,7 +20,7 @@ func loadYAML(t *testing.T, text string) (*config, error) {
 	if err := os.WriteFile(name, []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return load(name, ".")
+	return load([]string{name}, ".")
 }
 
 // TestOverrides checks the findings of testdata/example, with net/flow.go
@@ -153,7 +152,7 @@ func TestLoadFromRoot(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, ".vibekill.yaml"), []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := load("", root)
+	cfg, err := load(nil, root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,35 +202,28 @@ func TestCheckNames(t *testing.T) {
 	}
 }
 
-// TestQuestions checks how the questions section changes the questions that
-// decide asks, and that the checks accept a config file with it.
+// TestQuestions checks how the questions section is read, and that the checks
+// accept a config file with it.
 func TestQuestions(t *testing.T) {
 	const own = "\n  decide/own:\n    view: comment\n    statement: S\n    message: M\n"
 	tests := []struct {
 		name string
 		yaml string
-		// want holds the name, cutoff and statement of each question that is
-		// not as built in, or the end of the error.
+		// want holds the name, cutoff and statement of each question, or the
+		// end of the error.
 		want string
 	}{
-		{"none", "", "decide/hidden-error, decide/unneeded-comment, decide/weak-test"},
-		{"added", "questions:" + own, "decide/hidden-error, decide/own 0.8 S, decide/unneeded-comment, decide/weak-test"},
-		{"turned off", "questions:\n  decide/unneeded-comment: off", "decide/hidden-error, decide/weak-test"},
-		{"replaced", "questions:" + strings.Replace(own, "own", "unneeded-comment", 1), "decide/hidden-error, decide/unneeded-comment 0.8 S, decide/weak-test"},
-		{"cutoff", "questions:" + own + "    cutoff: 0", "decide/hidden-error, decide/own 0 S, decide/unneeded-comment, decide/weak-test"},
-		{"off for an unknown name", "questions:\n  decide/unneded-comment: off", "decide/unneded-comment: there is no built-in question with this name to turn off"},
-		{"not off", "questions:\n  decide/unneeded-comment: hint", `question is "hint": write its fields, or off`},
+		{"none", "", ""},
+		{"empty", "questions:", ""},
+		{"two", "questions:" + own + strings.Replace(own, "own", "a", 1)[1:], "decide/a 0.8 S, decide/own 0.8 S"},
+		{"cutoff", "questions:" + own + "    cutoff: 0", "decide/own 0 S"},
 		{"no prefix", "questions:" + strings.Replace(own, "decide/", "", 1), "own: the name of a question starts with decide/"},
 		{"unknown view", "questions:" + strings.Replace(own, "comment", "file", 1), `decide/own: unknown view "file": use comment, function, test`},
 		{"exported in a view without it", "questions:" + strings.Replace(own, "comment", "test", 1) + "    exported: true", "decide/own: the view test does not support the field exported"},
-		{"unknown field", "questions:" + own + "    langs: [go]", "line 6: field langs not found in type decide.fields"},
+		{"unknown field", "questions:" + own + "    langs: [go]", "line 6: field langs not found in type decide.Question"},
 		{"no statement", "questions:" + strings.Replace(own, "S", `""`, 1), "decide/own: a question needs a statement"},
 		{"no message", "questions:" + strings.Replace(own, "M", `""`, 1), "decide/own: a question needs a message"},
 		{"cutoff over 1", "questions:" + own + "    cutoff: 70", "decide/own: cutoff 70 is not from 0 to 1"},
-	}
-	builtin, err := decide.Questions(nil)
-	if err != nil {
-		t.Fatal(err)
 	}
 	for _, tt := range tests {
 		cfg, err := loadYAML(t, tt.yaml)
@@ -248,14 +240,45 @@ func TestQuestions(t *testing.T) {
 		}
 		var got []string
 		for _, q := range questions {
-			if slices.ContainsFunc(builtin, func(b decide.Question) bool { return b.Name == q.Name && b.Statement == q.Statement }) {
-				got = append(got, q.Name)
-			} else {
-				got = append(got, fmt.Sprintf("%s %v %s", q.Name, *q.Cutoff, q.Statement))
-			}
+			got = append(got, fmt.Sprintf("%s %v %s", q.Name, *q.Cutoff, q.Statement))
 		}
 		if got := strings.Join(got, ", "); got != tt.want {
 			t.Errorf("%s: got %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
+// TestLibrary checks that each file of the question library can be asked, says
+// what it reports, and is in the table of its README.
+func TestLibrary(t *testing.T) {
+	files, err := filepath.Glob("../../decide/questions/*.yaml")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("got %d files, error %v", len(files), err)
+	}
+	readme, err := os.ReadFile("../../decide/questions/README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range files {
+		cfg, err := load([]string{name}, ".")
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		questions, err := cfg.questions()
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		base := filepath.Base(name)
+		if want := "decide/" + strings.TrimSuffix(base, ".yaml"); len(questions) != 1 || questions[0].Name != want {
+			t.Errorf("%s: want only the question %s", base, want)
+		}
+		if data, _ := os.ReadFile(name); !strings.HasPrefix(string(data), "# ") {
+			t.Errorf("%s: the first line is not a comment that says what the question reports", base)
+		}
+		if !strings.Contains(string(readme), "]("+base+")") {
+			t.Errorf("%s is not in decide/questions/README.md", base)
 		}
 	}
 }

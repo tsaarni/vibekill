@@ -11,6 +11,9 @@ import (
 
 const geminiModel = "gemini-decision-2"
 
+// geminiKey names the question in a request and its answer in the response.
+const geminiKey = "q0"
+
 // Gemini is the provider of the model Gemini Decision 2.
 var Gemini = Provider{
 	Name:      "Gemini",
@@ -21,12 +24,10 @@ var Gemini = Provider{
 	setKey:    func(h http.Header, key string) { h.Set("x-goog-api-key", key) },
 	request:   newGeminiRequest,
 	answer:    geminiAnswer,
-	// This was within 11% of the real number for most of the questions in the
-	// tests. Each request has some tokens of its own.
+	// This was within 10% of the real number for whole repositories.
 	tokens: func(bytes int) int { return bytes/3 + 40 },
 }
 
-// geminiRequest is the body of a request with one question, named q.
 type geminiRequest struct {
 	Model     string                    `json:"model"`
 	Input     string                    `json:"input"`
@@ -49,11 +50,7 @@ func newGeminiRequest(q Question, text string) any {
 	if q.TrueWhen != "" || q.FalseWhen != "" {
 		question.Criteria = &geminiCriteria{q.TrueWhen, q.FalseWhen}
 	}
-	return geminiRequest{
-		Model:     geminiModel,
-		Input:     text,
-		Questions: map[string]geminiQuestion{"q": question},
-	}
+	return geminiRequest{Model: geminiModel, Input: text, Questions: map[string]geminiQuestion{geminiKey: question}}
 }
 
 // geminiRefusals holds the error codes of a request that a filter blocked.
@@ -79,14 +76,22 @@ func geminiAnswer(body []byte) response {
 			// Code is a word or a number.
 			Code    any    `json:"code"`
 			Message string `json:"message"`
+			Details []struct {
+				Reason string `json:"reason"`
+			} `json:"details"`
 		} `json:"error"`
 	}
 	if err := json.Unmarshal(body, &r); err != nil {
 		return response{}
 	}
+	badKey := false
+	for _, d := range r.Error.Details {
+		badKey = badKey || d.Reason == "API_KEY_INVALID"
+	}
 	return response{
-		probability: r.Answers["q"].Noul,
+		probability: r.Answers[geminiKey].Noul,
 		refused:     r.Feedback.BlockReason != "" || slices.Contains(geminiRefusals, r.Error.Code),
+		badKey:      badKey,
 		message:     r.Error.Message,
 		tokens:      r.Usage.Tokens,
 	}

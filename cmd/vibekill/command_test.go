@@ -14,8 +14,11 @@ func TestCommands(t *testing.T) {
 	dir := t.TempDir()
 	for name, text := range map[string]string{
 		".vibekill.yaml": "settings:\n  dependency/rule:\n    imports:\n      .:\n        web: [log]\n        log: []\n",
+		"r.yaml":         "questions:\n  decide/r:\n    view: function\n    statement: S\n    message: M\n",
+		"bad.yaml":       "questions:\n  decide/b:\n    view: function\n    statement: S\n",
 		"web/web.ts":     "import { log } from '../log/log';\nexport const web = log;\n",
 		"log/log.ts":     "export const log = 1;\n",
+		"q.yaml":         "questions:\n  decide/q:\n    view: function\n    statement: S\n    message: M\n",
 	} {
 		path := filepath.Join(dir, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -43,9 +46,16 @@ func TestCommands(t *testing.T) {
 		{"dismiss -list", "yes"},
 		{"check -only dependency/rule", "yes"},
 		{"check -only x", "-only: x is unknown or turned off; vibekill config -checks lists the checks"},
-		{"decide", "decide needs an API key for Gemini: set GEMINI_API_KEY"},
-		{"decide -dry-run", "yes"},
-		{"decide -dry-run -skip x", "-skip: x is unknown or turned off; the questions are decide/hidden-error, decide/unneeded-comment, decide/weak-test"},
+		{"decide", "yes"}, // The project has no questions.
+		{"decide -config q.yaml", "decide needs an API key for Gemini: set GEMINI_API_KEY"},
+		{"decide -dry-run -config q.yaml", "yes"},
+		{"decide -dry-run -config q.yaml -skip x", "-skip: x is unknown or turned off; the questions are decide/q"},
+		{"decide -dry-run -config q.yaml -config r.yaml -only q,r", "yes"},
+		{"decide -dry-run -config q.yaml -config bad.yaml", "bad.yaml: decide/b: a question needs a message"},
+		{"decide -dry-run -view function -ask S", "yes"},
+		{"decide -dry-run -view file -ask S", `unknown view "file": use comment, function, test`},
+		{"decide -dry-run -view function", "-view and -ask go together, such as -view function -ask \"The function has a side effect that its name does not say.\""},
+		{"decide -dry-run -view function -ask S -config q.yaml", "-ask asks one question, so it does not go with -config, -only or -skip"},
 		{"config", "yes"},
 		{"config -checks", "yes"},
 	} {

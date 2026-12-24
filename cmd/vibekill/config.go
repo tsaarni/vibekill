@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -41,10 +42,8 @@ type config struct {
 	// method. The checks do not use it.
 	Questions yaml.Node `yaml:"questions"`
 
-	// overlays holds the defaults and the config file, decoded in order.
-	overlays [][]byte
-	// name is the config file as the user would write it, for errors.
-	name string
+	// overlays holds the defaults and the config files, decoded in order.
+	overlays []overlayFile
 	// root is the repository root, which paths in settings are relative to.
 	root string
 	// disabled holds the checks that -only and -skip turn off everywhere.
@@ -53,6 +52,12 @@ type config struct {
 	cache map[string]*config
 	// on holds the enabled checks, which dirChecks makes once.
 	on []vibekill.Check
+}
+
+// overlayFile is a config file. Its name is as the user would write it.
+type overlayFile struct {
+	name string
+	data []byte
 }
 
 // settings holds the check settings of each package, side by side in YAML.
@@ -192,60 +197,63 @@ func decodeOverlay(v any, data []byte) error {
 	return nil
 }
 
-// load reads the config file at path over the defaults. Without path it reads
-// .vibekill.yaml at root, if there is one.
-func load(path, root string) (*config, error) {
-	cfg := &config{overlays: [][]byte{defaultConfig}, root: root, cache: map[string]*config{}}
-	name := path
-	if name == "" {
-		name = filepath.Join(root, ".vibekill.yaml")
+// load reads the config files at paths over the defaults, where a later file
+// changes the entries of an earlier one. Without paths it reads .vibekill.yaml
+// at root, if there is one.
+func load(paths []string, root string) (*config, error) {
+	cfg := &config{overlays: []overlayFile{{"default.yaml", defaultConfig}}, root: root, cache: map[string]*config{}}
+	for _, name := range paths {
+		data, err := os.ReadFile(name)
+		if err != nil {
+			return nil, err
+		}
+		cfg.overlays = append(cfg.overlays, overlayFile{name, data})
 	}
-	data, err := os.ReadFile(name)
-	switch {
-	case err == nil:
-		cfg.overlays = append(cfg.overlays, data)
-	case path != "" || !errors.Is(err, fs.ErrNotExist):
-		return nil, err
-	}
-	if path == "" {
-		name = fromWorkDir(name)
-	}
-	cfg.name = name
-	for _, data := range cfg.overlays {
-		if err := decodeOverlay(cfg, data); err != nil {
-			return nil, fmt.Errorf("%s: %w", name, err)
+	if len(paths) == 0 {
+		name := filepath.Join(root, ".vibekill.yaml")
+		data, err := os.ReadFile(name)
+		if err == nil {
+			cfg.overlays = append(cfg.overlays, overlayFile{fromWorkDir(name), data})
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
 		}
 	}
-	rules := cfg.Settings.Deps.Imports
-	for i := range rules {
-		at := &rules[i].At
-		at.Start.File, at.End.File = name, name
-	}
-	if err := deps.Rules(rules).Validate(); err != nil {
-		return nil, fmt.Errorf("%s: %w", name, err)
+	for _, o := range cfg.overlays {
+		if err := decodeOverlay(cfg, o.data); err != nil {
+			return nil, fmt.Errorf("%s: %w", o.name, err)
+		}
+		rules := cfg.Settings.Deps.Imports
+		for i := range rules {
+			// The rules of an earlier file have its name already.
+			if at := &rules[i].At; at.Start.File == "" {
+				at.Start.File, at.End.File = o.name, o.name
+			}
+		}
+		if err := deps.Rules(rules).Validate(); err != nil {
+			return nil, fmt.Errorf("%s: %w", o.name, err)
+		}
 	}
 	return cfg, nil
 }
 
-// questions returns the questions that decide asks: the built-in ones with the
-// questions section of the config file over them.
 func (c *config) questions() ([]decide.Question, error) {
-	project := map[string]decide.Question{}
-	for _, data := range c.overlays {
+	byName := map[string]decide.Question{}
+	for _, o := range c.overlays {
 		// Rest takes the other sections, which load has checked.
-		file := struct {
+		var file struct {
 			Questions map[string]decide.Question `yaml:"questions"`
 			Rest      map[string]yaml.Node       `yaml:",inline"`
-		}{Questions: project}
-		if err := decodeOverlay(&file, data); err != nil {
-			return nil, fmt.Errorf("%s: %w", c.name, err)
 		}
+		err := decodeOverlay(&file, o.data)
+		if err == nil {
+			_, err = decide.Questions(file.Questions)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", o.name, err)
+		}
+		maps.Copy(byName, file.Questions)
 	}
-	questions, err := decide.Questions(project)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", c.name, err)
-	}
-	return questions, nil
+	return decide.Questions(byName)
 }
 
 // importRules is the import rules in the order of the config file.
@@ -352,8 +360,8 @@ func (c *config) with(idx []int) *config {
 		return r
 	}
 	r := &config{root: c.root}
-	for _, data := range c.overlays {
-		_ = decodeOverlay(r, data)
+	for _, o := range c.overlays {
+		_ = decodeOverlay(r, o.data)
 	}
 	for _, i := range idx {
 		_ = decodeOverlay(&overlay{&r.Checks, &r.Settings}, c.Overrides[i].body)

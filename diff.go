@@ -3,6 +3,7 @@ package vibekill
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"path"
 	"path/filepath"
@@ -33,6 +34,10 @@ type Changed struct {
 func ChangedSince(base string) (*Changed, error) {
 	mergeBase, err := git.Run("merge-base", base, "HEAD")
 	if err != nil {
+		commits, listErr := git.Run("rev-list", "--all", "--max-count=1")
+		if listErr == nil && len(commits) == 0 {
+			err = errors.New("the repository has no commits to compare with")
+		}
 		return nil, err
 	}
 	return ChangedFrom(strings.TrimSpace(string(mergeBase)))

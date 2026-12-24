@@ -60,7 +60,7 @@ The flags of each command are shown by `vibekill <command> -h`.
 
 ### Configuration
 
-The default configuration is in [default.yaml](cmd/vibekill/default.yaml), and it is also printed by `vibekill config`. Single entries can be changed in a `.vibekill.yaml` file at the repository root, and the defaults are used for everything else. Another file can be given with `-config`. The names of the checks are listed by `vibekill config -checks`.
+The default configuration is in [default.yaml](cmd/vibekill/default.yaml), and it is also printed by `vibekill config`. Single entries can be changed in a `.vibekill.yaml` file at the repository root, and the defaults are used for everything else. Other files can be given with `-config`, which can be repeated. A later file changes the entries of an earlier one. The names of the checks are listed by `vibekill config -checks`.
 
 ```yaml
 checks:
@@ -122,7 +122,7 @@ settings:
   dependency/rule:
     imports:
       .:
-        cmd/vibekill: [., check, lang, internal/git]
+        cmd/vibekill: [., check, decide, lang, internal/git]
         # Each language can be added or removed alone. What they share is in
         # lang/internal/treesitter.
         lang/*: [., lang/internal/treesitter]
@@ -130,6 +130,8 @@ settings:
         # Each check reads only the shared model, so it can be turned off alone.
         check/*: [.]
         check/deps: [..., internal/git]
+        # The questions are independent of the checks.
+        decide: [.]
         .: [internal/git]
         internal/git: []
 ```
@@ -165,26 +167,26 @@ and any other is one level above the highest one it depends on. Directories in a
 Each dependency shows the number of files that import it and the names they use, the most used first.
 Each external library shows how many directories use it, and which.
 
-[go] 13 directories
+[go] 14 directories
 
 level 4
   cmd/vibekill
-    -> .                 5 files  Check, Finding, Result, Language, Changed and 6 more
-    -> check/api         1 file   Checks
+    -> .                         7 files   Check, Finding, Result, ChangedSince, Language and 6 more
+    -> check/api                 1 file    Checks
     ...
 level 2
   check/deps
-    -> .                 4 files  Pass, Check, Ref, Changed, File and 3 more
-    -> internal/git      1 file   Run
+    -> .                         5 files   Pass, Check, File, Ref, Changed and 5 more
+    -> internal/git              1 file    Run
     ...
 level 0
   internal/git
 
 external libraries, with the directories that use them
-  github.com/bmatcuk/doublestar/v4   1/13   cmd/vibekill
-  github.com/odvcencio/gotreesitter  4/13   lang/golang, lang/internal/treesitter, lang/java, lang/typescript
-  go.yaml.in/yaml/v3                 1/13   cmd/vibekill
-  std                                13/13  all
+  github.com/bmatcuk/doublestar/v4   1/14   cmd/vibekill
+  github.com/odvcencio/gotreesitter  4/14   lang/golang, lang/internal/treesitter, lang/java, lang/typescript
+  go.yaml.in/yaml/v3                 1/14   cmd/vibekill
+  std                                14/14  all
 ```
 
 When a directory is given, the output is limited to what is imported by that directory and its subdirectories, and to the directories that import it:
@@ -194,14 +196,14 @@ $ vibekill deps check/deps
 [go] check/deps
 
 imports
-  .             4 files  Pass, Check, File, Ref, Changed and 5 more
+  .             5 files  Pass, Check, File, Ref, Changed and 5 more
   internal/git  1 file   Run
 
 imported by
-  cmd/vibekill  3 files  Rules, Checks, Intro, Print, Rule
+  cmd/vibekill  3 files  Rules, Checks, Dirs, Intro, Print and 1 more
 
 external libraries
-  std           4 files
+  std           5 files
 ```
 
 The import rules for an existing project can be written in these steps:
@@ -237,6 +239,18 @@ net/addr.go:6:1: addrPort looks like Flow at net/flow.go:8 (1.00, both call .Unm
 
 Some problems depend on the meaning of the code, such as a comment that only repeats the function below it. `vibekill decide` asks a decision model about them. It is separate from `vibekill check`, which does not use a model.
 
+It asks only the questions that the project has in the `questions` section of `.vibekill.yaml`. There are none by default. A question is a statement that is true when the code has the problem:
+
+```yaml
+questions:
+  decide/full-sentences:
+    view: comment
+    statement: "The comment above the function breaks this rule: Write each comment as a full sentence with a subject and a verb."
+    message: "write the comment as a full sentence"
+```
+
+The directory [questions](decide/questions) has questions that can be copied from, such as `decide/unneeded-comment`. With that one in the file, a run looks like this:
+
 ```sh
 export GEMINI_API_KEY=...
 vibekill decide -diff
@@ -249,32 +263,16 @@ model: gemini-decision-2
 requests: 2
 hints: 1
 input tokens: 700
-cost: $0.0001 ($0.10 per 1M input tokens, paid tier)
+cost: under $0.0001 ($0.10 per 1M input tokens, paid tier)
 ```
 
 The code is sent to Google. With a key of the free tier, Google may use it to improve its products. The number of requests and their estimated cost are shown by `vibekill decide -diff -dry-run`, which sends nothing and needs no key. With `-v`, it also prints the questions and the code that would be sent. After a run, the tokens are those that Google counted, and the price is calculated from them. A key of the free tier costs nothing.
 
 - With `-diff`, only code with changed lines is sent. It is compared with `HEAD`, also after `vibekill check -mark`. The changes of a whole branch are selected with `-diff=main`.
-- With `-only`, only the named questions are asked, such as `vibekill decide -only weak-test,hidden-error`. With `-skip`, they are skipped. Each question is a separate request for each piece of code, so this also costs less.
+- With `-only`, only the named questions are asked, such as `vibekill decide -only full-sentences`. With `-skip`, they are skipped.
+- Each question about each piece of code is a request of its own, so the cost grows with the number of questions. The answer to a question does not depend on the other questions.
 - The findings are hints, so the exit code is 0. It is 2 if the key is missing or a request fails, and then no hints are printed. Code that the model refuses to answer about is skipped with a warning.
 - The hints cannot be hidden with `vibekill dismiss`.
-
-| Question | What is reported |
-|---|---|
-| `decide/unneeded-comment` | A comment above a function that is not exported, if the function is as easy to understand without it. |
-| `decide/weak-test` | A test that would still pass if the behaviour in its name were broken. |
-| `decide/hidden-error` | A function that hides a failure from its caller. |
-
-The current wording of these questions has not been measured on labelled code. A project can add its own questions in `.vibekill.yaml`, or turn off a built-in one:
-
-```yaml
-questions:
-  decide/unneeded-comment: off
-  decide/full-sentences:
-    view: comment
-    statement: "The comment above the function breaks this rule: Write each comment as a full sentence with a subject and a verb."
-    message: "write the comment as a full sentence"
-```
 
 | Field | Meaning |
 |---|---|
@@ -285,7 +283,23 @@ questions:
 | `true-when`, `false-when` | Optional. Descriptions of code for which the statement is true or false. |
 | `cutoff` | Optional. The lowest probability that gives a hint, from 0 to 1. The default is 0.8. |
 
-The probabilities are listed by `vibekill decide -v`, which helps to choose the cutoff. A question with the name of a built-in one replaces it.
+The probabilities are listed by `vibekill decide -v`, which helps to choose the cutoff.
+
+#### Asking once
+
+A question can be asked once, for example to review a directory, without adding it to the project. `-config` takes a file with a `questions` section, such as one saved from [questions](decide/questions). It can be repeated to ask the questions of several files. The questions of the project are then not asked:
+
+```sh
+vibekill decide -config hidden-error.yaml -config weak-test.yaml internal/
+```
+
+A new question can be tried on the command line:
+
+```sh
+vibekill decide -view function -ask "The function changes a value that its name says it only reads." internal/
+```
+
+It has no cutoff, so the code with a probability of at least 0.5 is listed, with the highest first. The question is then printed in the format of `.vibekill.yaml`, to be copied if it was useful.
 
 ## Checks
 

@@ -1,14 +1,12 @@
-// This file defines the decide command and prints its hints.
+// This file defines the decide command and finds the questions that it asks.
 
 package main
 
 import (
 	"cmp"
-	"context"
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"os"
 	"slices"
 	"strings"
@@ -20,38 +18,32 @@ import (
 // provider is the provider of the model that decide asks.
 var provider = decide.Gemini
 
+// library is where questions are that a project can copy.
+const library = "https://github.com/tsaarni/vibekill/tree/main/decide/questions"
+
 func runDecide(fs *flag.FlagSet, args []string) (bool, error) {
 	var diff diffFlag
 	fs.Var(&diff, "diff", "ask only about code with lines changed since HEAD, also if there is a mark; -diff=REV asks about the changes since the merge base of REV and HEAD, such as -diff=main for the branch")
-	sel := selectionFlags(fs, "questions")
+	src := sourceFlags(fs)
 	verbose := fs.Bool("v", false, "also list all code that was asked about, by score; with -dry-run, print the questions and the code")
 	dryRun := fs.Bool("dry-run", false, "print the number of requests and about what they cost, without sending them; this needs no API key")
-	langs, configPath := langFlag(fs), configFlag(fs)
+	langs := langFlag(fs)
 	dirs, err := parse(fs, args)
 	if err != nil {
 		return false, err
+	}
+	questions, err := src.questions()
+	if err != nil {
+		return false, err
+	}
+	if len(questions) == 0 {
+		fmt.Printf("No questions to ask, so nothing was sent. Write them under questions: in .vibekill.yaml, or copy them from\n%s\n", library)
+		return true, nil
 	}
 	key := strings.TrimSpace(os.Getenv(provider.KeyVar))
 	if key == "" && !*dryRun {
 		return false, fmt.Errorf("decide needs an API key for %s: set %s", provider.Name, provider.KeyVar)
 	}
-	cfg, err := load(*configPath, repoRoot("."))
-	if err != nil {
-		return false, err
-	}
-	questions, err := cfg.questions()
-	if err != nil {
-		return false, err
-	}
-	var on []string
-	for _, q := range questions {
-		on = append(on, q.Name)
-	}
-	off, err := sel.off(on)
-	if err != nil {
-		return false, fmt.Errorf("%w; the questions are %s", err, strings.Join(on, ", "))
-	}
-	questions = slices.DeleteFunc(questions, func(q decide.Question) bool { return slices.Contains(off, q.Name) })
 	selected, err := selectLangs(allLangs(), *langs)
 	if err != nil {
 		return false, err
@@ -74,98 +66,49 @@ func runDecide(fs *flag.FlagSet, args []string) (bool, error) {
 	return true, ask(os.Stdout, os.Stderr, provider.Model(key), questions, cases, *verbose)
 }
 
-// ask gets the scores of the cases from m and prints the hints. If a request
-// fails, it prints nothing and returns an error. Code that the model refuses to
-// answer about is only a warning on warnings, because every run would fail.
-func ask(w, warnings io.Writer, m decide.Model, questions []decide.Question, cases []decide.Case, verbose bool) error {
-	err := decide.Ask(context.Background(), m, cases)
-	if errors.Is(err, decide.ErrRateLimit) {
-		return fmt.Errorf("%w; ask about less code with -diff, or try again later", err)
+// source holds the flags that say which questions to ask.
+type source struct {
+	config    files
+	view, ask string
+	sel       *selection
+}
+
+func sourceFlags(fs *flag.FlagSet) *source {
+	s := source{sel: selectionFlags(fs, "questions")}
+	fs.Var(&s.config, "config", "YAML `file` with the questions to ask, such as one of the library; can be repeated (default .vibekill.yaml at the repository root)")
+	fs.StringVar(&s.view, "view", "", "the `view` of the question of -ask: comment, function or test")
+	fs.StringVar(&s.ask, "ask", "", "ask once whether this `text` is true, in place of the questions of the project, and list the code by score")
+	return &s
+}
+
+// questions returns the question of -ask, or those of the config files without
+// the ones that -only and -skip leave out.
+func (s *source) questions() ([]decide.Question, error) {
+	if s.view != "" || s.ask != "" {
+		if len(s.config) > 0 || *s.sel != (selection{}) {
+			return nil, errors.New("-ask asks one question, so it does not go with -config, -only or -skip")
+		}
+		if s.view == "" || s.ask == "" {
+			return nil, errors.New("-view and -ask go together, such as -view function -ask \"The function has a side effect that its name does not say.\"")
+		}
+		q, err := decide.Once(s.view, s.ask)
+		return []decide.Question{q}, err
 	}
+	cfg, err := load(s.config, repoRoot("."))
 	if err != nil {
-		return err
+		return nil, err
 	}
-	hints, refused, tokens := 0, 0, 0
-	for _, c := range cases {
-		tokens += c.Tokens
-		if c.Refused {
-			refused++
-			fmt.Fprintf(warnings, "warning: %s: the model refused to answer about %s (%s)\n", c.Pos, c.Name, c.Question.Name)
-		}
-		if c.Hint() {
-			hints++
-			printFinding(w, "hint", vibekill.Finding{Pos: c.Pos, Check: c.Question.Name, Msg: c.Question.Message})
-		}
+	questions, err := cfg.questions()
+	if err != nil {
+		return nil, err
 	}
-	if verbose {
-		printScores(w, questions, cases)
-	}
-	if hints > 0 || verbose {
-		fmt.Fprintln(w)
-	}
-	fmt.Fprintf(w, "model: %s\nrequests: %d\n", provider.ModelName, len(cases))
-	if refused > 0 {
-		fmt.Fprintf(w, "refused: %d\n", refused)
-	}
-	fmt.Fprintf(w, "hints: %d\ninput tokens: %d\ncost: %s\n", hints, tokens, cost(tokens))
-	return nil
-}
-
-// cost formats the price of input tokens. The free tier costs nothing, but the
-// provider does not say which tier a key is in.
-func cost(tokens int) string {
-	return fmt.Sprintf("$%.4f ($%.2f per 1M input tokens, paid tier)", float64(tokens)*provider.Price/1e6, provider.Price)
-}
-
-func printScores(w io.Writer, questions []decide.Question, cases []decide.Case) {
+	var on []string
 	for _, q := range questions {
-		of := casesOf(q, cases)
-		slices.SortStableFunc(of, func(a, b decide.Case) int { return cmp.Compare(b.Score, a.Score) })
-		fmt.Fprintf(w, "\n%s: %d %s, cutoff %v\n", q.Name, len(of), plural(len(of), "request"), *q.Cutoff)
-		for _, c := range of {
-			score := fmt.Sprintf("%.2f", c.Score)
-			if c.Refused {
-				score = "none"
-			}
-			fmt.Fprintf(w, "  %s  %s: %s\n", score, c.Pos, c.Name)
-		}
+		on = append(on, q.Name)
 	}
-}
-
-// printRequests prints how many requests each question would take and what they
-// would cost. With verbose, it also prints the questions and the code.
-func printRequests(w io.Writer, questions []decide.Question, cases []decide.Case, verbose bool) {
-	for _, q := range questions {
-		of := casesOf(q, cases)
-		fmt.Fprintf(w, "%s: %d %s\n", q.Name, len(of), plural(len(of), "request"))
-		if !verbose {
-			continue
-		}
-		fmt.Fprintf(w, "statement: %s\n", q.Statement)
-		if q.TrueWhen != "" {
-			fmt.Fprintf(w, "true-when: %s\n", q.TrueWhen)
-		}
-		if q.FalseWhen != "" {
-			fmt.Fprintf(w, "false-when: %s\n", q.FalseWhen)
-		}
-		for _, c := range of {
-			fmt.Fprintf(w, "\n%s: %s\n%s\n", c.Pos, c.Name, c.Text)
-		}
-		fmt.Fprintln(w)
+	off, err := s.sel.off(on)
+	if err != nil {
+		return nil, fmt.Errorf("%w; the questions are %s", err, cmp.Or(strings.Join(on, ", "), "none"))
 	}
-	if !verbose && len(questions) > 0 {
-		fmt.Fprintln(w)
-	}
-	tokens := provider.Estimate(cases)
-	fmt.Fprintf(w, "model: %s\nrequests: %d (not sent)\ninput tokens: %d (estimate)\ncost: %s\n", provider.ModelName, len(cases), tokens, cost(tokens))
-}
-
-func casesOf(q decide.Question, cases []decide.Case) []decide.Case {
-	var out []decide.Case
-	for _, c := range cases {
-		if c.Question.Name == q.Name {
-			out = append(out, c)
-		}
-	}
-	return out
+	return slices.DeleteFunc(questions, func(q decide.Question) bool { return slices.Contains(off, q.Name) }), nil
 }
