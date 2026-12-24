@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"os"
 	"path/filepath"
 	"slices"
@@ -94,6 +95,25 @@ func TestSelection(t *testing.T) {
 		}
 		if got != tt.want {
 			t.Errorf("%+v: got %q, want %q", tt.sel, got, tt.want)
+		}
+	}
+}
+
+func TestDiffFlag(t *testing.T) {
+	for args, want := range map[string]diffFlag{
+		"":           {},
+		"-diff":      {set: true},
+		"-diff=main": {set: true, rev: "main"},
+		"-diff=true": {set: true},
+	} {
+		var d diffFlag
+		fs := flag.NewFlagSet("", flag.ContinueOnError)
+		fs.Var(&d, "diff", "")
+		if err := fs.Parse(strings.Fields(args)); err != nil {
+			t.Fatal(err)
+		}
+		if d != want {
+			t.Errorf("%q: got %+v, want %+v", args, d, want)
 		}
 	}
 }

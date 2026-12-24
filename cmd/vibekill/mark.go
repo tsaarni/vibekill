@@ -5,9 +5,9 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/tsaarni/vibekill/internal/git"
@@ -17,17 +17,25 @@ import (
 // keys of the findings it had. It is kept in the git directory, per worktree.
 const markFile = "vibekill-mark"
 
-// repoRoot returns the top of the git repository that dir is in, or the
-// current directory if dir is not in one.
-func repoRoot(dir string) string {
-	root, err := git.Line("-C", dir, "rev-parse", "--show-toplevel")
+// mark records the working tree and its findings as the session start.
+func (s scope) mark() error {
+	commit, err := snapshot()
 	if err != nil {
-		root, _ = os.Getwd()
+		return err
 	}
-	if real, err := filepath.EvalSymlinks(root); err == nil {
-		root = real
+	r, err := s.run(nil)
+	if err != nil {
+		return err
 	}
-	return root
+	var keys []string
+	for _, f := range r.Findings {
+		keys = append(keys, key(f, s.root))
+	}
+	if err := writeMark(commit, keys); err != nil {
+		return err
+	}
+	fmt.Printf("Marked the session start: %d %s now will not count as new with -diff.\n", len(keys), plural(len(keys), "finding"))
+	return nil
 }
 
 // snapshot returns a commit of the working tree without changing it, the

@@ -7,6 +7,7 @@ import (
 	"bytes"
 	_ "embed"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"io/fs"
@@ -21,6 +22,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/tsaarni/vibekill"
+	"github.com/tsaarni/vibekill/check/api"
 	"github.com/tsaarni/vibekill/check/comments"
 	"github.com/tsaarni/vibekill/check/deps"
 	"github.com/tsaarni/vibekill/check/patterns"
@@ -420,4 +422,35 @@ func enabled(checks []vibekill.Check, limits map[string]string) ([]vibekill.Chec
 		}
 	}
 	return out, nil
+}
+
+func allChecks(cfg *config) []vibekill.Check {
+	return slices.Concat(comments.Checks(cfg.Settings.Comments), patterns.Checks(cfg.Settings.Patterns), reuse.Checks(cfg.Settings.Reuse), api.Checks(), deps.Checks(deps.Rules(cfg.Settings.Deps.Imports), cfg.root), size.Checks(cfg.Settings.Size))
+}
+
+func runConfig(fs *flag.FlagSet, args []string) (bool, error) {
+	list := fs.Bool("checks", false, "list the checks with their settings in this repository and descriptions instead")
+	configs := configFlag(fs)
+	rest, err := parse(fs, args)
+	if err != nil {
+		return false, err
+	}
+	if len(rest) > 0 {
+		return false, errors.New("config takes no arguments")
+	}
+	if !*list {
+		if len(*configs) > 0 {
+			return false, errors.New("config prints the defaults: use -config only with -checks")
+		}
+		_, err := os.Stdout.Write(defaultConfig)
+		return true, err
+	}
+	cfg, err := load(*configs, repoRoot("."))
+	if err != nil {
+		return false, err
+	}
+	for _, c := range allChecks(cfg) {
+		fmt.Printf("%-28s %-6s %s\n", c.Name, cfg.Checks[c.Name], c.Doc)
+	}
+	return true, nil
 }

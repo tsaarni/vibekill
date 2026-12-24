@@ -171,7 +171,7 @@ Each external library shows how many directories use it, and which.
 
 level 4
   cmd/vibekill
-    -> .                         7 files   Check, Finding, Result, ChangedSince, Language and 6 more
+    -> .                         8 files   Check, Finding, Result, Language, Changed and 6 more
     -> check/api                 1 file    Checks
     ...
 level 2
@@ -200,7 +200,7 @@ imports
   internal/git  1 file   Run
 
 imported by
-  cmd/vibekill  3 files  Rules, Checks, Dirs, Intro, Print and 1 more
+  cmd/vibekill  2 files  Rules, Checks, Dirs, Intro, Print and 1 more
 
 external libraries
   std           5 files

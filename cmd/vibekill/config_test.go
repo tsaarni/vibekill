@@ -282,3 +282,13 @@ func TestLibrary(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadDefaultConfig(t *testing.T) {
+	cfg, err := load(nil, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := enabled(allChecks(cfg), cfg.Checks); err != nil {
+		t.Fatalf("default.yaml does not match registered checks: %v", err)
+	}
+}

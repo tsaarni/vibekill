@@ -82,3 +82,25 @@ func TestDismissals(t *testing.T) {
 		t.Errorf("%s left behind when empty: %v", dismissedFile, err)
 	}
 }
+
+// TestInRun checks that only the files of the run count, so that a run of a
+// part of the project keeps the dismissals of the rest.
+func TestInRun(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts, err := selectLangs(allLangs(), "ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := inRun([]string{filepath.Join(dir, "web")}, ts, []vibekill.Check{{Name: "comment/missing"}})
+	for file, want := range map[string]bool{"web/ui/a.ts": true, "web/a.go": false, "website/a.ts": false} {
+		if got := in("comment/missing", filepath.Join(dir, file)); got != want {
+			t.Errorf("%s in the run = %v, want %v", file, got, want)
+		}
+	}
+	if in("comment/repeats-code", filepath.Join(dir, "web/a.ts")) {
+		t.Error("a check that is not in the run counts")
+	}
+}

@@ -3,17 +3,11 @@
 package main
 
 import (
-	"bytes"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"slices"
 	"strings"
-
-	"github.com/tsaarni/vibekill"
-	"github.com/tsaarni/vibekill/check/deps"
 )
 
 // command is one command of vibekill, such as check.
@@ -99,6 +93,23 @@ func langFlag(fs *flag.FlagSet) *string {
 	return fs.String("lang", "", "comma-separated `languages` to read (default all)")
 }
 
+// diffFlag is -diff, which takes an optional revision: -diff or -diff=REV.
+type diffFlag struct {
+	set bool
+	rev string
+}
+
+func (d *diffFlag) String() string   { return d.rev }
+func (d *diffFlag) IsBoolFlag() bool { return true }
+
+func (d *diffFlag) Set(s string) error {
+	d.set, d.rev = s != "false", s
+	if s == "true" || s == "false" {
+		d.rev = ""
+	}
+	return nil
+}
+
 // selection holds the flags -only and -skip, which are lists of names
 // separated by commas. The zero value selects everything.
 type selection struct{ only, skip string }
@@ -143,205 +154,4 @@ func (s selection) off(on []string) ([]string, error) {
 		}
 	}
 	return off, nil
-}
-
-// newScope returns the scope of a run over dirs with the checks that sel
-// leaves on.
-func newScope(configs files, langs string, sel selection, dirs []string) (scope, error) {
-	s := scope{dirs: roots(dirs), root: repoRoot(".")}
-	var err error
-	if s.cfg, err = load(configs, s.root); err != nil {
-		return s, err
-	}
-	if s.checks, err = s.cfg.checks(); err != nil {
-		return s, err
-	}
-	var on []string
-	for _, c := range s.checks {
-		on = append(on, c.Name)
-	}
-	off, err := sel.off(on)
-	if err != nil {
-		return s, fmt.Errorf("%w; vibekill config -checks lists the checks", err)
-	}
-	s.cfg.disable(off)
-	s.checks = slices.DeleteFunc(s.checks, func(c vibekill.Check) bool { return slices.Contains(off, c.Name) })
-	s.langs, err = selectLangs(allLangs(), langs)
-	return s, err
-}
-
-func runCheck(fs *flag.FlagSet, args []string) (bool, error) {
-	var diff diffFlag
-	fs.Var(&diff, "diff", "check only lines changed since the mark (see -mark), or since HEAD without one; -diff=REV checks the changes since the merge base of REV and HEAD, such as -diff=main for the branch")
-	verbose := fs.Bool("v", false, "also list hints without -diff")
-	mark := fs.Bool("mark", false, "record the working tree and its findings as the session start for -diff, and exit")
-	sel := selectionFlags(fs, "checks")
-	langs, configs := langFlag(fs), configFlag(fs)
-	dirs, err := parse(fs, args)
-	if err != nil {
-		return false, err
-	}
-	s, err := newScope(*configs, *langs, *sel, dirs)
-	if err != nil {
-		return false, err
-	}
-	for _, dir := range s.dirs {
-		if _, err := os.Stat(dir); err != nil && diff.set && diff.rev == "" {
-			return false, fmt.Errorf("%w; to compare with a revision, write -diff=%s", err, dir)
-		}
-	}
-	if *mark {
-		return true, s.mark()
-	}
-	return s.check(diff, *verbose)
-}
-
-func runDeps(fs *flag.FlagSet, args []string) (bool, error) {
-	langs := langFlag(fs)
-	dirs, err := parse(fs, args)
-	if err != nil {
-		return false, err
-	}
-	if len(dirs) > 1 {
-		return false, errors.New("deps takes one directory")
-	}
-	selected, err := selectLangs(allLangs(), *langs)
-	if err != nil {
-		return false, err
-	}
-	root, dir := repoRoot("."), "."
-	if len(dirs) == 1 {
-		arg := roots(dirs)[0]
-		if _, err := os.Stat(arg); err != nil {
-			return false, err
-		}
-		root = repoRoot(arg)
-		if dir, err = repoDir(arg, root); err != nil {
-			return false, err
-		}
-	}
-	var out bytes.Buffer
-	r, err := vibekill.Run([]string{root}, selected, []vibekill.Check{deps.Print(&out, root, dir)}, nil)
-	if err != nil {
-		return false, err
-	}
-	warnSkipped(r.Skipped)
-	if out.Len() == 0 {
-		return false, fmt.Errorf("no supported source files in %s", dir)
-	}
-	if dir == "." {
-		fmt.Print(deps.Intro)
-	}
-	_, err = out.WriteTo(os.Stdout)
-	return true, err
-}
-
-func runExplain(fs *flag.FlagSet, args []string) (bool, error) {
-	configs := configFlag(fs)
-	args, err := parse(fs, args)
-	if err != nil {
-		return false, err
-	}
-	if len(args) != 1 && len(args) != 2 {
-		return false, errors.New("explain takes one or two directories")
-	}
-	root := repoRoot(".")
-	cfg, err := load(*configs, root)
-	if err != nil {
-		return false, err
-	}
-	rules := deps.Rules(cfg.Settings.Deps.Imports)
-	if len(rules) == 0 {
-		return false, errors.New("the configuration has no import rules, so any directory may import any other")
-	}
-	var dirs []string
-	for _, dir := range roots(args) {
-		rel, err := repoDir(dir, root)
-		if err != nil {
-			return false, err
-		}
-		if info, err := os.Stat(dir); err != nil || !info.IsDir() {
-			fmt.Fprintf(os.Stderr, "note: %s is not a directory now\n", dir)
-		}
-		dirs = append(dirs, rel)
-	}
-	if len(dirs) == 2 {
-		return rules.ExplainImport(os.Stdout, dirs[0], dirs[1])
-	}
-	seen := map[string]bool{}
-	r, err := vibekill.Run([]string{root}, allLangs(), []vibekill.Check{deps.Dirs(seen, root)}, nil)
-	if err != nil {
-		return false, err
-	}
-	warnSkipped(r.Skipped)
-	return true, rules.Explain(os.Stdout, seen, dirs[0])
-}
-
-// repoDir returns dir relative to the repository at root, or an error if it
-// is outside.
-func repoDir(dir, root string) (string, error) {
-	rel := relPath(dir, root)
-	if rel == ".." || strings.HasPrefix(rel, "../") {
-		return "", fmt.Errorf("%s is not in the repository %s", dir, root)
-	}
-	return rel, nil
-}
-
-func runDismiss(fs *flag.FlagSet, args []string) (bool, error) {
-	reason := fs.String("reason", "", "`why` the code is fine as it is")
-	list := fs.Bool("list", false, "list the dismissed hints at their positions, with the reasons, and exit")
-	prune := fs.Bool("prune", false, "remove the dismissals whose hint no longer occurs, and exit")
-	configs := configFlag(fs)
-	rest, err := parse(fs, args)
-	if err != nil {
-		return false, err
-	}
-	where := ""
-	switch {
-	case *list && *prune, (*list || *prune) && *reason != "":
-		return false, errors.New("use only one of -reason, -list and -prune")
-	case !*list && !*prune:
-		if len(rest) == 0 {
-			return false, errors.New("dismiss needs the hint as file:line:check, or -list or -prune")
-		}
-		where, rest = rest[0], rest[1:]
-	}
-	s, err := newScope(*configs, "", selection{}, rest)
-	if err != nil {
-		return false, err
-	}
-	switch {
-	case *list:
-		return true, s.listDismissed()
-	case *prune:
-		return true, s.prune()
-	}
-	return true, s.dismissHint(where, *reason)
-}
-
-func runConfig(fs *flag.FlagSet, args []string) (bool, error) {
-	list := fs.Bool("checks", false, "list the checks with their settings in this repository and descriptions instead")
-	configs := configFlag(fs)
-	rest, err := parse(fs, args)
-	if err != nil {
-		return false, err
-	}
-	if len(rest) > 0 {
-		return false, errors.New("config takes no arguments")
-	}
-	if !*list {
-		if len(*configs) > 0 {
-			return false, errors.New("config prints the defaults: use -config only with -checks")
-		}
-		_, err := os.Stdout.Write(defaultConfig)
-		return true, err
-	}
-	cfg, err := load(*configs, repoRoot("."))
-	if err != nil {
-		return false, err
-	}
-	for _, c := range allChecks(cfg) {
-		fmt.Printf("%-28s %-6s %s\n", c.Name, cfg.Checks[c.Name], c.Doc)
-	}
-	return true, nil
 }
