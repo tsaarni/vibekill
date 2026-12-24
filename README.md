@@ -4,9 +4,21 @@
 
 It supports Go, TypeScript and Java.
 
-## Output
+## Quick start
 
-`vibekill` prints one line for each problem:
+Install `vibekill` with Go:
+
+```sh
+go install github.com/tsaarni/vibekill/cmd/vibekill@latest
+```
+
+Check all code in the current directory:
+
+```sh
+vibekill check -v
+```
+
+It prints one line for each problem, with the name of the check at the end:
 
 ```text
 net/flow.go:12:3: error: comment has 30 words, max 25; 3 of 4 code comments in this file are long: shorten them (comment/too-long)
@@ -17,29 +29,15 @@ web/app.ts:6:5: hint: caught error is ignored: handle it or rethrow it (error/em
 - An **error** fails the build.
 - A **hint** can be wrong, so it does not fail the build. Hints are shown with `-v` or `-diff`.
 
-The name of the check is at the end of the line. After the findings, `vibekill` prints short instructions that tell the agent what to do with them.
+After the findings, `vibekill` prints short instructions that tell the agent what to do with them.
 
-## Quick start
-
-Install it with Go:
-
-```sh
-go install github.com/tsaarni/vibekill/cmd/vibekill@latest
-```
-
-Check all code in the current directory and show the hints:
-
-```sh
-vibekill check -v
-```
-
-Check only the lines you have changed since the last commit:
+To check only the lines you have changed since the last commit, use `-diff`:
 
 ```sh
 vibekill check -diff
 ```
 
-Add `vibekill check -diff` to the lint step of your build. The agent then sees the findings each time it builds.
+Add this command to the lint step of your build. The agent then sees the findings each time it builds.
 
 To check all changes of a branch, use `vibekill check -diff=main`.
 
