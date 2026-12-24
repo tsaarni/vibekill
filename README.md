@@ -41,9 +41,7 @@ Add this command to the lint step of your build. The agent then sees the finding
 
 To check all changes of a branch, use `vibekill check -diff=main`.
 
-## Suppress false positives
-
-If a hint is wrong, hide it and say why:
+If a hint is wrong, hide it with `vibekill dismiss` and say why:
 
 ```sh
 vibekill dismiss net/addr.go:6:reuse/similar-func -reason "parses a flow key, not an address"
@@ -51,9 +49,7 @@ vibekill dismiss net/addr.go:6:reuse/similar-func -reason "parses a flow key, no
 
 The reason is saved in `.vibekill-dismissed`. Commit this file with your code.
 
-## Configuration
-
-Create `.vibekill.yaml` at the root of your repository. Write only what you want to change:
+To change the level or the limit of a check, create `.vibekill.yaml` at the root of your repository. Write only what you want to change:
 
 ```yaml
 checks:
