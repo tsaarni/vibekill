@@ -522,6 +522,7 @@ func (p *parser) extractClass(decl, outer *gotreesitter.Node, doc *vibekill.Comm
 				mExp := exp && !strings.HasPrefix(mName, "#") && !p.isPrivateMember(member)
 				fn := p.extractFuncNode(member, member, mName, name, ts.Span(p.path, mNameNode), mDoc, mExp)
 				p.f.Funcs = append(p.f.Funcs, fn)
+				p.f.Decls = append(p.f.Decls, vibekill.DeclSpan{Name: fn.DeclName, Span: fn.Span})
 			}
 		}
 	}
@@ -543,6 +544,7 @@ func (p *parser) extractClass(decl, outer *gotreesitter.Node, doc *vibekill.Comm
 	if isDefault {
 		exName = "default"
 	}
+	// The class goes after its methods, so that Pass.declName finds a method first.
 	p.addType(typ, exported, exName, "class")
 }
 

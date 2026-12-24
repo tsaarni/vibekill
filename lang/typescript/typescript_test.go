@@ -318,9 +318,10 @@ func TestPatternsTS(t *testing.T) {
 	}
 }
 
-// TestDeclOfComment checks that a finding on a comment names the declaration
-// below it, so that judging the finding does not hide others in the file.
-func TestDeclOfComment(t *testing.T) {
+// TestDeclOfFinding checks that a finding names the function or method that it
+// is in, or that its comment is above, so that judging the finding does not
+// hide others in the class or file.
+func TestDeclOfFinding(t *testing.T) {
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{"a.ts": `/** One. */
 function one() { return 1; }
@@ -328,7 +329,10 @@ function one() { return 1; }
 /** Two. */
 export class Two {
 	/** Three. */
-	private three() { return 3; }
+	private three() {
+		// Inside three.
+		return 3;
+	}
 }
 `})
 	var got []string
@@ -344,7 +348,7 @@ export class Two {
 	for _, f := range r.Findings {
 		got = append(got, f.Decl)
 	}
-	if want := []string{"one", "Two", "Two.three"}; !slices.Equal(got, want) {
+	if want := []string{"one", "Two", "Two.three", "Two.three"}; !slices.Equal(got, want) {
 		t.Errorf("declarations = %v, want %v", got, want)
 	}
 }
