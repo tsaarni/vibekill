@@ -3,7 +3,7 @@
 ## Design
 
 - Prefer clean design over compatibility in the Go code: change any internal API and update every caller. Keep no aliases, dual fields or deprecation notes. Use one name for one thing everywhere.
-- Ask the user before changing the format of `.vibekill.yaml` or `.vibekill-judged`.
+- Ask the user before changing the format of `.vibekill.yaml` or `.vibekill-dismissed`.
 - When a code change is complete, consider whether the design can be simpler and more elegant, and offer to improve it. Then offer to commit.
 
 ## Build and test
@@ -18,7 +18,7 @@
 
 ## Writing
 
-These rules cover code comments, judgment reasons, commit messages and the README.
+These rules cover code comments, dismissal reasons, commit messages and the README.
 
 - Write simple, direct technical English in a neutral tone. Join related facts into normal sentences. Avoid filler words, marketing tone, em dashes in prose, and dramatic contrasts such as "not X, but Y".
 - Write each comment as a full sentence with a subject and a verb, such as "The reuse/copied-func check reports functions that copy another one."

@@ -52,7 +52,7 @@ type Finding struct {
 // Ref names what a finding is about besides its own place: a declaration in
 // File, or with File empty another name, such as a limit. A finding of one
 // check in one declaration is told apart from another by its Ref, so that a
-// judgment of it holds while the code moves and the message changes.
+// dismissal of it holds while the code moves and the message changes.
 type Ref struct {
 	File string
 	Name string

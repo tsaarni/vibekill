@@ -39,7 +39,7 @@ func TestCommands(t *testing.T) {
 		{"explain log web", "no"},
 		{"explain log -config .vibekill.yaml web", "no"},
 		{"deps web", "yes"},
-		{"judge -list", "yes"},
+		{"dismiss -list", "yes"},
 		{"config", "yes"},
 		{"config -checks", "yes"},
 	} {

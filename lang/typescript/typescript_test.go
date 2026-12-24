@@ -319,7 +319,7 @@ func TestPatternsTS(t *testing.T) {
 }
 
 // TestDeclOfFinding checks that a finding names the function or method that it
-// is in, or that its comment is above, so that judging the finding does not
+// is in, or that its comment is above, so that dismissing the finding does not
 // hide others in the class or file.
 func TestDeclOfFinding(t *testing.T) {
 	dir := t.TempDir()

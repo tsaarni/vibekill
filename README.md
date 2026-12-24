@@ -31,7 +31,7 @@ How to act on these findings:
 - dependency/rule and dependency/cycle: change the code, not .vibekill.yaml.
   If a rule looks wrong, ask the user.
 - Where a hint is wrong, record why the code is right here:
-    vibekill judge path/file.go:42:reuse/similar-func -reason "..."
+    vibekill dismiss path/file.go:42:reuse/similar-func -reason "..."
 vibekill check -v checks the whole tree, hints included.
 ```
 
@@ -50,7 +50,7 @@ The exit code is 1 when errors are found. Hints do not affect it. The changes of
 | `vibekill check` | Checks the code and prints the findings. |
 | `vibekill deps` | Shows which directories import which. |
 | `vibekill explain` | Shows which imports are allowed by the import rules. |
-| `vibekill judge` | Marks a hint as reviewed, with a reason, so that it is no longer shown. |
+| `vibekill dismiss` | Hides a hint that is wrong, with a reason. |
 | `vibekill config` | Shows the default configuration. |
 
 The flags of each command are shown by `vibekill <command> -h`.
@@ -204,29 +204,29 @@ The import rules for an existing project can be written in these steps:
 
 1. The levels are listed with `vibekill deps`. They are a good starting point, because a directory should normally import only from lower levels.
 2. The rules are written to `.vibekill.yaml`, with a comment where the reason for a rule is not obvious.
-3. The imports that break the rules are listed with `vibekill check -v`. Either the code is changed, or an intended exception is allowed with a separate line for the directory, such as `cart/legacy: [..., db]`. These findings are errors, so they cannot be hidden with `vibekill judge`.
+3. The imports that break the rules are listed with `vibekill check -v`. Either the code is changed, or an intended exception is allowed with a separate line for the directory, such as `cart/legacy: [..., db]`. These findings are errors, so they cannot be hidden with `vibekill dismiss`.
 4. When `vibekill check -diff` is part of the build, new imports that break the rules are reported by `dependency/rule`, and cycles that are new or have grown are reported by `dependency/cycle`.
 
-### Judging hints
+### Dismissing hints
 
-A hint can be about code that is fine as it is. Such a hint can be marked as reviewed with `vibekill judge`, and it is then no longer shown:
+A hint can be about code that is fine as it is. Such a hint can be hidden with `vibekill dismiss`:
 
 ```sh
-vibekill judge net/addr.go:6:reuse/similar-func -reason "parses a flow key, not an address"
+vibekill dismiss net/addr.go:6:reuse/similar-func -reason "parses a flow key, not an address"
 ```
 
-The hint and the reason are stored in `.vibekill-judged` at the repository root. The file can be committed, so that the reasons can be reviewed with the code:
+The hint and the reason are stored in `.vibekill-dismissed` at the repository root. The file can be committed, so that the reasons can be reviewed with the code:
 
 ```text
 reuse/similar-func	net/addr.go	addrPort	net/flow.go:Flow	parses a flow key, not an address
 ```
 
-The hint stays hidden as long as the names of the check, the file and the functions stay the same. Line numbers are not stored, so the code can be moved within the file. If one of the names changes, the hint is shown again, and the old entry can be removed with `vibekill judge -prune`. The hidden hints are listed with their current positions by `vibekill judge -list`:
+The hint stays hidden as long as the names of the check, the file and the functions stay the same. Line numbers are not stored, so the code can be moved within the file. If one of the names changes, the hint is shown again, and the old entry can be removed with `vibekill dismiss -prune`. The hidden hints are listed with their current positions by `vibekill dismiss -list`:
 
 ```text
-$ vibekill judge -list
+$ vibekill dismiss -list
 net/addr.go:6:1: addrPort looks like Flow at net/flow.go:8 (1.00, both call .Unmap, netip.AddrFromSlice, netip.AddrPortFrom): reuse it if it does the same (reuse/similar-func)
-	judged: parses a flow key, not an address
+	dismissed: parses a flow key, not an address
 ```
 
 ## Checks
@@ -240,7 +240,7 @@ The name of a check consists of a group and a rule, as in `reuse/copied-func`. T
 | `comment/missing-on-package` | error | A Go package that has no package comment, or that has package comments in more than one file. |
 | `comment/missing-on-file` | hint | A file that has no comment at the top to describe what the file is about. License headers and tool directives are not counted. If the file has only one type, a comment above that type is enough. |
 | `comment/missing` | hint | A complex or long function that has no comment above it. Exported functions are reported already when they have more than a few lines, or when they have no body. In Go, exported types without a comment are reported too. Overrides and well-known methods, such as `String` and `Close`, are not reported. |
-| `comment/unneeded` | hint | A comment above a function that is short, simple and not exported. Such a function is used only nearby and is quick to read, so a clear name is often enough. The text of the comment is not evaluated, so a comment that gives a reason or a warning should be kept, and the hint can be hidden with `vibekill judge`. Test files are not checked. |
+| `comment/unneeded` | hint | A comment above a function that is short, simple and not exported. Such a function is used only nearby and is quick to read, so a clear name is often enough. The text of the comment is not evaluated, so a comment that gives a reason or a warning should be kept, and the hint can be hidden with `vibekill dismiss`. Test files are not checked. |
 | `comment/wrong-name` | hint | The comment above a function or type starts with the name of another function or variable, such as a comment left behind when its function was renamed or moved. In Go, the comment of an exported name is also reported if it does not start with that name. |
 | `comment/too-long` | error | Long comments inside functions, when at least half of the comments in the file are long. With `-diff`, only the comments in the change are considered. One long comment can be necessary, but many long comments make the code hard to read. Comments above functions and types are not counted. |
 | `comment/too-many` | hint | A function, or all functions of a file, that has too many comment lines compared to the amount of code. A few comment lines are always allowed, and small files are not measured as a whole. |

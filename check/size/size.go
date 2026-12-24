@@ -188,7 +188,7 @@ func lines(f *vibekill.File) int {
 	return f.Span.End.Line
 }
 
-// limit refers to the limit a finding is over, so that a judgment of it
+// limit refers to the limit a finding is over, so that a dismissal of it
 // holds while the size changes, until the limit does.
 func limit(n int) vibekill.Ref {
 	return vibekill.Ref{Name: fmt.Sprint("limit ", n)}

@@ -36,8 +36,8 @@ var commands = []command{
 		"Shows the dependencies between all directories of the repository. With dir, shows what\nthe files in it and its subdirectories import, and which directories import them.\nThe directory can be in another repository, and the root of a repository shows all of it.\nImports of test files are left out.", runDeps},
 	{"explain", "[flags] <dir> [<imported dir>]", "show which imports the rules allow",
 		"Shows what the import rules let the files directly in dir import, and which directories may\nimport them, with the line of each rule. With two directories, says whether the first may\nimport the second. The exit code is 1 if it may not.", runExplain},
-	{"judge", "[flags] [file:line:check] [dir...]", "mark a hint as reviewed, so that it is no longer shown",
-		"Marks the hint at file:line as reviewed, so that it is no longer shown. The hint and\nthe -reason are stored in " + judgedFile + " at the repository root. The hint is shown\nagain if its line is deleted there. Each dir is what to check for hints, by default the current one.", runJudge},
+	{"dismiss", "[flags] [file:line:check] [dir...]", "hide a hint that is wrong, with a reason",
+		"Hides the hint at file:line, because the code is fine as it is. The hint and\nthe -reason are stored in " + dismissedFile + " at the repository root. The hint is shown\nagain if its line is deleted there. Each dir is what to check for hints, by default the current one.", runDismiss},
 	{"config", "[flags]", "show the default configuration",
 		"Prints the default configuration.", runConfig},
 }
@@ -224,10 +224,10 @@ func repoDir(dir, root string) (string, error) {
 	return rel, nil
 }
 
-func runJudge(fs *flag.FlagSet, args []string) (bool, error) {
+func runDismiss(fs *flag.FlagSet, args []string) (bool, error) {
 	reason := fs.String("reason", "", "`why` the code is fine as it is")
-	list := fs.Bool("list", false, "list the judged hints at their positions, with the reasons, and exit")
-	prune := fs.Bool("prune", false, "remove the judgments whose hint no longer occurs, and exit")
+	list := fs.Bool("list", false, "list the dismissed hints at their positions, with the reasons, and exit")
+	prune := fs.Bool("prune", false, "remove the dismissals whose hint no longer occurs, and exit")
 	configPath := configFlag(fs)
 	rest, err := parse(fs, args)
 	if err != nil {
@@ -239,7 +239,7 @@ func runJudge(fs *flag.FlagSet, args []string) (bool, error) {
 		return false, errors.New("use only one of -reason, -list and -prune")
 	case !*list && !*prune:
 		if len(rest) == 0 {
-			return false, errors.New("judge needs the hint as file:line:check, or -list or -prune")
+			return false, errors.New("dismiss needs the hint as file:line:check, or -list or -prune")
 		}
 		where, rest = rest[0], rest[1:]
 	}
@@ -249,11 +249,11 @@ func runJudge(fs *flag.FlagSet, args []string) (bool, error) {
 	}
 	switch {
 	case *list:
-		return true, s.listJudged()
+		return true, s.listDismissed()
 	case *prune:
 		return true, s.prune()
 	}
-	return true, s.judgeHint(where, *reason)
+	return true, s.dismissHint(where, *reason)
 }
 
 func runConfig(fs *flag.FlagSet, args []string) (bool, error) {

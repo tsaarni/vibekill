@@ -1,4 +1,4 @@
-// The .vibekill-judged file records hints as false positives, keyed so that
+// The .vibekill-dismissed file records hints as false positives, keyed so that
 // they survive line moves and changes to the message.
 
 package main
@@ -14,9 +14,9 @@ import (
 	"github.com/tsaarni/vibekill"
 )
 
-// judgedFile holds the hints judged to be false positives, one per line: the
+// dismissedFile holds the hints dismissed as false positives, one per line: the
 // finding key and the reason, separated by tabs. It is committed, so that reviewers see each one.
-const judgedFile = ".vibekill-judged"
+const dismissedFile = ".vibekill-dismissed"
 
 // key identifies a finding across line moves and message changes: its check,
 // file relative to the repository root, declaration, and what it is about.
@@ -43,7 +43,7 @@ func relPath(file, root string) string {
 // keyFields is the number of tab-separated fields in a key.
 const keyFields = 4
 
-type judgments struct {
+type dismissals struct {
 	path string
 	// lines holds the lines as in the file, so that rewriting it keeps
 	// comments and order.
@@ -52,9 +52,9 @@ type judgments struct {
 	keys map[string]string
 }
 
-func loadJudgments(root string) (*judgments, error) {
-	j := &judgments{path: filepath.Join(root, judgedFile), keys: map[string]string{}}
-	data, err := os.ReadFile(j.path)
+func loadDismissals(root string) (*dismissals, error) {
+	d := &dismissals{path: filepath.Join(root, dismissedFile), keys: map[string]string{}}
+	data, err := os.ReadFile(d.path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
@@ -62,19 +62,19 @@ func loadJudgments(root string) (*judgments, error) {
 		if line == "" {
 			continue
 		}
-		j.lines = append(j.lines, line)
+		d.lines = append(d.lines, line)
 		if k, ok := lineKey(line); ok {
 			reason := ""
 			if fields := strings.SplitN(line, "\t", keyFields+1); len(fields) > keyFields {
 				reason = fields[keyFields]
 			}
-			j.keys[k] = reason
+			d.keys[k] = reason
 		}
 	}
-	return j, nil
+	return d, nil
 }
 
-// lineKey returns the key of a judgment line, or false for a comment.
+// lineKey returns the key of a dismissal line, or false for a comment.
 func lineKey(line string) (string, bool) {
 	if strings.HasPrefix(line, "#") {
 		return "", false
@@ -86,27 +86,27 @@ func lineKey(line string) (string, bool) {
 	return strings.Join(fields[:keyFields], "\t"), true
 }
 
-func (j *judgments) add(keys []string, reason string) error {
+func (d *dismissals) add(keys []string, reason string) error {
 	reason = strings.ReplaceAll(strings.TrimSpace(reason), "\n", " ")
 	for _, k := range keys {
-		if !j.has(k) {
-			j.lines = append(j.lines, k+"\t"+reason)
-			j.keys[k] = reason
+		if !d.has(k) {
+			d.lines = append(d.lines, k+"\t"+reason)
+			d.keys[k] = reason
 		}
 	}
-	return j.write()
+	return d.write()
 }
 
-func (j *judgments) has(k string) bool {
-	_, ok := j.keys[k]
+func (d *dismissals) has(k string) bool {
+	_, ok := d.keys[k]
 	return ok
 }
 
-// stale returns the judgment lines whose finding no longer occurs. Lines of
+// stale returns the dismissal lines whose finding no longer occurs. Lines of
 // checks or files outside the run are left alone.
-func (j *judgments) stale(live map[string]bool, inRun func(check, file string) bool, root string) []string {
+func (d *dismissals) stale(live map[string]bool, inRun func(check, file string) bool, root string) []string {
 	var out []string
-	for _, line := range j.lines {
+	for _, line := range d.lines {
 		k, ok := lineKey(line)
 		if !ok || live[k] {
 			continue
@@ -119,42 +119,42 @@ func (j *judgments) stale(live map[string]bool, inRun func(check, file string) b
 	return out
 }
 
-func (j *judgments) remove(lines []string) error {
+func (d *dismissals) remove(lines []string) error {
 	drop := map[string]bool{}
 	for _, l := range lines {
 		drop[l] = true
 	}
 	var kept []string
-	for _, l := range j.lines {
+	for _, l := range d.lines {
 		if !drop[l] {
 			kept = append(kept, l)
 		}
 	}
-	j.lines = kept
-	return j.write()
+	d.lines = kept
+	return d.write()
 }
 
-func (j *judgments) write() error {
-	if len(j.lines) == 0 {
-		err := os.Remove(j.path)
+func (d *dismissals) write() error {
+	if len(d.lines) == 0 {
+		err := os.Remove(d.path)
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}
 		return err
 	}
-	return os.WriteFile(j.path, []byte(strings.Join(j.lines, "\n")+"\n"), 0o644)
+	return os.WriteFile(d.path, []byte(strings.Join(d.lines, "\n")+"\n"), 0o644)
 }
 
-// judge records the hints of a check at the line where, given as
+// dismiss records the hints of a check at the line where, given as
 // file:line:check, as false positives.
-func judge(r *vibekill.Result, level levels, where, reason, root string, j *judgments) error {
+func dismiss(r *vibekill.Result, level levels, where, reason, root string, d *dismissals) error {
 	if strings.TrimSpace(reason) == "" {
-		return errors.New("judge needs -reason: say why the hint is wrong here")
+		return errors.New("dismiss needs -reason: say why the hint is wrong here")
 	}
 	rest, check, _ := cutLast(where, ":")
 	file, line, ok := cutLast(rest, ":")
 	if !ok || check == "" {
-		return fmt.Errorf("judge %s: want file:line:check", where)
+		return fmt.Errorf("dismiss %s: want file:line:check", where)
 	}
 	if level(check, file) == "error" {
 		return fmt.Errorf("%s is an error here: fix it, or change the check's setting in the config", check)
@@ -170,7 +170,7 @@ func judge(r *vibekill.Result, level levels, where, reason, root string, j *judg
 	if len(keys) == 0 {
 		return fmt.Errorf("no %s finding at %s:%s", check, file, line)
 	}
-	return j.add(keys, reason)
+	return d.add(keys, reason)
 }
 
 // cutLast is strings.Cut at the last sep, so that file names may hold one.

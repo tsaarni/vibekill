@@ -125,31 +125,31 @@ func (s scope) mark() error {
 	return nil
 }
 
-// judgeHint records the hint at where as a false positive.
-func (s scope) judgeHint(where, reason string) error {
+// dismissHint records the hint at where as a false positive.
+func (s scope) dismissHint(where, reason string) error {
 	r, err := s.run(nil)
 	if err != nil {
 		return err
 	}
-	j, err := loadJudgments(s.root)
+	d, err := loadDismissals(s.root)
 	if err != nil {
 		return err
 	}
-	if err := judge(r, s.level, where, reason, s.root, j); err != nil {
+	if err := dismiss(r, s.level, where, reason, s.root, d); err != nil {
 		return err
 	}
-	fmt.Printf("Recorded in %s.\n", judgedFile)
+	fmt.Printf("Recorded in %s.\n", dismissedFile)
 	return nil
 }
 
-// listJudged prints the judged hints at their positions, with the reasons,
-// and how many judgments match no hint.
-func (s scope) listJudged() error {
+// listDismissed prints the dismissed hints at their positions, with the reasons,
+// and how many dismissals match no hint.
+func (s scope) listDismissed() error {
 	r, err := s.run(nil)
 	if err != nil {
 		return err
 	}
-	j, err := loadJudgments(s.root)
+	d, err := loadDismissals(s.root)
 	if err != nil {
 		return err
 	}
@@ -157,25 +157,25 @@ func (s scope) listJudged() error {
 	for _, f := range r.Findings {
 		k := key(f, s.root)
 		live[k] = true
-		if reason, ok := j.keys[k]; ok && s.level(f.Check, f.Pos.File) != "error" {
+		if reason, ok := d.keys[k]; ok && s.level(f.Check, f.Pos.File) != "error" {
 			fmt.Printf("%s: %s (%s)\n", f.Pos, f.Msg, f.Check)
 			printDetail(os.Stdout, f)
-			fmt.Printf("\tjudged: %s\n", reason)
+			fmt.Printf("\tdismissed: %s\n", reason)
 		}
 	}
-	if n := len(s.stale(j, live)); n > 0 {
+	if n := len(s.stale(d, live)); n > 0 {
 		fmt.Println(staleNote(n))
 	}
 	return nil
 }
 
-// prune removes the judgments that match no finding of the run.
+// prune removes the dismissals that match no finding of the run.
 func (s scope) prune() error {
 	r, err := s.run(nil)
 	if err != nil {
 		return err
 	}
-	j, err := loadJudgments(s.root)
+	d, err := loadDismissals(s.root)
 	if err != nil {
 		return err
 	}
@@ -183,13 +183,13 @@ func (s scope) prune() error {
 	for _, f := range r.Findings {
 		live[key(f, s.root)] = true
 	}
-	stale := s.stale(j, live)
+	stale := s.stale(d, live)
 	if len(stale) > 0 {
-		if err := j.remove(stale); err != nil {
+		if err := d.remove(stale); err != nil {
 			return err
 		}
 	}
-	fmt.Printf("Removed %d stale %s from %s.\n", len(stale), plural(len(stale), "judgment"), judgedFile)
+	fmt.Printf("Removed %d stale %s from %s.\n", len(stale), plural(len(stale), "dismissal"), dismissedFile)
 	return nil
 }
 
@@ -203,13 +203,13 @@ func (s scope) check(diff diffFlag, verbose bool) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	j, err := loadJudgments(s.root)
+	d, err := loadDismissals(s.root)
 	if err != nil {
 		return false, err
 	}
-	live, notes := sift(r, s.checks, s.level, j, before, changed != nil, s.root)
+	live, notes := sift(r, s.checks, s.level, d, before, changed != nil, s.root)
 	if changed == nil {
-		if n := len(s.stale(j, live)); n > 0 {
+		if n := len(s.stale(d, live)); n > 0 {
 			notes = append(notes, staleNote(n))
 		}
 	}
@@ -239,14 +239,14 @@ func resolveDiff(diff diffFlag) (changed *vibekill.Changed, before map[string]bo
 	return nil, nil, "", nil
 }
 
-// stale returns the judgment lines of the files and checks of the run that match
+// stale returns the dismissal lines of the files and checks of the run that match
 // no finding in live.
-func (s scope) stale(j *judgments, live map[string]bool) []string {
-	return j.stale(live, inRun(s.dirs, s.langs, s.checks), s.root)
+func (s scope) stale(d *dismissals, live map[string]bool) []string {
+	return d.stale(live, inRun(s.dirs, s.langs, s.checks), s.root)
 }
 
 func staleNote(n int) string {
-	return fmt.Sprintf("Stale judgments in %s: %d; vibekill judge -prune removes them.", judgedFile, n)
+	return fmt.Sprintf("Stale dismissals in %s: %d; vibekill dismiss -prune removes them.", dismissedFile, n)
 }
 
 // diffFlag is -diff, which takes an optional revision: -diff or -diff=REV.
@@ -266,24 +266,24 @@ func (d *diffFlag) Set(s string) error {
 	return nil
 }
 
-// sift drops judged hints and, with a mark, the findings the mark had, and
+// sift drops dismissed hints and, with a mark, the findings the mark had, and
 // says how many it dropped. It returns the keys of all findings of the run.
 // With -diff, ratchet findings report growth, so neither drops them.
-func sift(r *vibekill.Result, checks []vibekill.Check, level levels, j *judgments, before map[string]bool, diff bool, root string) (map[string]bool, []string) {
+func sift(r *vibekill.Result, checks []vibekill.Check, level levels, d *dismissals, before map[string]bool, diff bool, root string) (map[string]bool, []string) {
 	ratchet := map[string]bool{}
 	for _, c := range checks {
 		ratchet[c.Name] = c.Ratchet && diff
 	}
 	live := map[string]bool{}
-	judged, old := 0, 0
+	dismissed, old := 0, 0
 	r.Findings = slices.DeleteFunc(r.Findings, func(f vibekill.Finding) bool {
 		k := key(f, root)
 		live[k] = true
 		switch {
 		case ratchet[f.Check]:
 			return false
-		case level(f.Check, f.Pos.File) != "error" && j.has(k):
-			judged++
+		case level(f.Check, f.Pos.File) != "error" && d.has(k):
+			dismissed++
 			return true
 		case before[k]:
 			old++
@@ -292,8 +292,8 @@ func sift(r *vibekill.Result, checks []vibekill.Check, level levels, j *judgment
 		return false
 	})
 	var notes []string
-	if judged > 0 {
-		notes = append(notes, fmt.Sprintf("%d judged %s not shown (%s).", judged, plural(judged, "hint"), judgedFile))
+	if dismissed > 0 {
+		notes = append(notes, fmt.Sprintf("%d dismissed %s not shown (%s).", dismissed, plural(dismissed, "hint"), dismissedFile))
 	}
 	if old > 0 {
 		notes = append(notes, fmt.Sprintf("%d %s from before the mark not shown.", old, plural(old, "finding")))

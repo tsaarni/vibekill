@@ -20,7 +20,7 @@ func TestLoadDefaultConfig(t *testing.T) {
 }
 
 // TestInRun checks that only the files of the run count, so that a run of a
-// part of the project keeps the judgments of the rest.
+// part of the project keeps the dismissals of the rest.
 func TestInRun(t *testing.T) {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
