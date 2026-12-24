@@ -86,7 +86,7 @@ questions:
 
 | Field | Meaning |
 |---|---|
-| `view` | What to ask about: `comment`, `function` or `test`. |
+| `view` | The code to ask about. See [Views](#views). |
 | `statement` | A statement that is true when the code has the problem. |
 | `message` | The text of the hint. |
 | `cutoff` | The lowest score that gives a hint. Optional, 0.8 by default. |
@@ -94,9 +94,29 @@ questions:
 | `false-when` | Describes code that does not have the problem. Optional. |
 | `exported` | `true` asks only about exported functions, `false` only about the others. Optional, for `comment` and `function`. |
 
-`comment` selects the functions that have a comment above them. The model always sees the whole function or test with its comment.
-
 To choose a cutoff, run `vibekill decide -v`. It lists all scores. Pick the score below which most of the code is fine.
+
+### Views
+
+| View | One question for each | The hint is shown at |
+|---|---|---|
+| `comment` | Function with a comment above it | The comment |
+| `function` | Function, with or without a comment | The function |
+| `test` | Test in a test file | The test |
+
+- The model gets the whole function or test with the comment above it.
+- `comment` and `function` skip test files, and functions without a body, such as abstract methods.
+- `exported` selects only some of the functions of `comment` and `function`. It is an error with `test`.
+
+`test` selects these tests:
+
+| Language | Tests |
+|---|---|
+| Go | `TestX` functions, but not `TestMain` |
+| TypeScript | Calls of `it` and `test`, also with `.only` or `.each` |
+| Java | Methods with `@Test`, `@ParameterizedTest` or `@RepeatedTest` |
+
+Comments inside functions and comments above types cannot be selected.
 
 ### Mapping to the Gemini API
 
