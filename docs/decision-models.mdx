@@ -1,0 +1,299 @@
+# vibekill decide
+
+Status: proposal, 2026-12-24. Nothing here is implemented.
+
+`vibekill decide` is a new command for the cases that `vibekill check` cannot decide. It sends small pieces of code to a decision model, with questions that a parser cannot answer. A decision model returns a probability for each allowed answer, and no text. The first model is Gemini Decision 2.
+
+`vibekill check` does not change. It stays free, offline and deterministic.
+
+**A question is added only where no algorithm gives a good enough answer.** A check that works is never replaced by a model, and if an algorithm is found later, it replaces the question.
+
+## Why
+
+`comment/unneeded` cannot read the comment, so it reports every comment above a simple function that is not exported. This gives 114 hints in vibekill and 85 in teletap, and the reader has to decide about each one. The open question is narrow, and the answer is in the code next to it. Decision models are reported to do well on such questions.
+
+## Example
+
+The output of `check` and `dismiss` below is from vibekill as it is today. The output of `decide` is made up to show the idea.
+
+The developer asks the agent to make an order client more patient. The agent raises the number of attempts, and adds a growing delay with a random part:
+
+```diff
+--- a/client/client.go
++++ b/client/client.go
+ // Send posts the order and tries up to three times before it gives up.
+ // It returns the last error.
+ func Send(req *http.Request) error {
+ 	var err error
+-	for attempt := 0; attempt < 3; attempt++ {
++	for attempt := 0; attempt < 5; attempt++ {
+ 		if err = post(req); err == nil {
+ 			return nil
+ 		}
+-		time.Sleep(time.Second)
++		time.Sleep(jitter(delay(attempt)))
+ 	}
+ 	return err
+ }
+
++// delay computes how long to wait before the next try.
++func delay(attempt int) time.Duration {
++	return time.Second << attempt
++}
++
++// jitter spreads the retries, because the warehouse blocks clients that
++// retry at the same moment.
++func jitter(d time.Duration) time.Duration {
++	return d + time.Duration(rand.Int63n(int64(d/2)))
++}
+```
+
+A careful reviewer would notice three things about the comments:
+
+- The comment above `Send` still says three times, which is now wrong.
+- The comment above `delay` adds nothing.
+- The comment above `jitter` gives a reason that the code cannot show, so it should stay.
+
+The build runs `vibekill check -diff`, as today. Both hints look the same, and nothing is said about the comment above `Send`:
+
+```text
+client/client.go:23:1: hint: delay is simple and not exported: delete this comment, unless it says what the name and the code cannot (comment/unneeded)
+client/client.go:28:1: hint: jitter is simple and not exported: delete this comment, unless it says what the name and the code cannot (comment/unneeded)
+```
+
+When the task is done, the agent runs `decide` on the same change. Only the two real problems are reported:
+
+```text
+$ vibekill decide -diff
+client/client.go:10:1: hint: comment contradicts the code: correct the one that is wrong (decide/wrong-comment)
+client/client.go:23:1: hint: comment says nothing that the code does not: delete it (decide/unneeded-comment)
+
+Asked gemini-decision-2 about 5 candidates: 2 confirmed.
+```
+
+The agent corrects the first comment and deletes the second. `check` still shows its hint for `jitter`, so the agent records why that comment is right:
+
+```sh
+vibekill dismiss client/client.go:27:comment/unneeded -reason "gives the reason for the random part"
+```
+
+A project can add a line to its `AGENTS.md`, such as "When a task is complete, run `vibekill decide -diff` and act on its hints."
+
+## The command
+
+```text
+vibekill decide [-diff[=REV]] [-dry-run] [-v] [dir...]
+```
+
+| Flag | Purpose |
+|---|---|
+| `-diff` | Asks only about changed code, as in `check`. |
+| `-dry-run` | Prints what would be sent, without sending it. It needs no key. |
+| `-v` | Also shows the candidates that were not confirmed, and all probabilities. |
+
+- The key comes from the environment variable `GEMINI_API_KEY`.
+- All findings are hints. The exit code is 0 with or without them, and 2 if the questions could not be asked.
+- Running the command is the consent to send code. No setting makes `check` do it.
+
+## Questions
+
+The questions are in `decide/questions.yaml`, which is embedded like `default.yaml`. The first version has two:
+
+```yaml
+decide/unneeded-comment:
+  from: comment/unneeded
+  question: What does the comment tell a reader who has already read the function?
+  report:
+    nothing-new: It repeats what the name, the signature and the body say.
+  ignore:
+    reason: It says why the code is written this way.
+    contract: It states a condition, a special value, a side effect or a failure that is easy to miss.
+    other: It tells something else that the code does not.
+  message: "comment says nothing that the code does not: delete it"
+  cutoff: 0.7
+
+decide/wrong-comment:
+  select: documented-func
+  question: Does the comment make a specific claim that the code contradicts?
+  report:
+    contradicts: It names another operation, order, unit, limit, return value or parameter than the code has.
+  ignore:
+    agrees: Every claim holds, or the code shown cannot confirm or deny it.
+  message: "comment contradicts the code: correct the one that is wrong"
+  cutoff: 0.8
+```
+
+- **Candidates** come from the hints of a check (`from`), or from a selector written in Go (`select`). `documented-func` selects each function with a comment, and is the only selector at first.
+- **Answers** under `report` confirm the candidate, and those under `ignore` do not. The candidate is shown if the probabilities under `report` add up to at least `cutoff`. The cutoffs above are examples, and the real ones come from the [evaluation](#evaluation).
+
+### Questions of a project
+
+The `decide` section of `.vibekill.yaml` has the same format. An entry adds a question, replaces a whole embedded one, or turns it off:
+
+```yaml
+decide:
+  decide/unneeded-comment: off
+  decide/comment-sentence:
+    select: documented-func
+    question: Is the comment written in full sentences?
+    report: {fragment: At least one sentence has no subject or no verb.}
+    ignore: {sentences: Every sentence has a subject and a verb.}
+    message: "write the comment as full sentences"
+    cutoff: 0.8
+```
+
+`check` ignores this section. The probabilities shown by `decide -v` help to choose the cutoff.
+
+### Which findings suit a model
+
+The first test is whether an algorithm can decide it. If it can, it belongs in `check`, even if it does not exist yet. A question fits only when the decision is about meaning, and the answer is in the code that is sent.
+
+| Finding | Suits a model |
+|---|---|
+| About meaning, such as whether a comment adds anything (`comment/unneeded`) | <Badge tone="success">Yes</Badge> |
+| Decided by an algorithm, such as `comment/repeats-code` or `reuse/copied-func` | <Badge tone="error">No</Badge> |
+| Could be decided by an algorithm, such as whether a `nolint` comment or an empty `catch` has an explanation | <Badge tone="error">No</Badge> |
+| Depends on other files, such as `pattern/one-impl-interface` | <Badge tone="error">No</Badge> |
+| A limit or a rule, such as `size/func` or `dependency/rule` | <Badge tone="error">No</Badge> |
+
+Selection matters as much as the question. A model that wrongly confirms 3% of clean code gives mostly wrong hints when 1% of the candidates are real problems, and mostly correct ones when 30% are.
+
+## How it works
+
+1. The shared runner finds the candidates, with `-diff` only in changed code. Hints of `check` that are already dismissed are left out.
+2. For each candidate, one request is sent with the function, its comment and the question. Several requests run in parallel.
+3. The confirmed candidates are printed.
+
+The code goes in a new package:
+
+<FileTree>
+
+- **decide/**
+  - decide.go questions, candidates and cutoffs
+  - gemini.go the request
+  - questions.yaml
+- cmd/vibekill/
+  - **decide.go** the command
+
+</FileTree>
+
+`check/*` may not import `decide`, which the import rules of vibekill already enforce.
+
+### The model
+
+`gemini.go` has one function that the rest of the package uses:
+
+```go
+// probabilities asks the model a question about text and returns the probability of
+// each answer. The answers map names to their meanings.
+func probabilities(ctx context.Context, text, question string, answers map[string]string) (map[string]float64, error)
+```
+
+This function is the adapter layer. Another provider would be another function with the same signature, and nothing else depends on Gemini.
+
+It is written with `net/http`, without an SDK. It sends one POST request to `https://generativelanguage.googleapis.com/v1beta/decisions`, always with a question of the type `choice`. Google's SDK would add 17 modules for that. A failed request is retried once, and then the command ends with an error. Redirects are not followed, because Go would send the key header to the new host as well.
+
+### Privacy and cost
+
+- Functions and their comments are sent to Google. The free tier uses them to improve Google's products, and the paid tier does not.
+- At about 600 tokens per candidate and $0.10 per million tokens, the example costs about $0.0003, and all 114 hints in vibekill about $0.007.
+
+## Evaluation
+
+This comes first, with a script outside the repository. The command is built only if the result is good enough.
+
+1. Label the 199 `comment/unneeded` hints of vibekill and teletap by hand as right or wrong.
+2. Choose the wording and the cutoff with one half.
+3. Measure with the other half. At least 90% of the shown hints must be correct, and at least 60% of the real problems must be shown.
+
+About 100 cases give only a rough result, but enough to reject the idea. `decide/wrong-comment` needs its own labeled cases before it is added.
+
+## Later, if needed
+
+| Addition | Reason to add it |
+|---|---|
+| `vibekill dismiss` for `decide/` findings | The same false hints keep returning. Until then they cannot be hidden. |
+| Directories that are never sent | A project has private code. Until then, the directories to check are given as arguments. |
+| Answer cache | Results change between runs, or runs are too slow |
+| Another provider | Someone needs it. TypeSafe's System One format is the most widely used. |
+| More questions | The first two work. Candidates are whether two functions found by `reuse/similar-func` do the same job, names that contradict the code, and tests that do not check what their name claims. The [appendix](#appendix-questions-that-others-use) has more. |
+
+## Sources
+
+- Gemini: [Decisions API](https://aistudio.google.com/docs/decisions), [prices](https://aistudio.google.com/docs/pricing). They were partly read through extracted summaries, and must be checked against live responses.
+- Similar tools and their measurements: [mizchi/jev-lint](https://github.com/mizchi/jev-lint), [ckorhonen/jev-lint](https://github.com/ckorhonen/jev-lint).
+
+## Appendix: questions that others use
+
+This is a collection of ideas and not a plan. Some of the questions could be answered by an algorithm, at least in part, and would then belong in `check`. An example is the use of `context.Background()` where a context is available. It was made on 2026-12-24 from three linters that use decision models. Questions from M are quoted, and the others are shortened or translated.
+
+- **M:** [mizchi/jev-lint](https://github.com/mizchi/jev-lint/blob/6904eb3927fdce4cb08f20f8f5145f5446fec67c/RULES.md), 121 rules for several languages
+- **C:** [ckorhonen/jev-lint](https://github.com/ckorhonen/jev-lint/tree/6de2b0f7e9b009c2d7b01d4d7495d6f2e50e35c9/rules), mainly TypeScript, Swift and Python, with a list of [Go candidates](https://github.com/ckorhonen/jev-lint/blob/6de2b0f7e9b009c2d7b01d4d7495d6f2e50e35c9/.agents/skills/jev-lint-rules/references/best-practices/go.md) that its author has not evaluated
+- **Z:** [ZhengSJCode/jev-lint](https://github.com/ZhengSJCode/jev-lint/blob/b6a10a82f00b04ec5c28b318bb3e3441b1e65fff/rules.md), a short list of rules in Chinese
+
+### Comments and names
+
+| Question | Source |
+|---|---|
+| "The comment above this code claims something that is not true of the code." | M `comment-describes-declaration` |
+| The documented errors are contradicted by the body. | M `doc-errors-match-body` |
+| Does a comment only restate what the next line does? | C `ts-no-restating-comment` |
+| "The body of this function does something materially different from what its name promises." | M `fn-name-promises` |
+| "This binding's name misdescribes the value it is bound to." | M `var-name-describes-value` |
+| "This module's name does not describe what the module contains." | M `module-name-describes-contents` |
+| Does a function named `get`, `is`, `calc` or `parse` change state or write data? | Z `side-effect`, M `pure-name-is-pure` |
+| Does a Go function named `MustX` return or hide a failure instead of stopping? | M `must-name-panics` |
+
+### Tests
+
+| Question | Source |
+|---|---|
+| "This test would still pass if the behaviour its name claims were broken." | M `test-name-verifies-claim` |
+| Does the test have no real assertion, or check only its own mock? | C `py-test-cannot-fail`, M `test-mocks-subject` |
+| Does the name state an outcome that the assertions contradict? | C `py-test-title-contradicts-assertions` |
+| Does the test compute the expected value with the same logic as the code? | C `py-test-reimplements-logic` |
+| Does the test check only which internal calls were made? | C `py-test-asserts-internal-calls` |
+| Does code outside the tests check whether it runs in a test? | C `py-test-special-case-in-source` |
+
+### Errors and logs
+
+| Question | Source |
+|---|---|
+| "This catch block hides a failure the function's caller needed to know about." | M `catch-hides-failure` |
+| The error message misdescribes the condition that leads to it. | M `error-message-matches-condition` |
+| The log level misstates how severe the event is. | M `log-level-matches-event` |
+| Does Go library code panic on an ordinary failure? | C `go-panic-for-errors` |
+
+### Design
+
+| Question | Source |
+|---|---|
+| Does a boolean parameter choose between two different code paths? | Z `flag-arg` |
+| Does the function return its result by changing a parameter? | Z `output-arg` |
+| Does the code decide about state by matching free text, such as an error message? | Z `stringly-typed` |
+| Does the function itself do three or more unrelated kinds of work? | Z `srp` |
+
+### Go concurrency
+
+| Question | Source |
+|---|---|
+| Is a goroutine started that nothing can stop or wait for? | C `go-goroutine-no-lifecycle` |
+| Is `context.Background()` used where the function already has a context? | C `go-context-background-in-request` |
+| Does `time.Sleep` stand in for real synchronization? | C `go-sleep-for-sync` |
+
+### Changes
+
+| Question | Source |
+|---|---|
+| The commit message claims something that the diff does not do, or leaves out something important. | M `commit-message-describes-diff` |
+| "This change does something the project's own written instructions forbid, or leaves out something they require of a change like this one." | M `diff-follows-instructions` |
+
+These two need a diff as input, which `decide` does not send.
+
+### What they learned about wording
+
+- **Ask for something that can be pointed at.** The author of Z first asked whether a function violates the single responsibility principle. Tidy functions that did five things got only 0.56. Asking for three unrelated kinds of work separated the cases.
+- **Name the prefix, not the impression.** In Z, "the name suggests that it only reads" wrongly gave 0.88 for `syncUser`. Listing the prefixes `get`, `is` and so on fixed it.
+- **Describe the harmless lookalikes** in the answers that are ignored, as C recommends.
+- **Leave out what a parser can decide,** such as the use of `any` or a `TODO` without an owner. C has several rules of this kind.
+- **Do not ask for counting, for tracing across functions, or for what is in other files.** C lists these as weaknesses of the model.
