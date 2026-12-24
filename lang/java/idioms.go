@@ -9,13 +9,13 @@ import (
 	"github.com/odvcencio/gotreesitter"
 
 	"github.com/tsaarni/vibekill"
-	"github.com/tsaarni/vibekill/lang/internal/ts"
+	"github.com/tsaarni/vibekill/lang/internal/treesitter"
 )
 
 func (p *parser) collectIdioms(root *gotreesitter.Node) {
-	ts.Silenced(p.f, func(c vibekill.Comment) bool { return isSuppressComment(c.Text) })
+	treesitter.Silenced(p.f, func(c vibekill.Comment) bool { return isSuppressComment(c.Text) })
 
-	ts.Walk(root, func(n *gotreesitter.Node) bool {
+	treesitter.Walk(root, func(n *gotreesitter.Node) bool {
 		switch n.Type(p.lang) {
 		case "annotation", "marker_annotation":
 			p.checkAnnotation(n)
@@ -55,7 +55,7 @@ func (p *parser) checkAnnotation(anno *gotreesitter.Node) {
 	if name == "SuppressWarnings" {
 		p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
 			Check: "bypass/nolint",
-			Span:  ts.Span(p.path, anno),
+			Span:  treesitter.Span(p.path, anno),
 			Msg:   "linter is silenced by " + anno.Text(p.src) + ": fix what it reports",
 		})
 		return
@@ -67,14 +67,14 @@ func (p *parser) checkAnnotation(anno *gotreesitter.Node) {
 	case "Disabled", "Ignore":
 		p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
 			Check: "bypass/skip-test",
-			Span:  ts.Span(p.path, anno),
+			Span:  treesitter.Span(p.path, anno),
 			Msg:   "test is skipped: fix it or delete it",
 		})
 	case "Test":
 		if p.hasDisabledTestArg(anno) {
 			p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
 				Check: "bypass/skip-test",
-				Span:  ts.Span(p.path, anno),
+				Span:  treesitter.Span(p.path, anno),
 				Msg:   "test is skipped: fix it or delete it",
 			})
 		}
@@ -87,7 +87,7 @@ func (p *parser) hasDisabledTestArg(anno *gotreesitter.Node) bool {
 		return false
 	}
 	found := false
-	ts.Walk(args, func(n *gotreesitter.Node) bool {
+	treesitter.Walk(args, func(n *gotreesitter.Node) bool {
 		if n.Type(p.lang) == "element_value_pair" {
 			k := n.ChildByFieldName("key", p.lang)
 			v := n.ChildByFieldName("value", p.lang)
@@ -151,7 +151,7 @@ func (p *parser) checkFailedTo(expr *gotreesitter.Node) {
 	if first != nil && first.Type(p.lang) == "string_literal" && strings.HasPrefix(unquoteJavaString(first.Text(p.src)), "failed to") {
 		p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
 			Check: "error/failed-to",
-			Span:  ts.Span(p.path, expr),
+			Span:  treesitter.Span(p.path, expr),
 			Msg:   `error message starts with "failed to": say only what was being done, such as "open config"`,
 		})
 	}

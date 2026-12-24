@@ -9,27 +9,27 @@ import (
 	"github.com/odvcencio/gotreesitter"
 
 	"github.com/tsaarni/vibekill"
-	"github.com/tsaarni/vibekill/lang/internal/ts"
+	"github.com/tsaarni/vibekill/lang/internal/treesitter"
 )
 
-var goGrammar = &ts.Grammar{
+var goGrammar = &treesitter.Grammar{
 	Lang:         goLang,
-	CommentTypes: ts.Set("comment"),
+	CommentTypes: treesitter.Set("comment"),
 	FlattenType:  "statement_list",
-	BlockTypes:   ts.Set("block", "expression_case", "default_case", "type_case", "communication_case"),
-	BranchTypes:  ts.Set("if_statement", "for_statement", "expression_case", "type_case", "communication_case"),
-	CaseTypes:    ts.Set("expression_case", "type_case", "communication_case"),
-	BoolOps:      ts.Set("&&", "||"),
-	IdentTypes:   ts.Set("identifier", "type_identifier", "field_identifier", "package_identifier"),
-	OpaqueTypes:  ts.Set("func_literal"),
-	CallTypes:    ts.Set("call_expression"),
-	EmptyTypes:   ts.Set("nil"),
-	StmtTypes: ts.Set("if_statement", "for_statement", "expression_switch_statement", "type_switch_statement",
+	BlockTypes:   treesitter.Set("block", "expression_case", "default_case", "type_case", "communication_case"),
+	BranchTypes:  treesitter.Set("if_statement", "for_statement", "expression_case", "type_case", "communication_case"),
+	CaseTypes:    treesitter.Set("expression_case", "type_case", "communication_case"),
+	BoolOps:      treesitter.Set("&&", "||"),
+	IdentTypes:   treesitter.Set("identifier", "type_identifier", "field_identifier", "package_identifier"),
+	OpaqueTypes:  treesitter.Set("func_literal"),
+	CallTypes:    treesitter.Set("call_expression"),
+	EmptyTypes:   treesitter.Set("nil"),
+	StmtTypes: treesitter.Set("if_statement", "for_statement", "expression_switch_statement", "type_switch_statement",
 		"select_statement", "return_statement", "defer_statement", "go_statement",
 		"assignment_statement", "short_var_declaration", "inc_statement", "dec_statement",
 		"send_statement", "var_declaration", "const_declaration", "labeled_statement",
 		"call_expression", "expression_statement"),
-	Walk: func(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte, sc *ts.Scope, visit func(*gotreesitter.Node, *ts.Scope)) {
+	Walk: func(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte, sc *treesitter.Scope, visit func(*gotreesitter.Node, *treesitter.Scope)) {
 		(&parser{lang: lang, src: src}).walkScoped(n, sc, visit)
 	},
 }
@@ -39,10 +39,10 @@ var goGrammar = &ts.Grammar{
 func (p *parser) extractFunc(d *gotreesitter.Node) *vibekill.Func {
 	nameNode := d.ChildByFieldName("name", p.lang)
 	name := ""
-	nameSpan := ts.Span(p.path, d)
+	nameSpan := treesitter.Span(p.path, d)
 	if nameNode != nil {
 		name = nameNode.Text(p.src)
-		nameSpan = ts.Span(p.path, nameNode)
+		nameSpan = treesitter.Span(p.path, nameNode)
 	}
 	isMethod := d.Type(p.lang) == "method_declaration"
 	recv := ""
@@ -54,7 +54,7 @@ func (p *parser) extractFunc(d *gotreesitter.Node) *vibekill.Func {
 		declName = recv + "." + name
 	}
 	body := d.ChildByFieldName("body", p.lang)
-	fn := ts.NewFunc(p.path, d, body)
+	fn := treesitter.NewFunc(p.path, d, body)
 	fn.Name, fn.DeclName, fn.Receiver, fn.NameSpan = name, declName, recv, nameSpan
 	fn.Doc = p.docFor(d)
 	fn.Exported = p.public && isExported(name) && (!isMethod || isExported(recv))
@@ -66,9 +66,9 @@ func (p *parser) extractFunc(d *gotreesitter.Node) *vibekill.Func {
 		return fn
 	}
 
-	sc := &ts.Scope{}
+	sc := &treesitter.Scope{}
 	p.addParamsToScope(d, sc)
-	stmts := goGrammar.FillBody(fn, ts.Body{
+	stmts := goGrammar.FillBody(fn, treesitter.Body{
 		Node: body, Params: params, Path: p.path, Src: p.src, Comments: p.f.Comments, Scope: sc,
 		Key: p.calleeKey,
 		Info: func(n *gotreesitter.Node) vibekill.StmtInfo {
@@ -95,7 +95,7 @@ func (p *parser) recvTypeName(recv *gotreesitter.Node) string {
 		return ""
 	}
 	var typ *gotreesitter.Node
-	ts.Walk(recv, func(n *gotreesitter.Node) bool {
+	treesitter.Walk(recv, func(n *gotreesitter.Node) bool {
 		if n.Type(p.lang) == "parameter_declaration" {
 			typ = n.ChildByFieldName("type", p.lang)
 			return false
@@ -156,13 +156,13 @@ func (p *parser) funcSigIdents(d *gotreesitter.Node) []string {
 	return idents
 }
 
-func (p *parser) addParamsToScope(d *gotreesitter.Node, sc *ts.Scope) {
+func (p *parser) addParamsToScope(d *gotreesitter.Node, sc *treesitter.Scope) {
 	for _, field := range []string{"receiver", "parameters", "result"} {
 		params := d.ChildByFieldName(field, p.lang)
 		if params == nil {
 			continue
 		}
-		ts.Walk(params, func(n *gotreesitter.Node) bool {
+		treesitter.Walk(params, func(n *gotreesitter.Node) bool {
 			t := n.Type(p.lang)
 			if t == "parameter_declaration" || t == "variadic_parameter_declaration" {
 				for i := 0; i < n.ChildCount(); i++ {
@@ -177,11 +177,11 @@ func (p *parser) addParamsToScope(d *gotreesitter.Node, sc *ts.Scope) {
 	}
 }
 
-func (p *parser) addLHSIdents(lhs *gotreesitter.Node, sc *ts.Scope) {
+func (p *parser) addLHSIdents(lhs *gotreesitter.Node, sc *treesitter.Scope) {
 	if lhs == nil {
 		return
 	}
-	ts.Walk(lhs, func(n *gotreesitter.Node) bool {
+	treesitter.Walk(lhs, func(n *gotreesitter.Node) bool {
 		if n.Type(p.lang) == "identifier" {
 			sc.Add(n.Text(p.src))
 		}
@@ -191,7 +191,7 @@ func (p *parser) addLHSIdents(lhs *gotreesitter.Node, sc *ts.Scope) {
 
 // walkScoped traverses n with lexical scope tracking, visiting RHS expressions
 // before binding LHS identifiers.
-func (p *parser) walkScoped(n *gotreesitter.Node, sc *ts.Scope, fn func(*gotreesitter.Node, *ts.Scope)) {
+func (p *parser) walkScoped(n *gotreesitter.Node, sc *treesitter.Scope, fn func(*gotreesitter.Node, *treesitter.Scope)) {
 	if n == nil {
 		return
 	}
@@ -223,7 +223,7 @@ func (p *parser) walkScoped(n *gotreesitter.Node, sc *ts.Scope, fn func(*gotrees
 	}
 }
 
-func (p *parser) calleeKey(call *gotreesitter.Node, sc *ts.Scope) string {
+func (p *parser) calleeKey(call *gotreesitter.Node, sc *treesitter.Scope) string {
 	fn := call.ChildByFieldName("function", p.lang)
 	if fn == nil {
 		return ""

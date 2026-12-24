@@ -1,7 +1,7 @@
 // This file reports the idioms that all adapters find: silenced linters and
 // empty or logging catch clauses.
 
-package ts
+package treesitter
 
 import (
 	"github.com/odvcencio/gotreesitter"

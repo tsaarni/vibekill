@@ -10,13 +10,13 @@ import (
 	"github.com/odvcencio/gotreesitter"
 
 	"github.com/tsaarni/vibekill"
-	"github.com/tsaarni/vibekill/lang/internal/ts"
+	"github.com/tsaarni/vibekill/lang/internal/treesitter"
 )
 
 func (p *parser) collectIdioms(root *gotreesitter.Node) {
-	ts.Silenced(p.f, func(c vibekill.Comment) bool { return isSuppressComment(c.Text) })
+	treesitter.Silenced(p.f, func(c vibekill.Comment) bool { return isSuppressComment(c.Text) })
 
-	ts.Walk(root, func(n *gotreesitter.Node) bool {
+	treesitter.Walk(root, func(n *gotreesitter.Node) bool {
 		switch n.Type(p.lang) {
 		case "catch_clause":
 			if !p.f.Test {
@@ -87,7 +87,7 @@ func (p *parser) checkFailedTo(expr *gotreesitter.Node) {
 	if t := args[0].Type(p.lang); (t == "string" || t == "template_string") && strings.HasPrefix(unquoteString(args[0].Text(p.src)), "failed to") {
 		p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
 			Check: "error/failed-to",
-			Span:  ts.Span(p.path, expr),
+			Span:  treesitter.Span(p.path, expr),
 			Msg:   `error message starts with "failed to": say only what was being done, such as "open config"`,
 		})
 	}
@@ -109,7 +109,7 @@ func (p *parser) checkEmptyPromiseCatch(call *gotreesitter.Node) {
 	if t := args[0].Type(p.lang); (t == "arrow_function" || t == "function_expression") && p.isEmptyCatchHandler(args[0].ChildByFieldName("body", p.lang)) {
 		p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
 			Check: "error/empty-catch",
-			Span:  ts.Span(p.path, call),
+			Span:  treesitter.Span(p.path, call),
 			Msg:   "catch handler swallows error without handling it: handle it or rethrow it",
 		})
 	}
@@ -157,7 +157,7 @@ func (p *parser) addTest(call *gotreesitter.Node) {
 			title = strings.Trim(arg.Text(p.src), "'\"`")
 		case "arrow_function", "function_expression":
 			if title != "" {
-				p.f.Tests = append(p.f.Tests, vibekill.Test{Name: title, Span: ts.Span(p.path, call)})
+				p.f.Tests = append(p.f.Tests, vibekill.Test{Name: title, Span: treesitter.Span(p.path, call)})
 			}
 			return
 		}
@@ -175,7 +175,7 @@ func (p *parser) checkSkipTest(call *gotreesitter.Node) {
 		case "xit", "xtest", "xdescribe":
 			p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
 				Check: "bypass/skip-test",
-				Span:  ts.Span(p.path, call),
+				Span:  treesitter.Span(p.path, call),
 				Msg:   "test is skipped: fix it or delete it",
 			})
 		}
@@ -190,7 +190,7 @@ func (p *parser) checkSkipTest(call *gotreesitter.Node) {
 			if prop.Text(p.src) == "skip" || prop.Text(p.src) == "todo" {
 				p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{
 					Check: "bypass/skip-test",
-					Span:  ts.Span(p.path, call),
+					Span:  treesitter.Span(p.path, call),
 					Msg:   "test is skipped: fix it or delete it",
 				})
 			}

@@ -13,7 +13,7 @@ import (
 	javagrammar "github.com/odvcencio/gotreesitter/grammars/java"
 
 	"github.com/tsaarni/vibekill"
-	"github.com/tsaarni/vibekill/lang/internal/ts"
+	"github.com/tsaarni/vibekill/lang/internal/treesitter"
 )
 
 var javaLang = javagrammar.Language()
@@ -84,7 +84,7 @@ type parser struct {
 
 // Parse parses a Java file with Tree-sitter and returns its normalized IR.
 func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (*vibekill.File, error) {
-	tree, err := ts.Parse(filePath, src, ctx, "java.parser", javaLang)
+	tree, err := treesitter.Parse(filePath, src, ctx, "java.parser", javaLang)
 	if err != nil {
 		return nil, err
 	}
@@ -108,14 +108,14 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 		PackageName: pkgShort,
 		ModulePath:  modPath,
 		Test:        isTestFile(filePath),
-		Span:        ts.Span(filePath, root),
+		Span:        treesitter.Span(filePath, root),
 		Idents:      map[string]int{},
 	}
 	p.f = f
 	p.public = !f.Test
 
 	p.f.Comments = javaGrammar.Comments(root, p.path, p.src, isJavaDirective, p.f.Idents)
-	p.docFor = ts.DocIndex(src, f.Comments)
+	p.docFor = treesitter.DocIndex(src, f.Comments)
 
 	// The first pass collects the imports.
 	p.imports = importIndex{
@@ -233,7 +233,7 @@ func (p *parser) extractImport(stmt *gotreesitter.Node) {
 		return
 	}
 	target := targetNode.Text(p.src)
-	span := ts.Span(p.path, stmt)
+	span := treesitter.Span(p.path, stmt)
 
 	switch {
 	case !isStatic && isWildcard && !hasType(target):
@@ -262,7 +262,7 @@ func (p *parser) extractImport(stmt *gotreesitter.Node) {
 		f.UsedExports = append(f.UsedExports, vibekill.ExportRef{
 			ModulePath: pkg,
 			Name:       typeName,
-			Span:       ts.Span(p.path, targetNode),
+			Span:       treesitter.Span(p.path, targetNode),
 		})
 	case !isStatic && !isWildcard:
 		// This case handles import com.example.foo.Bar and
@@ -282,7 +282,7 @@ func (p *parser) extractImport(stmt *gotreesitter.Node) {
 		f.UsedExports = append(f.UsedExports, vibekill.ExportRef{
 			ModulePath: pkg,
 			Name:       typeName,
-			Span:       ts.Span(p.path, targetNode),
+			Span:       treesitter.Span(p.path, targetNode),
 		})
 	case isStatic && isWildcard:
 		// This case handles import static com.example.foo.Bar.*;
@@ -300,7 +300,7 @@ func (p *parser) extractImport(stmt *gotreesitter.Node) {
 		f.UsedExports = append(f.UsedExports, vibekill.ExportRef{
 			ModulePath: pkg,
 			Name:       typeName,
-			Span:       ts.Span(p.path, targetNode),
+			Span:       treesitter.Span(p.path, targetNode),
 		})
 	case isStatic && !isWildcard:
 		// This case handles import static com.example.foo.Bar.baz;
@@ -322,7 +322,7 @@ func (p *parser) extractImport(stmt *gotreesitter.Node) {
 		f.UsedExports = append(f.UsedExports, vibekill.ExportRef{
 			ModulePath: pkg,
 			Name:       typeName,
-			Span:       ts.Span(p.path, targetNode),
+			Span:       treesitter.Span(p.path, targetNode),
 		})
 	}
 }
@@ -420,8 +420,8 @@ func (p *parser) extractTypeDecl(decl *gotreesitter.Node, outerName string, oute
 	typ := &vibekill.Type{
 		Name:          fullName,
 		Kind:          kind,
-		Span:          ts.Span(p.path, decl),
-		NameSpan:      ts.Span(p.path, nameNode),
+		Span:          treesitter.Span(p.path, decl),
+		NameSpan:      treesitter.Span(p.path, nameNode),
 		Doc:           doc,
 		Exported:      exported,
 		DeclIdents:    p.collectTypeHeaderIdents(decl),
@@ -504,7 +504,7 @@ func (p *parser) extractSuperInterfaces(decl *gotreesitter.Node) []string {
 		return nil
 	}
 	var out []string
-	ts.Walk(ifaces, func(n *gotreesitter.Node) bool {
+	treesitter.Walk(ifaces, func(n *gotreesitter.Node) bool {
 		switch n.Type(p.lang) {
 		case "type_identifier":
 			out = append(out, n.Text(p.src))
@@ -543,7 +543,7 @@ func (p *parser) extractSuperInterfaces(decl *gotreesitter.Node) []string {
 }
 
 func (p *parser) hasModifier(decl *gotreesitter.Node, mod string) bool {
-	mods := ts.FindChild(decl, p.lang, "modifiers")
+	mods := treesitter.FindChild(decl, p.lang, "modifiers")
 	if mods == nil {
 		return false
 	}
@@ -557,7 +557,7 @@ func (p *parser) hasModifier(decl *gotreesitter.Node, mod string) bool {
 }
 
 func (p *parser) hasAnnotation(decl *gotreesitter.Node, name string) bool {
-	mods := ts.FindChild(decl, p.lang, "modifiers")
+	mods := treesitter.FindChild(decl, p.lang, "modifiers")
 	if mods == nil {
 		return false
 	}

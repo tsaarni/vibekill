@@ -9,35 +9,35 @@ import (
 	"github.com/odvcencio/gotreesitter"
 
 	"github.com/tsaarni/vibekill"
-	"github.com/tsaarni/vibekill/lang/internal/ts"
+	"github.com/tsaarni/vibekill/lang/internal/treesitter"
 )
 
 // tsGrammar describes TypeScript; TSX has the same node types.
-var tsGrammar = &ts.Grammar{
+var tsGrammar = &treesitter.Grammar{
 	Lang:         tsLang,
-	CommentTypes: ts.Set("comment"),
-	BlockTypes:   ts.Set("statement_block", "switch_case", "switch_default"),
-	BranchTypes: ts.Set("if_statement", "for_statement", "for_in_statement", "while_statement", "do_statement",
+	CommentTypes: treesitter.Set("comment"),
+	BlockTypes:   treesitter.Set("statement_block", "switch_case", "switch_default"),
+	BranchTypes: treesitter.Set("if_statement", "for_statement", "for_in_statement", "while_statement", "do_statement",
 		"switch_case", "catch_clause", "ternary_expression"),
-	CaseTypes: ts.Set("switch_case"),
-	BoolOps:   ts.Set("&&", "||", "??"),
-	IdentTypes: ts.Set("identifier", "type_identifier", "property_identifier", "shorthand_property_identifier",
+	CaseTypes: treesitter.Set("switch_case"),
+	BoolOps:   treesitter.Set("&&", "||", "??"),
+	IdentTypes: treesitter.Set("identifier", "type_identifier", "property_identifier", "shorthand_property_identifier",
 		"shorthand_property_identifier_pattern", "true", "false", "null", "undefined"),
-	OpaqueTypes: ts.Set("arrow_function", "function_expression"),
-	NestedTypes: ts.Set("function_declaration", "generator_function_declaration", "class_declaration", "class"),
-	CallTypes:   ts.Set("call_expression"),
-	EmptyTypes:  ts.Set("undefined", "null"),
-	StmtTypes: ts.Set("if_statement", "for_statement", "for_in_statement", "while_statement", "do_statement",
+	OpaqueTypes: treesitter.Set("arrow_function", "function_expression"),
+	NestedTypes: treesitter.Set("function_declaration", "generator_function_declaration", "class_declaration", "class"),
+	CallTypes:   treesitter.Set("call_expression"),
+	EmptyTypes:  treesitter.Set("undefined", "null"),
+	StmtTypes: treesitter.Set("if_statement", "for_statement", "for_in_statement", "while_statement", "do_statement",
 		"switch_statement", "return_statement", "throw_statement", "lexical_declaration",
 		"variable_declaration", "expression_statement"),
-	Walk: func(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte, sc *ts.Scope, visit func(*gotreesitter.Node, *ts.Scope)) {
+	Walk: func(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte, sc *treesitter.Scope, visit func(*gotreesitter.Node, *treesitter.Scope)) {
 		(&parser{lang: lang, src: src}).walkScoped(n, sc, visit)
 	},
 }
 
 var tsxGrammar = tsGrammar.WithLang(tsxLang)
 
-func grammar(lang *gotreesitter.Language) *ts.Grammar {
+func grammar(lang *gotreesitter.Language) *treesitter.Grammar {
 	if lang == tsxLang {
 		return tsxGrammar
 	}
@@ -53,7 +53,7 @@ func (p *parser) extractFuncNode(d, outer *gotreesitter.Node, name, receiver str
 		declName = receiver + "." + name
 	}
 	body := d.ChildByFieldName("body", p.lang)
-	fn := ts.NewFunc(p.path, outer, body)
+	fn := treesitter.NewFunc(p.path, outer, body)
 	fn.Name, fn.DeclName, fn.Receiver, fn.NameSpan = name, declName, receiver, nameSpan
 	fn.Doc = doc
 	fn.Exported = exported
@@ -71,9 +71,9 @@ func (p *parser) extractFuncNode(d, outer *gotreesitter.Node, name, receiver str
 		return fn
 	}
 
-	sc := &ts.Scope{}
+	sc := &treesitter.Scope{}
 	p.addParamsToScope(d, sc)
-	stmts := p.g.FillBody(fn, ts.Body{
+	stmts := p.g.FillBody(fn, treesitter.Body{
 		Node: body, Params: params, Path: p.path, Src: p.src, Comments: p.f.Comments, Scope: sc,
 		Key: p.calleeKey,
 		Info: func(n *gotreesitter.Node) vibekill.StmtInfo {
@@ -100,7 +100,7 @@ func (p *parser) paramsOf(params *gotreesitter.Node) (names, types []string) {
 				name = pat.Text(p.src)
 			}
 		case "rest_pattern":
-			if id := ts.FindChild(c, p.lang, "identifier"); id != nil {
+			if id := treesitter.FindChild(c, p.lang, "identifier"); id != nil {
 				name = id.Text(p.src)
 			}
 		case "identifier":
@@ -133,7 +133,7 @@ func (p *parser) funcSigIdents(d *gotreesitter.Node, name, receiver string) []st
 	return idents
 }
 
-func (p *parser) addParamsToScope(d *gotreesitter.Node, sc *ts.Scope) {
+func (p *parser) addParamsToScope(d *gotreesitter.Node, sc *treesitter.Scope) {
 	if single := d.ChildByFieldName("parameter", p.lang); single != nil && single.Type(p.lang) == "identifier" {
 		sc.Add(single.Text(p.src))
 	}
@@ -152,11 +152,11 @@ func (p *parser) addParamsToScope(d *gotreesitter.Node, sc *ts.Scope) {
 	}
 }
 
-func (p *parser) addPatternIdents(pat *gotreesitter.Node, sc *ts.Scope) {
+func (p *parser) addPatternIdents(pat *gotreesitter.Node, sc *treesitter.Scope) {
 	if pat == nil {
 		return
 	}
-	ts.Walk(pat, func(n *gotreesitter.Node) bool {
+	treesitter.Walk(pat, func(n *gotreesitter.Node) bool {
 		switch n.Type(p.lang) {
 		case "identifier", "shorthand_property_identifier_pattern":
 			sc.Add(n.Text(p.src))
@@ -167,7 +167,7 @@ func (p *parser) addPatternIdents(pat *gotreesitter.Node, sc *ts.Scope) {
 
 // walkScoped traverses n with lexical scope tracking, visiting initializer
 // expressions before binding declared identifiers.
-func (p *parser) walkScoped(n *gotreesitter.Node, sc *ts.Scope, fn func(*gotreesitter.Node, *ts.Scope)) {
+func (p *parser) walkScoped(n *gotreesitter.Node, sc *treesitter.Scope, fn func(*gotreesitter.Node, *treesitter.Scope)) {
 	if n == nil {
 		return
 	}
@@ -194,7 +194,7 @@ func (p *parser) walkScoped(n *gotreesitter.Node, sc *ts.Scope, fn func(*gotrees
 	}
 }
 
-func (p *parser) calleeKey(call *gotreesitter.Node, sc *ts.Scope) string {
+func (p *parser) calleeKey(call *gotreesitter.Node, sc *treesitter.Scope) string {
 	fn := call.ChildByFieldName("function", p.lang)
 	if fn == nil {
 		return ""
@@ -271,7 +271,7 @@ func (p *parser) tsStmtKinds(n *gotreesitter.Node) []string {
 		return []string{"if"}
 	case "lexical_declaration", "variable_declaration":
 		kinds := []string{"assign"}
-		ts.Walk(n, func(c *gotreesitter.Node) bool {
+		treesitter.Walk(n, func(c *gotreesitter.Node) bool {
 			if c.Type(p.lang) == "call_expression" {
 				kinds = append(kinds, "call")
 				return false

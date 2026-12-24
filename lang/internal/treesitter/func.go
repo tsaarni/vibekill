@@ -2,7 +2,7 @@
 // functions from their span and body, and the comments and identifiers of a
 // file.
 
-package ts
+package treesitter
 
 import (
 	"github.com/odvcencio/gotreesitter"

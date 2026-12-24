@@ -19,7 +19,7 @@ import (
 	gogrammar "github.com/odvcencio/gotreesitter/grammars/go"
 
 	"github.com/tsaarni/vibekill"
-	"github.com/tsaarni/vibekill/lang/internal/ts"
+	"github.com/tsaarni/vibekill/lang/internal/treesitter"
 )
 
 // Language implements vibekill.Language for Go source files.
@@ -107,10 +107,10 @@ func hideNewValue(src []byte) []byte {
 
 // Parse parses a Go source file with Tree-sitter and returns its normalized IR.
 func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (*vibekill.File, error) {
-	tree, err := ts.Parse(filePath, src, ctx, "go.parser", goLang)
+	tree, err := treesitter.Parse(filePath, src, ctx, "go.parser", goLang)
 	if err != nil {
 		var err2 error
-		if tree, err2 = ts.Parse(filePath, hideNewValue(src), ctx, "go.parser", goLang); err2 != nil {
+		if tree, err2 = treesitter.Parse(filePath, hideNewValue(src), ctx, "go.parser", goLang); err2 != nil {
 			return nil, err
 		}
 	}
@@ -120,20 +120,20 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 	f := &vibekill.File{
 		Path:       filePath,
 		Lang:       "go",
-		ModulePath: ts.Cached(ctx, "go.packages", func() packages { return packages{} }).of(filepath.Dir(filePath)),
+		ModulePath: treesitter.Cached(ctx, "go.packages", func() packages { return packages{} }).of(filepath.Dir(filePath)),
 		Test:       strings.HasSuffix(filePath, "_test.go"),
-		Span:       ts.Span(filePath, root),
+		Span:       treesitter.Span(filePath, root),
 		Idents:     map[string]int{},
 	}
 	p := &parser{lang: goLang, path: filePath, src: src, f: f, imports: map[string]string{}}
 	p.f.Comments = goGrammar.Comments(root, p.path, p.src, isGoDirective, p.f.Idents)
-	p.docFor = ts.DocIndex(src, f.Comments)
+	p.docFor = treesitter.DocIndex(src, f.Comments)
 
 	for i := 0; i < root.ChildCount(); i++ {
 		child := root.Child(i)
 		switch child.Type(p.lang) {
 		case "package_clause":
-			if pkgID := ts.FindChild(child, p.lang, "package_identifier"); pkgID != nil {
+			if pkgID := treesitter.FindChild(child, p.lang, "package_identifier"); pkgID != nil {
 				f.PackageName = pkgID.Text(src)
 			}
 			f.Doc = p.docFor(child)
@@ -157,7 +157,7 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 	p.collectFieldKeys(root)
 	p.collectUsedExports(root)
 	p.collectIdioms(root)
-	mods := ts.Cached(ctx, "go.modules", func() modules { return modules{} }).of(filepath.Dir(filePath))
+	mods := treesitter.Cached(ctx, "go.modules", func() modules { return modules{} }).of(filepath.Dir(filePath))
 	for i, im := range f.Imports {
 		f.Imports[i].Library = library(im.ModulePath, mods)
 	}
@@ -186,7 +186,7 @@ func (p *parser) addFunc(fn *vibekill.Func) {
 // collectFieldKeys records struct field names as local keys, so calls of
 // function-typed fields are not taken for reuse of another package.
 func (p *parser) collectFieldKeys(root *gotreesitter.Node) {
-	ts.Walk(root, func(n *gotreesitter.Node) bool {
+	treesitter.Walk(root, func(n *gotreesitter.Node) bool {
 		if n.Type(p.lang) != "field_declaration" {
 			return true
 		}
@@ -228,7 +228,7 @@ func isExported(name string) bool {
 }
 
 func (p *parser) extractImports(decl *gotreesitter.Node) {
-	ts.Walk(decl, func(n *gotreesitter.Node) bool {
+	treesitter.Walk(decl, func(n *gotreesitter.Node) bool {
 		if n.Type(p.lang) != "import_spec" {
 			return true
 		}
@@ -248,7 +248,7 @@ func (p *parser) extractImports(decl *gotreesitter.Node) {
 		p.f.Imports = append(p.f.Imports, vibekill.Import{
 			ModulePath: imp,
 			LocalName:  local,
-			Span:       ts.Span(p.path, n),
+			Span:       treesitter.Span(p.path, n),
 		})
 		return false
 	})
@@ -264,7 +264,7 @@ func (p *parser) extractTypes(decl *gotreesitter.Node) {
 	}
 	declDoc := p.docFor(decl)
 	firstName := ""
-	ts.Walk(decl, func(n *gotreesitter.Node) bool {
+	treesitter.Walk(decl, func(n *gotreesitter.Node) bool {
 		t := n.Type(p.lang)
 		if t != "type_spec" && t != "type_alias" {
 			return true
@@ -298,8 +298,8 @@ func (p *parser) extractTypes(decl *gotreesitter.Node) {
 		typ := &vibekill.Type{
 			Name:       name,
 			Kind:       kind,
-			Span:       ts.Span(p.path, n),
-			NameSpan:   ts.Span(p.path, nameNode),
+			Span:       treesitter.Span(p.path, n),
+			NameSpan:   treesitter.Span(p.path, nameNode),
 			Doc:        doc,
 			Exported:   p.public && isExported(name),
 			DeclIdents: goGrammar.Idents(n, p.src),
@@ -313,13 +313,13 @@ func (p *parser) extractTypes(decl *gotreesitter.Node) {
 		return false
 	})
 	if firstName != "" {
-		p.f.Decls = append(p.f.Decls, vibekill.DeclSpan{Name: firstName, Span: ts.Span(p.path, decl)})
+		p.f.Decls = append(p.f.Decls, vibekill.DeclSpan{Name: firstName, Span: treesitter.Span(p.path, decl)})
 	}
 }
 
 func (p *parser) structFields(st *gotreesitter.Node) []string {
 	var out []string
-	ts.Walk(st, func(n *gotreesitter.Node) bool {
+	treesitter.Walk(st, func(n *gotreesitter.Node) bool {
 		if n.Type(p.lang) != "field_declaration" {
 			return true
 		}
@@ -359,7 +359,7 @@ func (p *parser) extractValues(decl *gotreesitter.Node) {
 	if decl.Type(p.lang) == "const_declaration" {
 		kind = "const"
 	}
-	ts.Walk(decl, func(n *gotreesitter.Node) bool {
+	treesitter.Walk(decl, func(n *gotreesitter.Node) bool {
 		t := n.Type(p.lang)
 		if t != "var_spec" && t != "const_spec" {
 			return true
@@ -372,20 +372,20 @@ func (p *parser) extractValues(decl *gotreesitter.Node) {
 					firstName = name
 				}
 				if p.public && isExported(name) {
-					p.f.Exports = append(p.f.Exports, vibekill.Export{Name: name, Kind: kind, Span: ts.Span(p.path, id)})
+					p.f.Exports = append(p.f.Exports, vibekill.Export{Name: name, Kind: kind, Span: treesitter.Span(p.path, id)})
 				}
 			}
 		}
 		return false
 	})
 	if firstName != "" {
-		p.f.Decls = append(p.f.Decls, vibekill.DeclSpan{Name: firstName, Span: ts.Span(p.path, decl)})
+		p.f.Decls = append(p.f.Decls, vibekill.DeclSpan{Name: firstName, Span: treesitter.Span(p.path, decl)})
 	}
 }
 
 // isPackageName reports whether n is a name that no local variable shadows,
 // so that it can name an imported package.
-func (p *parser) isPackageName(n *gotreesitter.Node, sc *ts.Scope) bool {
+func (p *parser) isPackageName(n *gotreesitter.Node, sc *treesitter.Scope) bool {
 	if n == nil || n.Type(p.lang) != "identifier" && n.Type(p.lang) != "package_identifier" {
 		return false
 	}
@@ -393,7 +393,7 @@ func (p *parser) isPackageName(n *gotreesitter.Node, sc *ts.Scope) bool {
 }
 
 func (p *parser) collectUsedExports(root *gotreesitter.Node) {
-	p.walkScoped(root, &ts.Scope{}, func(n *gotreesitter.Node, sc *ts.Scope) {
+	p.walkScoped(root, &treesitter.Scope{}, func(n *gotreesitter.Node, sc *treesitter.Scope) {
 		// pkg.Name is a selector_expression in values and a qualified_type in types.
 		var pkg, name *gotreesitter.Node
 		switch n.Type(p.lang) {
@@ -409,7 +409,7 @@ func (p *parser) collectUsedExports(root *gotreesitter.Node) {
 			p.f.UsedExports = append(p.f.UsedExports, vibekill.ExportRef{
 				ModulePath: mod,
 				Name:       name.Text(p.src),
-				Span:       ts.Span(p.path, n),
+				Span:       treesitter.Span(p.path, n),
 			})
 		}
 	})

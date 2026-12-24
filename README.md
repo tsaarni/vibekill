@@ -124,9 +124,9 @@ settings:
       .:
         cmd/vibekill: [., check, lang, internal/git]
         # Each language can be added or removed alone. What they share is in
-        # lang/internal/ts.
-        lang/*: [., lang/internal/ts]
-        lang/internal/ts: [.]
+        # lang/internal/treesitter.
+        lang/*: [., lang/internal/treesitter]
+        lang/internal/treesitter: [.]
         # Each check reads only the shared model, so it can be turned off alone.
         check/*: [.]
         check/deps: [..., internal/git]
@@ -182,7 +182,7 @@ level 0
 
 external libraries, with the directories that use them
   github.com/bmatcuk/doublestar/v4   1/13   cmd/vibekill
-  github.com/odvcencio/gotreesitter  4/13   lang/golang, lang/internal/ts, lang/java, lang/typescript
+  github.com/odvcencio/gotreesitter  4/13   lang/golang, lang/internal/treesitter, lang/java, lang/typescript
   go.yaml.in/yaml/v3                 1/13   cmd/vibekill
   std                                13/13  all
 ```

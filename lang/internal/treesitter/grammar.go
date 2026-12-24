@@ -1,4 +1,4 @@
-package ts
+package treesitter
 
 import (
 	"github.com/odvcencio/gotreesitter"

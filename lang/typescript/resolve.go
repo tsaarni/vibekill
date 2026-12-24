@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/tsaarni/vibekill"
-	"github.com/tsaarni/vibekill/lang/internal/ts"
+	"github.com/tsaarni/vibekill/lang/internal/treesitter"
 )
 
 type tsConfig struct {
@@ -163,7 +163,7 @@ func resolveImport(fromFile, spec string, ctx *vibekill.ParseContext) string {
 		target := filepath.Join(filepath.Dir(fromFile), spec)
 		return normalizeModulePath(target)
 	}
-	cfg := ts.Cached(ctx, "ts.configs", func() tsConfigCache { return tsConfigCache{} }).forDir(filepath.Dir(fromFile))
+	cfg := treesitter.Cached(ctx, "ts.configs", func() tsConfigCache { return tsConfigCache{} }).forDir(filepath.Dir(fromFile))
 	if cfg != nil {
 		base := cfg.dir
 		if cfg.baseURL != "" {

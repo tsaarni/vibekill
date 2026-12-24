@@ -10,19 +10,19 @@ import (
 	"github.com/odvcencio/gotreesitter"
 
 	"github.com/tsaarni/vibekill"
-	"github.com/tsaarni/vibekill/lang/internal/ts"
+	"github.com/tsaarni/vibekill/lang/internal/treesitter"
 )
 
 func (p *parser) finding(check string, n *gotreesitter.Node, msg string) {
-	p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{Check: check, Span: ts.Span(p.path, n), Msg: msg})
+	p.f.LangFindings = append(p.f.LangFindings, vibekill.LangFinding{Check: check, Span: treesitter.Span(p.path, n), Msg: msg})
 }
 
 func (p *parser) collectIdioms(root *gotreesitter.Node) {
-	ts.Silenced(p.f, func(c vibekill.Comment) bool {
+	treesitter.Silenced(p.f, func(c vibekill.Comment) bool {
 		return strings.HasPrefix(c.Raw, "//nolint") || strings.HasPrefix(c.Raw, "//lint:ignore")
 	})
 
-	ts.Walk(root, func(n *gotreesitter.Node) bool {
+	treesitter.Walk(root, func(n *gotreesitter.Node) bool {
 		switch n.Type(p.lang) {
 		case "if_statement":
 			if !p.f.Test && p.isErrCheck(n.ChildByFieldName("condition", p.lang)) {
@@ -90,7 +90,7 @@ func (p *parser) isErrCheck(cond *gotreesitter.Node) bool {
 
 func (p *parser) mentionsIdent(n *gotreesitter.Node, target string) bool {
 	found := false
-	ts.Walk(n, func(c *gotreesitter.Node) bool {
+	treesitter.Walk(n, func(c *gotreesitter.Node) bool {
 		if found {
 			return false
 		}

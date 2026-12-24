@@ -1,6 +1,6 @@
-// Package ts provides shared Tree-sitter traversal, span, comment attachment,
+// Package treesitter provides shared Tree-sitter traversal, span, comment attachment,
 // and lexical scope helpers for language adapters under lang/.
-package ts
+package treesitter
 
 import (
 	"fmt"
