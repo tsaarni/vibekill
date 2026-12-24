@@ -3,10 +3,12 @@
 package golang
 
 import (
+	"bytes"
 	"cmp"
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -83,11 +85,34 @@ type parser struct {
 	public bool
 }
 
+var (
+	newCall = regexp.MustCompile(`\bnew\(\s*`)
+	// typeOnly matches the start of a type that is not also an expression.
+	typeOnly = regexp.MustCompile(`^(\[|<-\s*chan\b|(map|chan|struct|func|interface)\b)`)
+)
+
+// hideNewValue returns a copy of src for the grammar, which takes only a type
+// in a call of new and rejects a value, such as new(137), which Go 1.26 allows.
+// The copy has another name for new there, of the same length, so that the tree
+// fits src.
+func hideNewValue(src []byte) []byte {
+	out := bytes.Clone(src)
+	for _, m := range newCall.FindAllIndex(src, -1) {
+		if !typeOnly.Match(src[m[1]:]) {
+			copy(out[m[0]:], "nEw")
+		}
+	}
+	return out
+}
+
 // Parse parses a Go source file with Tree-sitter and returns its normalized IR.
 func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (*vibekill.File, error) {
 	tree, err := ts.Parse(filePath, src, ctx, "go.parser", goLang)
 	if err != nil {
-		return nil, err
+		var err2 error
+		if tree, err2 = ts.Parse(filePath, hideNewValue(src), ctx, "go.parser", goLang); err2 != nil {
+			return nil, err
+		}
 	}
 	defer tree.Release()
 	root := tree.RootNode()

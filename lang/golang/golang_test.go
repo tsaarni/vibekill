@@ -25,6 +25,23 @@ func TestSyntaxErrorFailsParse(t *testing.T) {
 	}
 }
 
+// TestNewValue checks that a file with a value in a call of new is parsed, and
+// that its calls keep their names.
+func TestNewValue(t *testing.T) {
+	src := "package p\n\nfunc f(q int) (*int, *[]int, *map[string]int) {\n\treturn new(round(q, 4)), new([]int), new(map[string]int)\n}\n"
+	f, err := golang.New().Parse("p.go", []byte(src), &vibekill.ParseContext{Data: map[string]any{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls []string
+	for _, c := range f.Funcs[0].Calls {
+		calls = append(calls, c.CalleeKey)
+	}
+	if len(calls) != 1 || !strings.HasSuffix(calls[0], "round") {
+		t.Errorf("calls are %q, want only round", calls)
+	}
+}
+
 // TestUsedExports checks that a name counts as an import until a local
 // variable replaces it.
 func TestUsedExports(t *testing.T) {
