@@ -29,9 +29,6 @@ func missingOnFile(p *vibekill.Pass) {
 	}
 }
 
-// hasFileDoc reports whether f has a comment before its first import or
-// declaration that says what the file is about, or a doc on its only
-// top-level type, which says the same when the file holds one type.
 func hasFileDoc(f *vibekill.File) bool {
 	code := f.Span.End.Line + 1
 	for _, im := range f.Imports {

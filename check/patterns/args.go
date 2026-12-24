@@ -9,9 +9,6 @@ import (
 	"github.com/tsaarni/vibekill"
 )
 
-// emptyArgs reports calls that pass at least Empty nil, null or undefined
-// arguments among at least Args, to a function of the repository. Callers
-// that fill positions with nothing show that the parameter list outgrew them.
 func (c EmptyArgsConfig) emptyArgs(p *vibekill.Pass) {
 	local := map[string]bool{}
 	for _, f := range p.Files {
@@ -37,8 +34,6 @@ func (c EmptyArgsConfig) emptyArgs(p *vibekill.Pass) {
 	}
 }
 
-// calleeName returns the function name in a callee key, or the class name of
-// a constructor.
 func calleeName(key string) string {
 	key = strings.TrimSuffix(key, ".new")
 	return key[strings.LastIndex(key, ".")+1:]

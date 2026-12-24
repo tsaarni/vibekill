@@ -60,20 +60,20 @@ func (Language) Caps() vibekill.Capabilities {
 
 // parser holds one TypeScript or TSX file while it is parsed.
 type parser struct {
-	// lang is TypeScript or TSX.
-	lang    *gotreesitter.Language
-	g       *treesitter.Grammar
-	path    string
-	src     []byte
-	ctx     *vibekill.ParseContext
-	f       *vibekill.File
-	imports importIndex
-	docFor  func(*gotreesitter.Node) *vibekill.CommentGroup
-	// exportedNames holds the names that a local export clause exports.
+	lang          *gotreesitter.Language
+	g             *treesitter.Grammar
+	path          string
+	src           []byte
+	ctx           *vibekill.ParseContext
+	f             *vibekill.File
+	imports       importIndex
+	docFor        func(*gotreesitter.Node) *vibekill.CommentGroup
+	fieldComments func(*gotreesitter.Node) []*vibekill.CommentGroup
 	exportedNames map[string]vibekill.Span
 }
 
-// Parse parses a TypeScript or TSX file with Tree-sitter and returns its normalized IR.
+// Parse reads a TypeScript or TSX file into the common form that the checks
+// use for all languages. It returns an error if the syntax is not valid.
 func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (*vibekill.File, error) {
 	lang, key := tsLang, "ts.parser"
 	if strings.HasSuffix(filePath, ".tsx") {
@@ -111,6 +111,7 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 	}
 	p.f.Comments = p.g.Comments(root, p.path, p.src, isTSDirective, p.f.Idents)
 	p.docFor = treesitter.DocIndex(src, f.Comments)
+	p.fieldComments = treesitter.FieldComments(src, f.Comments)
 
 	// The first pass collects the imports and the export clauses.
 	for i := 0; i < root.ChildCount(); i++ {
@@ -155,9 +156,6 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 	return f, nil
 }
 
-// library returns the npm package of the module mod, such as react for
-// react/jsx-runtime and @scope/pkg for @scope/pkg/sub, or "" for a module
-// that resolveImport resolved to a file path.
 func library(mod string) string {
 	if filepath.IsAbs(mod) {
 		return ""
@@ -178,9 +176,7 @@ type importedSym struct {
 
 // importIndex holds the names that the imports of a file bring into scope.
 type importIndex struct {
-	// named maps a local name to the symbol it imports.
-	named map[string]importedSym
-	// namespace maps the local name of a namespace import to its module.
+	named     map[string]importedSym
 	namespace map[string]string
 }
 
@@ -215,6 +211,9 @@ func moduleStem(p string) string {
 func isTSDirective(raw string) bool {
 	text, _ := vibekill.StripCommentText(raw)
 	trimmed := strings.TrimSpace(text)
+	if trimmed == "@internal" {
+		return true
+	}
 	for _, prefix := range []string{
 		"eslint-disable", "eslint-enable",
 		"@ts-ignore", "@ts-expect-error", "@ts-nocheck", "@ts-check",
@@ -311,9 +310,6 @@ func (p *parser) extractExportClause(stmt *gotreesitter.Node) {
 	}
 }
 
-// specifiers calls fn for each import or export specifier of type typ under
-// clause, with its name node, its name, and its alias, which is its name
-// when it has none.
 func (p *parser) specifiers(clause *gotreesitter.Node, typ string, fn func(spec, nameNode *gotreesitter.Node, name, alias string)) {
 	treesitter.Walk(clause, func(n *gotreesitter.Node) bool {
 		if n.Type(p.lang) != typ {
@@ -355,8 +351,6 @@ func (p *parser) extractDefaultExport(stmt *gotreesitter.Node, doc *vibekill.Com
 	}
 }
 
-// extractTopDecl normalizes a top-level declaration (exported or unexported)
-// into Funcs, Types, Exports, Decls and LocalKeys on p.f.
 func (p *parser) extractTopDecl(decl, outer *gotreesitter.Node, doc *vibekill.CommentGroup, exported, isDefault bool) {
 	isExp := func(name string) bool {
 		if p.f.Test {
@@ -460,8 +454,6 @@ func (p *parser) extractLexicalDecl(decl, outer *gotreesitter.Node, doc *vibekil
 	}
 }
 
-// extractClass normalizes a class declaration, counting fields (including
-// constructor parameter properties), methods, and implemented interfaces.
 func (p *parser) extractClass(decl, outer *gotreesitter.Node, doc *vibekill.CommentGroup, exported, isDefault bool, isExp func(string) bool) {
 	nameNode := decl.ChildByFieldName("name", p.lang)
 	if nameNode == nil {
@@ -470,7 +462,11 @@ func (p *parser) extractClass(decl, outer *gotreesitter.Node, doc *vibekill.Comm
 	name := nameNode.Text(p.src)
 	exp := isExp(name)
 
-	var methods, impls, fields []string
+	var methods, impls []string
+	var fields []vibekill.Field
+	isPublic := func(member *gotreesitter.Node, name string) bool {
+		return exp && !strings.HasPrefix(name, "#") && !p.isPrivateMember(member)
+	}
 	hasSuperclass := false
 	if heritage := treesitter.FindChild(decl, p.lang, "class_heritage"); heritage != nil {
 		treesitter.Walk(heritage, func(n *gotreesitter.Node) bool {
@@ -502,8 +498,9 @@ func (p *parser) extractClass(decl, outer *gotreesitter.Node, doc *vibekill.Comm
 			switch member.Type(p.lang) {
 			case "public_field_definition", "field_definition":
 				if fn := member.ChildByFieldName("name", p.lang); fn != nil {
-					fields = append(fields, fn.Text(p.src))
-					p.f.LocalKeys = append(p.f.LocalKeys, "."+fn.Text(p.src))
+					fName := fn.Text(p.src)
+					fields = append(fields, vibekill.Field{Name: fName, Exported: isPublic(member, fName), Comments: p.fieldComments(member)})
+					p.f.LocalKeys = append(p.f.LocalKeys, "."+fName)
 				}
 			case "method_definition":
 				mNameNode := member.ChildByFieldName("name", p.lang)
@@ -512,13 +509,13 @@ func (p *parser) extractClass(decl, outer *gotreesitter.Node, doc *vibekill.Comm
 				}
 				mName := mNameNode.Text(p.src)
 				if mName == "constructor" {
-					fields = append(fields, p.constructorParamProps(member)...)
+					fields = append(fields, p.constructorParamProps(member, exp)...)
 					continue
 				}
 				methods = append(methods, mName)
 				p.f.LocalKeys = append(p.f.LocalKeys, "."+mName)
 				mDoc := p.docFor(member)
-				mExp := exp && !strings.HasPrefix(mName, "#") && !p.isPrivateMember(member)
+				mExp := isPublic(member, mName)
 				fn := p.extractFuncNode(member, member, mName, name, treesitter.Span(p.path, mNameNode), mDoc, mExp)
 				p.f.Funcs = append(p.f.Funcs, fn)
 				p.f.Decls = append(p.f.Decls, vibekill.DeclSpan{Name: fn.DeclName, Span: fn.Span})
@@ -547,14 +544,12 @@ func (p *parser) extractClass(decl, outer *gotreesitter.Node, doc *vibekill.Comm
 	p.addType(typ, exported, exName, "class")
 }
 
-// constructorParamProps returns the constructor parameters declared as
-// fields with an accessibility modifier or readonly.
-func (p *parser) constructorParamProps(ctor *gotreesitter.Node) []string {
+func (p *parser) constructorParamProps(ctor *gotreesitter.Node, classExported bool) []vibekill.Field {
 	params := ctor.ChildByFieldName("parameters", p.lang)
 	if params == nil {
 		return nil
 	}
-	var out []string
+	var out []vibekill.Field
 	treesitter.Walk(params, func(c *gotreesitter.Node) bool {
 		t := c.Type(p.lang)
 		if t != "required_parameter" && t != "optional_parameter" {
@@ -563,7 +558,7 @@ func (p *parser) constructorParamProps(ctor *gotreesitter.Node) []string {
 		for i := 0; i < c.ChildCount(); i++ {
 			if ct := c.Child(i).Type(p.lang); ct == "accessibility_modifier" || ct == "readonly" {
 				if pat := c.ChildByFieldName("pattern", p.lang); pat != nil {
-					out = append(out, pat.Text(p.src))
+					out = append(out, vibekill.Field{Name: pat.Text(p.src), Exported: classExported && !p.isPrivateMember(c), Comments: p.fieldComments(c)})
 				}
 				break
 			}

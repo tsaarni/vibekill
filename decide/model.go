@@ -52,21 +52,15 @@ type Provider struct {
 	// tier. Output has no price, because the answers have no output tokens.
 	Price float64
 
-	// url is where requests are sent.
-	url string
-	// setKey adds the API key to the headers of a request.
-	setKey func(h http.Header, key string)
-	// request returns the body of the request that asks q about text, which is
-	// sent as JSON.
+	url     string
+	setKey  func(h http.Header, key string)
 	request func(q Question, text string) any
-	// answer reads the body of a response with any HTTP status.
-	answer func(body []byte) response
-	// tokens estimates the tokens of a request with this many bytes of question
-	// and code.
-	tokens func(bytes int) int
+	answer  func(body []byte) response
+	tokens  func(bytes int) int
 }
 
-// Estimate returns about how many input tokens Ask takes for the cases.
+// Estimate returns about how many tokens the model would read to answer the
+// questions, so that the user can see the cost before anything is sent.
 func (p Provider) Estimate(cases []Case) int {
 	total := 0
 	for _, c := range cases {
@@ -78,15 +72,11 @@ func (p Provider) Estimate(cases []Case) int {
 
 // response is what the body of a response says. The zero value says nothing.
 type response struct {
-	// probability is the answer, or nil if there is none.
 	probability *float64
-	// refused is whether the provider does not answer about the text.
-	refused bool
-	// badKey is whether the provider does not accept the API key.
-	badKey bool
-	// message is the error message, if there is one.
-	message string
-	tokens  int
+	refused     bool
+	badKey      bool
+	message     string
+	tokens      int
 }
 
 // Model returns the model of p, used with an API key. A request that fails is
@@ -104,8 +94,7 @@ type sender struct {
 	provider Provider
 	key      string
 	client   *http.Client
-	// wait is the time before the second try, if the server gives none.
-	wait time.Duration
+	wait     time.Duration
 }
 
 func newSender(p Provider, key string) sender {
@@ -139,8 +128,6 @@ func (s sender) ask(ctx context.Context, q Question, text string) (Answer, error
 	return a, err
 }
 
-// send sends one request. If it fails and can be sent again, it returns the
-// time to wait before that, and otherwise 0.
 func (s sender) send(ctx context.Context, body []byte) (Answer, time.Duration, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.provider.url, bytes.NewReader(body))
 	if err != nil {
@@ -181,8 +168,6 @@ func (s sender) send(ctx context.Context, body []byte) (Answer, time.Duration, e
 	return Answer{Probability: *r.probability, Tokens: r.tokens}, 0, nil
 }
 
-// retryAfter returns the wait that the server asks for in seconds, up to
-// maxWait, or s.wait if it asks for none.
 func (s sender) retryAfter(resp *http.Response) time.Duration {
 	n, err := strconv.Atoi(resp.Header.Get("Retry-After"))
 	if err != nil || n <= 0 {

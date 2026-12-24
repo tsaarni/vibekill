@@ -223,11 +223,22 @@ type Type struct {
 	// DeclIdents holds the identifiers in the declaration, for the check
 	// comment/repeats-code.
 	DeclIdents []string
-	// Fields holds the field names, or the type name of an embedded field.
-	Fields        []string
+	// Fields holds the fields of a struct or class.
+	Fields        []Field
 	Methods       []string
 	Implements    []string
 	HasSuperclass bool
+}
+
+// Field is a variable declared in a struct or class, with what is written
+// about it.
+type Field struct {
+	// Name is the field name, or the type name of an embedded field.
+	Name     string
+	Exported bool
+	// Comments holds the comment above the field and the one at the end of its
+	// line. Fields declared together, such as a, b int, share them.
+	Comments []*CommentGroup
 }
 
 // Test is a test function or, in TypeScript, a call such as it("...", fn).
@@ -260,17 +271,18 @@ type File struct {
 	LocalKeys   []string
 	Idioms      []Idiom
 
-	// src is the source, which Run sets. It is nil for the files of Base.
 	src []byte
 }
 
-// Text returns the source at s, which must be a span of f. It is only for the
-// files that a check gets as Pass.Files.
+// Text returns the source code between two positions of the file. It works
+// only for the current version of a file, and not for the version from before
+// a change.
 func (f *File) Text(s Span) string {
 	return string(f.src[s.Start.Offset:s.End.Offset])
 }
 
-// AddIdiom records an idiom of kind at s.
+// AddIdiom records that the code at s has a pattern that a check may report,
+// such as a skipped test or an ignored error.
 func (f *File) AddIdiom(kind IdiomKind, s Span) {
 	f.Idioms = append(f.Idioms, Idiom{kind, s})
 }

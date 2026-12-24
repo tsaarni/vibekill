@@ -38,7 +38,6 @@ func runCheck(fs *flag.FlagSet, args []string) (bool, error) {
 	return s.check(diff, *verbose)
 }
 
-// check reports the findings, and whether none is an error.
 func (s scope) check(diff diffFlag, verbose bool) (bool, error) {
 	changed, before, since, err := resolveDiff(diff)
 	if err != nil {
@@ -61,9 +60,6 @@ func (s scope) check(diff diffFlag, verbose bool) (bool, error) {
 	return report(os.Stdout, r, s.checks, s.level, verbose || diff.set, since, notes, s.cfg.Prompt), nil
 }
 
-// resolveDiff returns the lines that -diff checks, nil without it, the keys
-// of the findings at the mark if it compares with the mark, and what it
-// compares with.
 func resolveDiff(diff diffFlag) (changed *vibekill.Changed, before map[string]bool, since string, err error) {
 	switch {
 	case diff.set && diff.rev != "":
@@ -84,9 +80,6 @@ func resolveDiff(diff diffFlag) (changed *vibekill.Changed, before map[string]bo
 	return nil, nil, "", nil
 }
 
-// sift drops dismissed hints and, with a mark, the findings the mark had, and
-// says how many it dropped. It returns the keys of all findings of the run.
-// With -diff, ratchet findings report growth, so neither drops them.
 func sift(r *vibekill.Result, checks []vibekill.Check, level levels, d *dismissals, before map[string]bool, diff bool, root string) (map[string]bool, []string) {
 	ratchet := map[string]bool{}
 	for _, c := range checks {

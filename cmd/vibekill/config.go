@@ -35,25 +35,17 @@ import (
 var defaultConfig []byte
 
 type config struct {
-	Checks   map[string]string `yaml:"checks"`
-	Settings settings          `yaml:"settings"`
-	// Prompt is printed after the findings, for the agent.
-	Prompt    string     `yaml:"prompt"`
-	Overrides []override `yaml:"overrides"`
-	// Questions is for the decide command, which decodes it with the questions
-	// method. The checks do not use it.
-	Questions yaml.Node `yaml:"questions"`
+	Checks    map[string]string `yaml:"checks"`
+	Settings  settings          `yaml:"settings"`
+	Prompt    string            `yaml:"prompt"`
+	Overrides []override        `yaml:"overrides"`
+	Questions yaml.Node         `yaml:"questions"`
 
-	// overlays holds the defaults and the config files, decoded in order.
 	overlays []overlayFile
-	// root is the repository root, which paths in settings are relative to.
-	root string
-	// disabled holds the checks that -only and -skip turn off everywhere.
+	root     string
 	disabled []string
-	// cache holds the configs by the indexes of the matching overrides.
-	cache map[string]*config
-	// on holds the enabled checks, which dirChecks makes once.
-	on []vibekill.Check
+	cache    map[string]*config
+	on       []vibekill.Check
 }
 
 // overlayFile is a config file. Its name is as the user would write it.
@@ -73,7 +65,6 @@ type settings struct {
 
 // depsConfig holds the settings of dependency/rule, which dependency/unlisted-dir uses too.
 type depsConfig struct {
-	// Imports says which directories may import which.
 	Imports importRules `yaml:"imports"`
 }
 
@@ -83,11 +74,8 @@ type depsConfig struct {
 // match.
 type override struct {
 	Paths []string
-	// Langs holds the names of the languages. Without Langs, all languages
-	// match.
 	Langs []string
-	// body holds the checks and settings as YAML.
-	body []byte
+	body  []byte
 }
 
 // overlay is the part of a config that an override changes.
@@ -104,8 +92,6 @@ type overrideFields struct {
 	Settings settings          `yaml:"settings"`
 }
 
-// UnmarshalYAML decodes an override with the decoder of the config file, so
-// that errors are reported at their lines in the file.
 func (o *override) UnmarshalYAML(unmarshal func(any) error) error {
 	var typed overrideFields
 	if err := unmarshal(&typed); err != nil {
@@ -145,8 +131,6 @@ func (o *override) UnmarshalYAML(unmarshal func(any) error) error {
 	return err
 }
 
-// checkOverlay rejects unknown checks and levels, and settings of Repo checks,
-// which compare files across directories and so take one setting for all.
 func checkOverlay(checks, settings *yaml.Node) error {
 	all := allChecks(&config{})
 	for i := 0; i+1 < len(checks.Content); i += 2 {
@@ -164,8 +148,6 @@ func checkOverlay(checks, settings *yaml.Node) error {
 	return nil
 }
 
-// matches reports whether o applies to the files of lang in dir, which is
-// relative to the repository root with slashes.
 func (o override) matches(lang vibekill.Language, dir string) bool {
 	if !slices.Contains(o.Langs, lang.Name()) {
 		return false
@@ -189,7 +171,6 @@ func (o override) matches(lang vibekill.Language, dir string) bool {
 	}
 }
 
-// decodeOverlay decodes data over v entry by entry, rejecting unknown fields.
 func decodeOverlay(v any, data []byte) error {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
@@ -199,9 +180,6 @@ func decodeOverlay(v any, data []byte) error {
 	return nil
 }
 
-// load reads the config files at paths over the defaults, where a later file
-// changes the entries of an earlier one. Without paths it reads .vibekill.yaml
-// at root, if there is one.
 func load(paths []string, root string) (*config, error) {
 	cfg := &config{overlays: []overlayFile{{"default.yaml", defaultConfig}}, root: root, cache: map[string]*config{}}
 	for _, name := range paths {
@@ -261,8 +239,6 @@ func (c *config) questions() ([]decide.Question, error) {
 // importRules is the import rules in the order of the config file.
 type importRules deps.Rules
 
-// UnmarshalYAML decodes the sections, with the lines of each rule, which
-// findings cite.
 func (rs *importRules) UnmarshalYAML(n *yaml.Node) error {
 	*rs = nil
 	if n.Kind != yaml.MappingNode {
@@ -299,8 +275,6 @@ func target(n *yaml.Node) *yaml.Node {
 	return n
 }
 
-// span returns the lines of n in the config file at name, from the line where
-// n starts to the last line of its content.
 func span(n *yaml.Node, name string) vibekill.Span {
 	last := n.Line
 	var walk func(*yaml.Node)
@@ -314,8 +288,6 @@ func span(n *yaml.Node, name string) vibekill.Span {
 	return vibekill.Span{Start: vibekill.Pos{File: name, Line: n.Line}, End: vibekill.Pos{File: name, Line: last}}
 }
 
-// fromWorkDir returns name relative to the working directory, as the user
-// would write it, or name if that fails.
 func fromWorkDir(name string) string {
 	wd, err := os.Getwd()
 	if err == nil {
@@ -328,7 +300,6 @@ func fromWorkDir(name string) string {
 	return rel
 }
 
-// disable turns off the named checks everywhere, overrides included.
 func (c *config) disable(names []string) {
 	for _, name := range names {
 		c.Checks[name] = "off"
@@ -338,9 +309,6 @@ func (c *config) disable(names []string) {
 	c.on = nil
 }
 
-// at returns the config of the files of lang in dir, which is relative to the
-// repository root with slashes: the top level with the matching overrides
-// applied in order.
 func (c *config) at(lang vibekill.Language, dir string) *config {
 	var idx []int
 	for i, o := range c.Overrides {
@@ -351,8 +319,6 @@ func (c *config) at(lang vibekill.Language, dir string) *config {
 	return c.with(idx)
 }
 
-// with returns the top level with the overrides at idx applied in order. load
-// has decoded the overlays once, so they cannot fail here.
 func (c *config) with(idx []int) *config {
 	if len(idx) == 0 {
 		return c
@@ -375,9 +341,6 @@ func (c *config) with(idx []int) *config {
 	return r
 }
 
-// checks returns the checks that are on at the top level or in an override,
-// with the top-level settings. It rejects unknown checks and levels at the
-// top level; decoding rejected them in the overrides.
 func (c *config) checks() ([]vibekill.Check, error) {
 	all := allChecks(c)
 	on, err := enabled(all, c.Checks)
@@ -393,8 +356,6 @@ func (c *config) checks() ([]vibekill.Check, error) {
 	}), nil
 }
 
-// dirChecks returns the checks of the files of lang in dir, which is relative
-// to the repository root with slashes.
 func (c *config) dirChecks(lang vibekill.Language, dir string) []vibekill.Check {
 	r := c.at(lang, dir)
 	if r.on == nil {

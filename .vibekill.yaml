@@ -1,5 +1,7 @@
-# The architecture of vibekill: which directories may import which.
 settings:
+  comment/not-allowed:
+    unexported: [func, field]
+  # The architecture of vibekill: which directories may import which.
   dependency/rule:
     imports:
       .:
@@ -18,14 +20,13 @@ settings:
 
 # What vibekill decide asks about this repository.
 questions:
-  decide/unneeded-comment:
+  decide/unclear-comment:
     view: comment
-    exported: false
-    statement: The function would be just as easy to understand and to call without the comment.
-    true-when: The comment only repeats the name and the signature, or a body of a few simple lines that says the same as fast.
-    false-when: The comment gives a reason, a condition, a special value, a format, an order, a side effect or a failure, even if the body shows it too, or it sums up a body that takes time to read.
-    cutoff: 0.7
-    message: "comment says nothing that the code does not: delete it"
+    statement: A programmer who has never seen this project would have to read other code before they understand this comment.
+    true-when: The comment uses a word that has a special meaning in this project, or names another function, type or parameter, and does not say what it is. Or it says what the function does step by step or what data it returns, but a newcomer cannot tell why the program needs it.
+    false-when: Every word is ordinary English or a term that programmers know from outside this project, and a newcomer can tell what the function is good for.
+    cutoff: 0.6
+    message: "comment is hard to follow for a reader who is new to the project: say briefly, in plain words, what the function is for"
   decide/weak-test:
     view: test
     statement: The test would still pass if the behaviour that its name claims were broken.

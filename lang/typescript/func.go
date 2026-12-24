@@ -44,8 +44,6 @@ func grammar(lang *gotreesitter.Language) *treesitter.Grammar {
 	return tsGrammar
 }
 
-// extractFuncNode normalizes a function declaration, method definition, arrow
-// function, or function expression into a vibekill.Func.
 func (p *parser) extractFuncNode(d, outer *gotreesitter.Node, name, receiver string, nameSpan vibekill.Span, doc *vibekill.CommentGroup, exported bool) *vibekill.Func {
 	isMethod := receiver != ""
 	declName := name
@@ -85,8 +83,6 @@ func (p *parser) extractFuncNode(d, outer *gotreesitter.Node, name, receiver str
 	return fn
 }
 
-// paramsOf returns the names and types of params, "_" for a destructured
-// one and "" for a type not written.
 func (p *parser) paramsOf(params *gotreesitter.Node) (names, types []string) {
 	if params == nil {
 		return nil, nil
@@ -165,8 +161,6 @@ func (p *parser) addPatternIdents(pat *gotreesitter.Node, sc *treesitter.Scope) 
 	})
 }
 
-// walkScoped traverses n with lexical scope tracking, visiting initializer
-// expressions before binding declared identifiers.
 func (p *parser) walkScoped(n *gotreesitter.Node, sc *treesitter.Scope, fn func(*gotreesitter.Node, *treesitter.Scope)) {
 	if n == nil {
 		return
@@ -304,8 +298,6 @@ func (p *parser) tsStmtKinds(n *gotreesitter.Node) []string {
 	return nil
 }
 
-// passThroughCall returns the call that a body made of one call or one
-// return of a call makes, or nil.
 func (p *parser) passThroughCall(body *gotreesitter.Node, stmts []*gotreesitter.Node) *gotreesitter.Node {
 	if body.Type(p.lang) != "statement_block" {
 		if body.Type(p.lang) == "call_expression" {

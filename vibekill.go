@@ -75,14 +75,16 @@ type Pass struct {
 	findings []Finding
 }
 
-// Base returns the files of dir as they were at the revision of Changed.
-// Without Changed it returns nil.
+// Base returns the source files of a directory as they were before the user's
+// change, so that a check can report only new problems. It returns nil when the
+// whole code is checked and not a change.
 func (p *Pass) Base(dir string) []*File {
 	return p.base[dir]
 }
 
-// BaseFiles returns the files of all directories of Files as they were at the
-// revision of Changed. Without Changed it returns nil.
+// BaseFiles returns the files that a check reads as they were before the user's
+// change, so that it can report only new problems. It returns nil when the
+// whole code is checked and not a change.
 func (p *Pass) BaseFiles() []*File {
 	var out []*File
 	dirs := map[string]bool{}
@@ -95,19 +97,20 @@ func (p *Pass) BaseFiles() []*File {
 	return out
 }
 
-// Report adds a finding at s. With Changed, a finding is kept only if the span
-// of s has a changed line.
+// Report is how a check reports a problem in the code at s. When only a change
+// is checked, problems outside the changed lines are dropped later.
 func (p *Pass) Report(s Span, format string, args ...any) {
 	p.ReportAbout(s, Ref{}, format, args...)
 }
 
-// ReportAbout is Report for a finding about something besides its own place.
+// ReportAbout reports a problem at s that also involves something else, such
+// as the function that the code at s copies. about names that other thing.
 func (p *Pass) ReportAbout(s Span, about Ref, format string, args ...any) {
 	p.ReportDetail(s, about, nil, format, args...)
 }
 
-// ReportDetail is ReportAbout with lines that explain the finding, as in
-// Finding.Detail.
+// ReportDetail reports a problem at s and prints the lines of detail below it.
+// about names the other code or limit that the problem involves, if any.
 func (p *Pass) ReportDetail(s Span, about Ref, detail []string, format string, args ...any) {
 	p.findings = append(p.findings, Finding{
 		Pos:    s.Start,
@@ -120,8 +123,6 @@ func (p *Pass) ReportDetail(s Span, about Ref, detail []string, format string, a
 	})
 }
 
-// declName returns the name of the declaration that s is in, or that the
-// comment at s is above, or "" for neither.
 func (p *Pass) declName(s Span) string {
 	above := func(doc *CommentGroup) bool { return doc != nil && doc.Span.Contains(s) }
 	for _, f := range p.Files {
@@ -186,9 +187,9 @@ func Run(roots []string, langs []Language, checks []Check, changed *Changed) (*R
 	return RunFor(roots, langs, checks, func(Language, string) []Check { return checks }, changed)
 }
 
-// RunFor is Run with the checks of each directory chosen by dirChecks, from
-// the language and the directory as walked. Repo checks, which see all
-// directories at once, are taken from checks, and so are the Replaces rules.
+// RunFor is like Run, but dirChecks chooses the checks for each directory, so
+// that a project can have different settings in different directories. Checks
+// that compare directories with each other are taken from checks instead.
 func RunFor(roots []string, langs []Language, checks []Check, dirChecks func(Language, string) []Check, changed *Changed) (*Result, error) {
 	if len(langs) == 0 {
 		return nil, fmt.Errorf("no languages enabled")
@@ -327,8 +328,6 @@ func RunFor(roots []string, langs []Language, checks []Check, dirChecks func(Lan
 	return r, nil
 }
 
-// dropReplaced removes findings that lie inside a finding of a check that
-// lists their check in Replaces.
 func dropReplaced(findings []Finding, checks []Check) []Finding {
 	replaces := map[string][]string{}
 	for _, c := range checks {
@@ -354,9 +353,6 @@ func dropReplaced(findings []Finding, checks []Check) []Finding {
 	})
 }
 
-// loadBaseFiles returns the files of dir as they were before the change, or
-// files if dir has no changes. It leaves out a file that did not parse then, so
-// the checks treat what is in it as new.
 func loadBaseFiles(lang Language, ctx *ParseContext, changed *Changed, dir string, files []*File) ([]*File, error) {
 	srcs, ok, err := changed.baseFiles(dir, lang.MatchFile)
 	if !ok || err != nil {

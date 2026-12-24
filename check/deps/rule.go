@@ -80,8 +80,6 @@ func (r Rule) validate() error {
 	return nil
 }
 
-// validPath reports whether p is "." or a path of names and patterns with one
-// slash between them.
 func validPath(p string) bool {
 	if p == "." {
 		return true
@@ -96,8 +94,7 @@ func validPath(p string) bool {
 // matches, or with only their own files.
 type tree struct {
 	names []string
-	// own leaves out the subdirectories.
-	own bool
+	own   bool
 }
 
 func split(p string) []string {
@@ -107,8 +104,6 @@ func split(p string) []string {
 	return strings.Split(p, "/")
 }
 
-// under returns the tree of p, a path relative to section. "." is only the
-// files directly in section.
 func under(section []string, p string) tree {
 	return tree{slices.Concat(section, split(p)), p == "."}
 }
@@ -117,9 +112,6 @@ func (r Rule) covers() tree {
 	return under(split(r.Section), r.Dir)
 }
 
-// target returns the tree of the import im of r, for a file in the directory
-// from. The wildcards of the section stand for the names in from. With a nil
-// from, they stay wildcards.
 func (r Rule) target(im string, from []string) tree {
 	if p, ok := strings.CutPrefix(im, "/"); ok {
 		return under(nil, p)
@@ -144,8 +136,6 @@ func (t tree) contains(dir []string) bool {
 	return true
 }
 
-// compare orders trees that contain the same directory, the most specific
-// first. It returns 0 if neither is more specific.
 func (t tree) compare(u tree) int {
 	literals := func(t tree) int {
 		n := 0
@@ -163,7 +153,6 @@ func (t tree) compare(u tree) int {
 	)
 }
 
-// String formats t as a path relative to the repository root.
 func (t tree) String() string {
 	switch {
 	case len(t.names) == 0:
@@ -174,7 +163,6 @@ func (t tree) String() string {
 	return strings.Join(t.names, "/")
 }
 
-// of returns the rules for the directory dir, the most specific first.
 func (rs Rules) of(dir []string) []Rule {
 	var out []Rule
 	for _, r := range rs {
@@ -186,9 +174,6 @@ func (rs Rules) of(dir []string) []Rule {
 	return out
 }
 
-// chain returns the rules that decide for the directory dir: the most specific
-// one, and while a rule has "...", the next one. If two of them are for the
-// same directory and neither is more specific, it returns the two as tied.
 func (rs Rules) chain(dir []string) (rules, tied []Rule) {
 	all := rs.of(dir)
 	for i, r := range all {
@@ -209,8 +194,6 @@ type permission struct {
 	by Rule
 }
 
-// allowed returns what files in dir may import by rules, the rules that
-// decide for dir.
 func allowed(rules []Rule, dir []string) []permission {
 	var out []permission
 	for _, r := range rules {
@@ -223,22 +206,16 @@ func allowed(rules []Rule, dir []string) []permission {
 	return out
 }
 
-// place returns the directory that r is about for the files in dir, with its
-// wildcards replaced. Imports inside one place are not checked.
 func (r Rule) place(dir []string) string {
 	t := r.covers()
 	return tree{dir[:len(t.names)], t.own}.String()
 }
 
-// samePlace reports whether r, the most specific rule for the directory from,
-// also decides for to with the same place.
 func (rs Rules) samePlace(r Rule, from, to []string) bool {
 	other := rs.of(to)
 	return len(other) > 0 && other[0].place(to) == r.place(from)
 }
 
-// check reports the imports of the files of p that the rules do not allow, two
-// rules of which neither is more specific, and the paths that match nothing.
 func (rs Rules) check(p *vibekill.Pass, root string) {
 	if len(rs) == 0 {
 		return
@@ -285,8 +262,6 @@ func names(may []permission) string {
 	return strings.Join(all, ", ")
 }
 
-// report adds the finding that from imports to against rule, at the import
-// that the change touched, or else the first one.
 func report(p *vibekill.Pass, g *graph, rule Rule, from, to string, may []permission) {
 	sites := g.sites(from, to)
 	at := sites[0]
@@ -304,9 +279,6 @@ func report(p *vibekill.Pass, g *graph, rule Rule, from, to string, may []permis
 	p.ReportDetail(at.imp.Span, vibekill.Ref{Name: "import " + from + " " + to}, lines, "%s may not import %s", from, to)
 }
 
-// checkPaths reports the paths of the rules that match no directory in git
-// under root, whatever part of the tree the run checks, and no directory of
-// the run, which can be one that git ignores. Outside git it does nothing.
 func (rs Rules) checkPaths(p *vibekill.Pass, g *graph, root string) {
 	dirs, inGit := gitDirs(root)
 	if !inGit {
@@ -331,9 +303,6 @@ func (rs Rules) checkPaths(p *vibekill.Pass, g *graph, root string) {
 	}
 }
 
-// unlisted reports the directories in each section that have no rule in it,
-// once for each section, because the section does not check their imports.
-// With -diff, it reports only directories that are new, at a file in one.
 func (rs Rules) unlisted(p *vibekill.Pass, root string) {
 	if len(rs) == 0 {
 		return
@@ -361,8 +330,6 @@ func (rs Rules) unlisted(p *vibekill.Pass, root string) {
 	}
 }
 
-// withoutRule returns the directories of g without a rule in the innermost
-// section around them, by section, with a file in each.
 func (rs Rules) withoutRule(g *graph) map[string]map[string]*vibekill.File {
 	out := map[string]map[string]*vibekill.File{}
 	for _, name := range slices.Sorted(maps.Keys(g.files)) {
@@ -390,8 +357,6 @@ func (rs Rules) withoutRule(g *graph) map[string]map[string]*vibekill.File {
 	return out
 }
 
-// outermost returns the shortest path above or at dir that is longer than n
-// names and has no rule inside it, which is the directory to add a rule for.
 func (rs Rules) outermost(dir []string, n int) string {
 	for i := n + 1; i < len(dir); i++ {
 		if !slices.ContainsFunc(rs, func(r Rule) bool {
@@ -404,9 +369,6 @@ func (rs Rules) outermost(dir []string, n int) string {
 	return cmp.Or(strings.Join(dir, "/"), ".")
 }
 
-// gitDirs returns the directories under root of the files that git tracks or
-// would add, relative to root with slashes, with "." for root. It reports
-// false if root is not in a git work tree.
 func gitDirs(root string) ([]string, bool) {
 	out, err := git.Run("-C", root, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
 	if err != nil {

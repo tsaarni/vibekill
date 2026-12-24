@@ -11,8 +11,6 @@ import (
 	"github.com/tsaarni/vibekill"
 )
 
-// report prints the findings, the notes and a summary table, then the prompt
-// if any finding was printed. It returns whether no finding is an error.
 func report(w io.Writer, r *vibekill.Result, checks []vibekill.Check, level levels, hints bool, since string, notes []string, prompt string) bool {
 	counts := map[string]int{}
 	// set holds the settings of the findings of each check.

@@ -10,8 +10,9 @@ import (
 	"github.com/tsaarni/vibekill"
 )
 
-// NewFunc returns a Func spanning outer, whose signature ends where body
-// starts. body is nil for a declaration without one.
+// NewFunc creates the record in which the checks look up facts about a
+// function. It fills in only the position and the length. body is nil for a
+// function without a body, such as an abstract method.
 func NewFunc(path string, outer, body *gotreesitter.Node) *vibekill.Func {
 	span := Span(path, outer)
 	sig := span
@@ -46,9 +47,10 @@ type Body struct {
 	Info func(*gotreesitter.Node) vibekill.StmtInfo
 }
 
-// FillBody sets the facts of fn that come from its body, and returns the
-// statements of the body. An expression body, such as of a TypeScript arrow
-// function, is its own one statement.
+// FillBody adds what the checks need to know about the body of a function,
+// such as its complexity, comments and calls. It returns the statements of the
+// body. A body that is only an expression, as in x => x + 1, counts as one
+// statement.
 func (g *Grammar) FillBody(fn *vibekill.Func, b Body) []*gotreesitter.Node {
 	block := g.BlockTypes[b.Node.Type(g.Lang)]
 	stmts := []*gotreesitter.Node{b.Node}

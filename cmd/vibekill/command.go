@@ -12,16 +12,11 @@ import (
 
 // command is one command of vibekill, such as check.
 type command struct {
-	name string
-	// args is what follows the name in the usage line.
-	args string
-	// short is the line about the command in the list of commands.
+	name  string
+	args  string
 	short string
-	// doc is printed before the flags in the help of the command.
-	doc string
-	// run adds its flags to fs, parses args and does the work. It returns
-	// false for the exit code 1.
-	run func(fs *flag.FlagSet, args []string) (bool, error)
+	doc   string
+	run   func(fs *flag.FlagSet, args []string) (bool, error)
 }
 
 var commands = []command{
@@ -47,7 +42,6 @@ func usage(w io.Writer) {
 	fmt.Fprint(w, "\nvibekill <command> -h shows the flags of a command.\n")
 }
 
-// flags returns an empty flag set for c, which exits on errors and on -h.
 func (c command) flags() *flag.FlagSet {
 	fs := flag.NewFlagSet(c.name, flag.ExitOnError)
 	fs.Usage = func() {
@@ -57,8 +51,6 @@ func (c command) flags() *flag.FlagSet {
 	return fs
 }
 
-// parse parses args with fs and returns the arguments that are not flags.
-// Flags may come after them, but not after "--".
 func parse(fs *flag.FlagSet, args []string) ([]string, error) {
 	var rest []string
 	for {
@@ -121,9 +113,6 @@ func selectionFlags(fs *flag.FlagSet, what string) *selection {
 	return &s
 }
 
-// off returns the names in on that do not run: those that -only leaves out and
-// those that -skip has. A name in the flags that is not in on is an error.
-// The names of questions may leave out decide/.
 func (s selection) off(on []string) ([]string, error) {
 	parse := func(option, list string) ([]string, error) {
 		var out []string

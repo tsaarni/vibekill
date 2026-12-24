@@ -81,8 +81,6 @@ func sourceFlags(fs *flag.FlagSet) *source {
 	return &s
 }
 
-// questions returns the question of -ask, or those of the config files without
-// the ones that -only and -skip leave out.
 func (s *source) questions() ([]decide.Question, error) {
 	if s.view != "" || s.ask != "" {
 		if len(s.config) > 0 || *s.sel != (selection{}) {

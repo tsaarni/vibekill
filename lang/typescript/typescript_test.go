@@ -352,3 +352,39 @@ export class Two {
 		t.Errorf("declarations = %v, want %v", got, want)
 	}
 }
+
+// TestFieldComments checks which comments belong to a field, and which fields
+// are exported.
+func TestFieldComments(t *testing.T) {
+	src := `export class T {
+	// above
+	addr = 1; // after
+	private a = 2; // private
+	#b = 3;
+	/** @internal */
+	d = 4;
+	constructor(
+		// parameter
+		private readonly c: number, // its end
+	) {}
+}
+`
+	f, err := typescript.New().Parse("a.ts", []byte(src), &vibekill.ParseContext{Data: map[string]any{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, typ := range f.Types {
+		for _, field := range typ.Fields {
+			line := fmt.Sprint(field.Name, " ", field.Exported)
+			for _, cg := range field.Comments {
+				line += " " + cg.Text
+			}
+			got = append(got, line)
+		}
+	}
+	want := []string{"addr true above after", "a false private", "#b false", "d true ", "c false parameter its end"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}

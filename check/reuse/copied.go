@@ -16,11 +16,6 @@ const (
 	minNear       = 0.82
 )
 
-// copied reports functions whose tokens equal another function's, and
-// functions whose tokens nearly match another function with the same name.
-// Unlike reuse/similar-func it needs no shared calls, so it finds the small helpers
-// that are written again in each file that needs them. Same-name methods
-// often implement one interface, so methods count only as exact copies.
 func copied(p *vibekill.Pass) {
 	var fns []*vibekill.Func
 	for _, f := range p.Files {
@@ -92,7 +87,6 @@ func copied(p *vibekill.Pass) {
 	}
 }
 
-// tokenSimilarity is 2*LCS/(len(a)+len(b)) over token sequences.
 func tokenSimilarity(a, b []string) float64 {
 	if len(a) == 0 || len(b) == 0 {
 		return 0

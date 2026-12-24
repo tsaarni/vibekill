@@ -40,15 +40,11 @@ const (
 type dependency struct {
 	from, to string
 	at       site
-	// added reports whether the change touched the import at.
-	added bool
-	files int
-	uses  []use
+	added    bool
+	files    int
+	uses     []use
 }
 
-// cycles reports each group of directories that depend on each other once, at
-// the dependency that cut picks. With -diff, it reports only a group that is
-// new or has more directories than before.
 func cycles(p *vibekill.Pass, root string) {
 	g := newGraph(p.Files, root)
 	var before map[string]int
@@ -65,9 +61,6 @@ func cycles(p *vibekill.Pass, root string) {
 	}
 }
 
-// cut returns the dependency of group to break. It prefers one that the change
-// added, then one that the fewest files have, then one that uses the fewest
-// known names, as that is the least code to move.
 func (g *graph) cut(group []string, changed *vibekill.Changed) dependency {
 	var candidates []dependency
 	for _, from := range group {
@@ -97,9 +90,6 @@ func (g *graph) cut(group []string, changed *vibekill.Changed) dependency {
 	})
 }
 
-// explain returns the detail lines of the finding about d: the cycle, the
-// group if it has more directories with what is left of it without d, the
-// names used and the fix.
 func (g *graph) explain(d dependency, group []string) []string {
 	back := g.path(d.to, d.from, group)
 	lines := []string{"cycle: " + g.chain(append([]string{d.from}, back...))}
@@ -117,8 +107,6 @@ func (g *graph) explain(d dependency, group []string) []string {
 	return append(lines, "fix: "+fix(d, "a directory that depends on none of the cycle"))
 }
 
-// chain formats directories with the number of files of each dependency
-// between them, such as "a -> b (1 file) -> a (3 files)".
 func (g *graph) chain(dirs []string) string {
 	var b strings.Builder
 	b.WriteString(dirs[0])
@@ -135,8 +123,6 @@ func files(n int) string {
 	return fmt.Sprintf("%d files", n)
 }
 
-// fix says how to remove d: move the few names it uses to dest, or invert it
-// with an interface.
 func fix(d dependency, dest string) string {
 	if n := len(d.uses); n > 0 && n <= maxMoved {
 		names := make([]string, n)
@@ -164,8 +150,6 @@ func groupOf(groups [][]string) map[string]int {
 	return index
 }
 
-// grew reports whether the directories of group were not all in one group
-// before.
 func grew(group []string, before map[string]int) bool {
 	first, ok := before[group[0]]
 	return !ok || slices.ContainsFunc(group, func(dir string) bool {
@@ -184,7 +168,6 @@ func trueFirst(x, y bool) int {
 	return 1
 }
 
-// list joins the first n items, and says how many more there are.
 func list[T any](items []T, n int) string {
 	var b strings.Builder
 	for i, item := range items[:min(n, len(items))] {

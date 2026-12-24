@@ -41,9 +41,10 @@ type Usage struct {
 // parallel is the number of requests that Ask sends at the same time.
 const parallel = 8
 
-// Ask sends a request to m for each case. It sets the score of the case, or Refused if m returns
-// ErrRefused. If a request fails in another way, it cancels the others and
-// returns the error, and the scores are incomplete.
+// Ask sends each question with its code to the model m, and stores the answers
+// in cases. If the model refuses a question, the others are still asked. After
+// any other failure it stops and returns an error, and some answers are
+// missing.
 func Ask(ctx context.Context, m Model, cases []Case) (Usage, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
@@ -87,10 +88,10 @@ func Ask(ctx context.Context, m Model, cases []Case) (Usage, error) {
 	return usage, context.Cause(ctx)
 }
 
-// Cases returns what the questions ask about the files of langs under roots,
-// sorted by position. With changed, a subject is included only if one of its
-// lines was changed. The second result holds the errors of files that did not
-// parse.
+// Cases finds the code that the questions are about, and returns each question
+// paired with each piece of code. If changed is not nil, code without changed
+// lines is left out. The second result holds the errors of files that could
+// not be read as code.
 func Cases(roots []string, langs []vibekill.Language, questions []Question, changed *vibekill.Changed) ([]Case, []error, error) {
 	var cases []Case
 	collect := vibekill.Check{Name: "decide", Repo: true, Run: func(p *vibekill.Pass) {

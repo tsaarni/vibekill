@@ -10,8 +10,8 @@ import (
 	"github.com/tsaarni/vibekill"
 )
 
-// Checks returns the API checks. They need the files from before the change,
-// so they report nothing without Pass.Changed.
+// Checks returns the checks that find names exported without need. They compare
+// the code with an earlier version, so they report nothing without -diff.
 func Checks() []vibekill.Check {
 	return []vibekill.Check{
 		{Name: "api/new", Doc: "new exported name that no other package or module uses", Repo: true, Run: apiNew},

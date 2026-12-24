@@ -47,7 +47,8 @@ type Grammar struct {
 	Walk func(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte, sc *Scope, visit func(*gotreesitter.Node, *Scope))
 }
 
-// WithLang returns a copy of g for lang, a dialect with the same node types.
+// WithLang returns a copy of the grammar for a variant of the language, such
+// as TSX for TypeScript, so that both can share one description.
 func (g Grammar) WithLang(lang *gotreesitter.Language) *Grammar {
 	g.Lang = lang
 	return &g
@@ -127,8 +128,6 @@ func (g *Grammar) Conditions(body *gotreesitter.Node, path string, src []byte) [
 	return out
 }
 
-// returned reports whether n is what a function returns, through
-// parentheses and Go's expression list.
 func (g *Grammar) returned(n *gotreesitter.Node) bool {
 	for p := n.Parent(); p != nil; p = p.Parent() {
 		switch p.Type(g.Lang) {
@@ -222,8 +221,8 @@ func (g *Grammar) callKey(n *gotreesitter.Node, sc *Scope, key func(*gotreesitte
 	return key(n, sc)
 }
 
-// Blocks returns the statement sequences under body with the callees each
-// statement uses, for reuse matching. key is as for Calls.
+// Blocks returns each sequence of statements in body with the functions that
+// each statement calls. The reuse checks use it to find repeated code.
 func (g *Grammar) Blocks(body *gotreesitter.Node, path string, src []byte, base *Scope, key func(*gotreesitter.Node, *Scope) string) []vibekill.Block {
 	var blocks []vibekill.Block
 	g.Walk(body, g.Lang, src, base, func(n *gotreesitter.Node, sc *Scope) {
@@ -250,7 +249,8 @@ func (g *Grammar) Blocks(body *gotreesitter.Node, path string, src []byte, base 
 	return blocks
 }
 
-// StmtInfos records info for the first statement on each line under body.
+// StmtInfos collects the main words of each statement by line number, so that
+// a check can find comments that only repeat the statement below them.
 func (g *Grammar) StmtInfos(body *gotreesitter.Node, out map[int]vibekill.StmtInfo, info func(*gotreesitter.Node) vibekill.StmtInfo) {
 	Walk(body, func(n *gotreesitter.Node) bool {
 		if g.StmtTypes[n.Type(g.Lang)] {
@@ -296,7 +296,8 @@ func (g *Grammar) PassesParams(call *gotreesitter.Node, params []string, src []b
 	return true
 }
 
-// Set builds a lookup table of node types or operators for a Grammar.
+// Set returns the items as a map, for quick tests of whether a name is one of
+// them.
 func Set(items ...string) map[string]bool {
 	m := make(map[string]bool, len(items))
 	for _, s := range items {

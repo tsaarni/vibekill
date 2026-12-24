@@ -17,7 +17,6 @@ import (
 // keys of the findings it had. It is kept in the git directory, per worktree.
 const markFile = "vibekill-mark"
 
-// mark records the working tree and its findings as the session start.
 func (s scope) mark() error {
 	commit, err := snapshot()
 	if err != nil {
@@ -38,8 +37,6 @@ func (s scope) mark() error {
 	return nil
 }
 
-// snapshot returns a commit of the working tree without changing it, the
-// index or the stash list. Untracked files are not in it.
 func snapshot() (string, error) {
 	commit, err := git.Line("stash", "create")
 	if err != nil || commit != "" {

@@ -61,8 +61,6 @@ func readTSConfig(file string) *tsConfig {
 	}
 }
 
-// stripJSONC removes // and /* */ comments and trailing commas before } or ]
-// from tsconfig.json so encoding/json can decode it.
 func stripJSONC(src []byte) []byte {
 	var noComments []byte
 	inStr := false
@@ -135,8 +133,6 @@ func stripJSONC(src []byte) []byte {
 	return out
 }
 
-// normalizeModulePath turns a TS file path into a canonical module identifier
-// without extension, collapsing trailing /index so ./foo and ./foo/index.ts match.
 func normalizeModulePath(filePath string) string {
 	abs, err := filepath.Abs(filePath)
 	if err != nil {
@@ -156,8 +152,6 @@ func normalizeModulePath(filePath string) string {
 	return p
 }
 
-// resolveImport resolves a TS import specifier relative to fromFile (including
-// tsconfig.json paths and baseUrl) or returns the bare package specifier as-is.
 func resolveImport(fromFile, spec string, ctx *vibekill.ParseContext) string {
 	if strings.HasPrefix(spec, "./") || strings.HasPrefix(spec, "../") || spec == "." || spec == ".." {
 		target := filepath.Join(filepath.Dir(fromFile), spec)

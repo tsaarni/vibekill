@@ -15,17 +15,11 @@ import (
 
 // Changed holds the lines that differ from a git revision.
 type Changed struct {
-	// lines holds the changed lines by absolute path. A new file has nil lines.
 	lines map[string]map[int]bool
-	// dirs holds the absolute paths of directories with new, changed or
-	// deleted files.
-	dirs map[string]bool
-	// paths maps a file as given to Has to its resolved path.
+	dirs  map[string]bool
 	paths map[string]string
-	// root is the root of the repository.
-	root string
-	// base is the merge base commit.
-	base string
+	root  string
+	base  string
 }
 
 // ChangedSince returns the lines of the working tree that differ from the
@@ -145,8 +139,6 @@ func (c *Changed) abs(path string) string {
 	return abs
 }
 
-// baseFiles returns the source of matching files in dir at the merge base, by
-// file name, if dir has changes. Otherwise it reports false.
 func (c *Changed) baseFiles(dir string, match func(string) bool) (map[string][]byte, bool, error) {
 	abs := c.abs(dir)
 	if !c.dirs[abs] {

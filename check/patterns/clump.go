@@ -21,8 +21,6 @@ type clump struct {
 	members []int
 }
 
-// better orders clumps by more types, then more members, then by types and
-// members, so that ties do not depend on map order.
 func (a clump) better(b clump) bool {
 	return cmp.Or(
 		cmp.Compare(len(b.types), len(a.types)),
@@ -32,9 +30,6 @@ func (a clump) better(b clump) bool {
 	) < 0
 }
 
-// paramClump reports free functions that share at least Params parameter
-// types with at least Funcs-1 other functions. Methods are left out: their
-// parameters are often set by the interface they implement.
 func (c ClumpConfig) paramClump(p *vibekill.Pass) {
 	type member struct {
 		fn    *vibekill.Func
@@ -98,8 +93,6 @@ func (c ClumpConfig) paramClump(p *vibekill.Pass) {
 	}
 }
 
-// paramTypes returns the distinct parameter types of fn, sorted, with the
-// name standing in for a type not written.
 func paramTypes(fn *vibekill.Func) []string {
 	var types []string
 	for i, name := range fn.Params {
@@ -113,7 +106,6 @@ func paramTypes(fn *vibekill.Func) []string {
 	return slices.Compact(types)
 }
 
-// combinations calls fn with each k-element subset of xs, in order.
 func combinations(xs []string, k int, fn func([]string)) {
 	group := make([]string, 0, k)
 	var rec func(start int)

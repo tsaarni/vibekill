@@ -56,9 +56,9 @@ func Questions(file map[string]Question) ([]Question, error) {
 	return out, nil
 }
 
-// Once returns a question without a name, a cutoff and a message, which gives
-// scores and no hints. It returns an error if there is no such view or the
-// statement is empty.
+// Once returns a question that the user tries out from the command line,
+// without saving it in the config file. It returns an error if the statement
+// is empty or the kind of code to ask about, given by view, does not exist.
 func Once(view, statement string) (Question, error) {
 	q := Question{View: view, Statement: statement}
 	return q, q.validateStatement()

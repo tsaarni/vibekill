@@ -10,7 +10,7 @@ func (c Config) missing(p *vibekill.Pass) {
 	for _, f := range p.Files {
 		for _, fn := range f.Funcs {
 			switch {
-			case hasText(fn.Doc):
+			case hasText(fn.Doc), !fn.Exported && c.bans(Func):
 			case c.complex(f, fn):
 				p.Report(fn.SigSpan, "%s has complexity %d and %d lines: add a doc comment that explains what is not obvious", fn.Name, fn.Complexity, fn.Lines)
 			case c.needsExportedDoc(fn, caps):
@@ -25,9 +25,6 @@ func (c Config) missing(p *vibekill.Pass) {
 	}
 }
 
-// needsExportedDoc reports whether fn is exported, neither overrides a method
-// nor implements an interface method that is documented there, and is long
-// enough, or has no body to read instead.
 func (c Config) needsExportedDoc(fn *vibekill.Func, caps vibekill.Capabilities) bool {
 	if !fn.Exported || fn.SkipExportedDoc || fn.IsMethod && caps.InterfaceMethods[fn.Name] {
 		return false

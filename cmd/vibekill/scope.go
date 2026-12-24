@@ -28,8 +28,6 @@ type scope struct {
 	root   string
 }
 
-// newScope returns the scope of a run over dirs with the checks that sel
-// leaves on.
 func newScope(configs files, langs string, sel selection, dirs []string) (scope, error) {
 	s := scope{dirs: roots(dirs), root: repoRoot(".")}
 	var err error
@@ -56,8 +54,6 @@ func newScope(configs files, langs string, sel selection, dirs []string) (scope,
 // levels gives the setting of a check for a file: error, hint or off.
 type levels func(check, file string) string
 
-// level returns the setting of check for file, with the overrides that match
-// the file's language and directory.
 func (s scope) level(check, file string) string {
 	dir := relPath(filepath.Dir(file), s.root)
 	for _, l := range s.langs {
@@ -134,8 +130,6 @@ func roots(args []string) []string {
 	return dirs
 }
 
-// repoRoot returns the top of the git repository that dir is in, or the
-// current directory if dir is not in one.
 func repoRoot(dir string) string {
 	root, err := git.Line("-C", dir, "rev-parse", "--show-toplevel")
 	if err != nil {
@@ -147,7 +141,6 @@ func repoRoot(dir string) string {
 	return root
 }
 
-// relPath returns file relative to root, with symlinks resolved and slashes.
 func relPath(file, root string) string {
 	file, _ = filepath.Abs(file)
 	if real, err := filepath.EvalSymlinks(file); err == nil {

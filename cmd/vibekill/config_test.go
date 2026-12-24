@@ -110,6 +110,7 @@ func TestOverrideErrors(t *testing.T) {
 		{"unknown check", "overrides:\n  - paths: [a]\n    checks: {dock: off}", `line 3: unknown check "dock"`},
 		{"bad level", "overrides:\n  - paths: [a]\n    checks: {comment/missing: warn}", "line 3: check comment/missing: \"warn\" is not error, hint or off"},
 		{"repo setting", "overrides:\n  - paths: [a]\n    settings: {reuse/copied-block: {lines: 9}}", "line 3: reuse/copied-block compares files across directories"},
+		{"bad value", "settings:\n  comment/not-allowed:\n    unexported: [fnc]", "line 3: \"fnc\" is not one of [func field]"},
 		{"import rule without list", "settings:\n  dependency/rule:\n    imports:\n      src:\n        web:", "line 5: web needs a list of directories, such as [ui], or []"},
 		{"imports without section", "settings:\n  dependency/rule:\n    imports:\n      src/web: [ui]", "line 4: section src/web needs a line for each directory in it, such as web: [ui]"},
 		{"import rule with a bad path", "settings:\n  dependency/rule:\n    imports:\n      src:\n        web: [../ui]", "line 5: \"../ui\" is not a path"},

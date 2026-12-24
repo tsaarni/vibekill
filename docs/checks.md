@@ -19,7 +19,7 @@ With `-diff`, a finding is shown only if one of its lines was changed.
 | `comment/missing-on-package` | error | A Go package without a package comment, or with one in several files. |
 | `comment/missing-on-file` | hint | A file without a comment that says what the file is about. |
 | `comment/missing` | hint | A long, complex or exported function without a comment. |
-| `comment/unneeded` | hint | A comment above a short, simple function that is not exported. |
+| `comment/not-allowed` | error | A comment on code that is not exported, where the project allows none. Reports nothing by default. |
 | `comment/wrong-name` | hint | A comment that starts with the name of something else. |
 | `comment/too-long` | error | Long comments inside functions. |
 | `comment/too-many` | hint | Many comment lines for little code. |
@@ -30,7 +30,18 @@ With `-diff`, a finding is shown only if one of its lines was changed.
 
 **`comment/missing`**: a small exported function needs no comment. In Go, exported types need one. Well-known methods such as `String` and `Close` do not.
 
-**`comment/unneeded`**: the check does not read the comment. If the comment gives a reason or a warning, keep it and [dismiss the hint](configuration.md#false-positives).
+**`comment/not-allowed`**: list what may have no comment if it is not exported:
+
+```yaml
+settings:
+  comment/not-allowed:
+    unexported: [func, field]
+```
+
+- `func` is a function or method. `field` is a field of a struct or class, but not of a TypeScript interface. A field of a type that is not exported is not exported either.
+- Directives for compilers and tools, such as `//go:noinline` and `// @ts-ignore`, are allowed.
+- The check does not read the comment. To keep a few comments, set the level to `hint` and [dismiss them](configuration.md#false-positives).
+- `comment/missing` does not ask for a comment on what is listed, also if this check is off.
 
 **`comment/wrong-name`**: this often happens when a function is renamed or moved. In Go, the comment of an exported name must start with that name.
 

@@ -26,11 +26,10 @@ func Dirs(dirs map[string]bool, root string) vibekill.Check {
 	}
 }
 
-// Explain writes to w what the files directly in dir may import, and which of
-// dirs may import them, each with the rule that says so. The directories are
-// relative to the repository root, with slashes, and dirs is from Dirs. dir
-// need not be one of them. It returns an error if two rules are for dir and
-// neither is more specific.
+// Explain prints which directories dir may import and which may import it,
+// with the line of the config file that says so. dirs holds all directories of
+// the project. All paths are relative to the repository root. It returns an
+// error if two rules conflict.
 func (rs Rules) Explain(w io.Writer, dirs map[string]bool, dir string) error {
 	names := split(dir)
 	rules, err := rs.decide(names)
@@ -96,9 +95,6 @@ func (rs Rules) Explain(w io.Writer, dirs map[string]bool, dir string) error {
 	return nil
 }
 
-// importers returns a row for each place of a rule that may import dir, and
-// the other directories of dirs that no rule covers, which may import it too.
-// rules decide for dir, and their own place is left out.
 func (rs Rules) importers(dir []string, rules []Rule, dirs map[string]bool) (rows table, free []string) {
 	listed := map[string]bool{}
 	for _, name := range slices.Sorted(maps.Keys(dirs)) {

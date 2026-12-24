@@ -33,7 +33,8 @@ type EmptyArgsConfig struct {
 	Empty int `yaml:"empty"`
 }
 
-// Default returns the settings that the vibekill command uses.
+// Default returns the settings that apply if the project does not change them,
+// such as how many functions must share parameters before they are reported.
 func Default() Config {
 	return Config{Clump: ClumpConfig{Params: 4, Funcs: 5}, EmptyArgs: EmptyArgsConfig{Args: 5, Empty: 2}, Condition: ConditionConfig{Terms: 4}}
 }
@@ -62,8 +63,6 @@ func Checks(cfg Config) []vibekill.Check {
 	}
 }
 
-// idiom reports the idioms of kind with msg, in which %s is the code of the
-// idiom.
 func idiom(kind vibekill.IdiomKind, msg string) func(*vibekill.Pass) {
 	return func(p *vibekill.Pass) {
 		for _, f := range p.Files {

@@ -57,8 +57,6 @@ func newGeminiRequest(q Question, text string) any {
 // Other errors, such as a wrong key, have the same HTTP status.
 var geminiRefusals = []any{"safety", "prohibited_content", "blocklist", "image_safety", "content_blocked"}
 
-// geminiAnswer reads the body of a response. The answer has no probability if
-// the body is not JSON, such as an error page, and the sender reports that.
 func geminiAnswer(body []byte) response {
 	var r struct {
 		Answers map[string]struct {

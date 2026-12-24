@@ -132,8 +132,6 @@ func (p *parser) isDefaultSwitchBranch(branch *gotreesitter.Node) bool {
 	return false
 }
 
-// walkScoped traverses n with lexical scope tracking, visiting initializer
-// expressions before binding declared identifiers.
 func (p *parser) walkScoped(n *gotreesitter.Node, sc *treesitter.Scope, fn func(*gotreesitter.Node, *treesitter.Scope)) {
 	if n == nil {
 		return
@@ -361,8 +359,6 @@ func (p *parser) javaStmtKinds(n *gotreesitter.Node) []string {
 	return nil
 }
 
-// isPassThrough reports whether a method body only calls another method with
-// its own parameters in the same order.
 func (p *parser) isPassThrough(stmts []*gotreesitter.Node, params []string) bool {
 	if len(stmts) != 1 {
 		return false

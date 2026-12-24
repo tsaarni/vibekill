@@ -56,7 +56,6 @@ func Print(w io.Writer, root, dir string) vibekill.Check {
 // edge is a dependency between a directory with its subdirectories and one
 // directory or library outside it.
 type edge struct {
-	// files holds the paths of the files with the imports.
 	files map[string]bool
 	names []string
 }
@@ -80,8 +79,6 @@ func (es edges) add(other string, sites []site, uses []use) {
 	}
 }
 
-// printDir writes the dependencies to and from dir, which stands for all the
-// files in it and its subdirectories.
 func (g *graph) printDir(w io.Writer, lang, dir string) {
 	contains := func(d string) bool { return d == dir || strings.HasPrefix(d, dir+"/") }
 	imports, importedBy, libraries := edges{}, edges{}, edges{}
@@ -232,9 +229,6 @@ func (t table) write(w io.Writer) {
 	}
 }
 
-// levels returns the level of each directory: 0 for one that depends on no
-// other directory, else one more than the highest level that it depends on.
-// The directories of a cycle, as in cycles, share their level.
 func (g *graph) levels(cycles map[string][]string) map[string]int {
 	// unit maps each directory to the first directory of its cycle, or to
 	// itself, so that a cycle counts as one directory.
@@ -272,8 +266,6 @@ func (g *graph) levels(cycles map[string][]string) map[string]int {
 	return out
 }
 
-// who formats the users of a library among dirs as the shorter of two full
-// lists: the users, or "all but" the others. It is "all" if all use it.
 func who(users, dirs []string) string {
 	others := slices.DeleteFunc(slices.Clone(dirs), func(d string) bool { return slices.Contains(users, d) })
 	switch {

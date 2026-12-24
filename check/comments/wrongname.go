@@ -56,11 +56,6 @@ func docName(p *vibekill.Pass, doc *vibekill.CommentGroup, name string) {
 // that end in capitals, such as parseURL.
 var codeName = regexp.MustCompile(`^[a-z](\w*_\w+|[a-z0-9]+[A-Z]\w*[a-z]\w*)$`)
 
-// strayDoc reports a doc comment of name that starts with an identifier its
-// declaration does not have, such as a doc left behind when its function was
-// renamed or moved. Labels such as "convertOp:" do not count. A Go linkname
-// such as runtime_pprof_readProfile may be documented by its last part, and a
-// TypeScript default export, which is named default, by any name.
 func strayDoc(p *vibekill.Pass, doc *vibekill.CommentGroup, name string, declIdents []string) {
 	w := strings.Trim(firstWord(doc), "`.,;()")
 	if name == "default" || !codeName.MatchString(w) || slices.Contains(declIdents, w) || strings.HasSuffix(name, "_"+w) {
@@ -69,8 +64,6 @@ func strayDoc(p *vibekill.Pass, doc *vibekill.CommentGroup, name string, declIde
 	p.Report(doc.Span, "doc comment of %s starts with %s: move it to %s, or rewrite it for %s", name, w, w, name)
 }
 
-// firstWord returns the first word of doc after an article, with its
-// punctuation, or "" for an empty doc.
 func firstWord(doc *vibekill.CommentGroup) string {
 	words := strings.Fields(doc.Text)
 	if len(words) > 1 && (words[0] == "A" || words[0] == "An" || words[0] == "The") {

@@ -15,8 +15,6 @@ const (
 	minWrapperRatio = 5
 )
 
-// wrapperBypass flags direct calls to a callee that the repository usually
-// invokes through a short helper function or static method.
 func wrapperBypass(p *vibekill.Pass, ix *index) {
 	callCounts := map[string]int{}
 	for _, x := range ix.fns {
@@ -56,9 +54,6 @@ func wrapperBypass(p *vibekill.Pass, ix *index) {
 	}
 }
 
-// wrapsOne reports whether w calls one function besides itself, not counting
-// method calls such as err.Error(). A function that prints and exits wraps
-// neither call.
 func wrapsOne(w *fn) bool {
 	n := 0
 	for c := range w.calls {

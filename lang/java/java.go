@@ -72,17 +72,18 @@ var genericPackages = map[string]bool{
 
 // parser holds one Java file while it is parsed.
 type parser struct {
-	lang    *gotreesitter.Language
-	path    string
-	src     []byte
-	f       *vibekill.File
-	imports importIndex
-	docFor  func(*gotreesitter.Node) *vibekill.CommentGroup
-	// public reports whether public names are exported from the module.
-	public bool
+	lang          *gotreesitter.Language
+	path          string
+	src           []byte
+	f             *vibekill.File
+	imports       importIndex
+	docFor        func(*gotreesitter.Node) *vibekill.CommentGroup
+	fieldComments func(*gotreesitter.Node) []*vibekill.CommentGroup
+	public        bool
 }
 
-// Parse parses a Java file with Tree-sitter and returns its normalized IR.
+// Parse reads a Java file into the common form that the checks use for all
+// languages. It returns an error if the syntax is not valid.
 func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (*vibekill.File, error) {
 	tree, err := treesitter.Parse(filePath, src, ctx, "java.parser", javaLang)
 	if err != nil {
@@ -116,6 +117,7 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 
 	p.f.Comments = javaGrammar.Comments(root, p.path, p.src, isJavaDirective, p.f.Idents)
 	p.docFor = treesitter.DocIndex(src, f.Comments)
+	p.fieldComments = treesitter.FieldComments(src, f.Comments)
 
 	// The first pass collects the imports.
 	p.imports = importIndex{
@@ -144,10 +146,6 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 	return f, nil
 }
 
-// library returns the first two names of the package pkg, such as
-// org.keycloak for org.keycloak.models. Java has no name for the library
-// of a package, and by convention its first two names are the domain of
-// the vendor, such as org.keycloak, or a part of the JDK, such as java.util.
 func library(pkg string) string {
 	names := strings.SplitN(pkg, ".", 3)
 	return strings.Join(names[:min(2, len(names))], ".")
@@ -155,11 +153,7 @@ func library(pkg string) string {
 
 // importIndex holds the names that the imports of a file bring into scope.
 type importIndex struct {
-	// types maps a simple type name to its fully qualified name, such as
-	// pkg.Type.
-	types map[string]string
-	// staticMembers maps a member name to its fully qualified name, such as
-	// pkg.Type.member.
+	types         map[string]string
 	staticMembers map[string]string
 }
 
@@ -209,8 +203,6 @@ func (p *parser) extractPackageName(root *gotreesitter.Node) string {
 	return ""
 }
 
-// extractImport classifies single-type, package wildcard, static member, and
-// static wildcard imports into Imports, UsedExports, and the local importIndex.
 func (p *parser) extractImport(stmt *gotreesitter.Node) {
 	f := p.f
 	isStatic := false
@@ -327,11 +319,6 @@ func (p *parser) extractImport(stmt *gotreesitter.Node) {
 	}
 }
 
-// splitType splits a qualified type name into its package and its top-level
-// type, such as com.example.Outer.Inner into com.example and Outer. By Java
-// convention, the type is the first name that starts with an upper-case
-// letter. Without one, the type is the last name. It reports false for a name
-// without a package.
 func splitType(s string) (pkg, typ string, ok bool) {
 	names := strings.Split(s, ".")
 	i := slices.IndexFunc(names, startsUpper)
@@ -344,8 +331,6 @@ func splitType(s string) (pkg, typ string, ok bool) {
 	return strings.Join(names[:i], "."), names[i], true
 }
 
-// hasType reports whether the qualified name s has a name that starts with an
-// upper-case letter, which by Java convention is a type.
 func hasType(s string) bool {
 	return slices.ContainsFunc(strings.Split(s, "."), startsUpper)
 }
@@ -405,9 +390,9 @@ func (p *parser) extractTypeDecl(decl *gotreesitter.Node, outerName string, oute
 
 	hasSuperclass := decl.ChildByFieldName("superclass", p.lang) != nil
 	impls := p.extractSuperInterfaces(decl)
-	var fields []string
+	var fields []vibekill.Field
 	if t == "record_declaration" {
-		fields = p.recordComponents(decl)
+		fields = p.recordComponents(decl, exported)
 	}
 
 	var methods []string
@@ -440,7 +425,7 @@ func (p *parser) extractTypeDecl(decl *gotreesitter.Node, outerName string, oute
 	}
 }
 
-func (p *parser) extractBodyMembers(body *gotreesitter.Node, typeName string, typeExported, isInterface bool, fields *[]string, methods *[]string) {
+func (p *parser) extractBodyMembers(body *gotreesitter.Node, typeName string, typeExported, isInterface bool, fields *[]vibekill.Field, methods *[]string) {
 	f := p.f
 	for i := 0; i < body.ChildCount(); i++ {
 		member := body.Child(i)
@@ -448,7 +433,10 @@ func (p *parser) extractBodyMembers(body *gotreesitter.Node, typeName string, ty
 		case "enum_body_declarations":
 			p.extractBodyMembers(member, typeName, typeExported, false, fields, methods)
 		case "field_declaration":
-			*fields = append(*fields, p.variableNames(member)...)
+			comments := p.fieldComments(member)
+			for _, name := range p.variableNames(member) {
+				*fields = append(*fields, vibekill.Field{Name: name, Exported: typeExported && p.hasModifier(member, "public"), Comments: comments})
+			}
 		case "method_declaration":
 			mNameNode := member.ChildByFieldName("name", p.lang)
 			if mNameNode == nil {
@@ -469,8 +457,6 @@ func (p *parser) extractBodyMembers(body *gotreesitter.Node, typeName string, ty
 	}
 }
 
-// variableNames returns the names declared by a field declaration and adds
-// them to the file's LocalKeys.
 func (p *parser) variableNames(field *gotreesitter.Node) []string {
 	var out []string
 	for i := 0; i < field.ChildCount(); i++ {
@@ -484,13 +470,13 @@ func (p *parser) variableNames(field *gotreesitter.Node) []string {
 	return out
 }
 
-func (p *parser) recordComponents(decl *gotreesitter.Node) []string {
-	var out []string
+func (p *parser) recordComponents(decl *gotreesitter.Node, exported bool) []vibekill.Field {
+	var out []vibekill.Field
 	if params := decl.ChildByFieldName("parameters", p.lang); params != nil {
 		for i := 0; i < params.ChildCount(); i++ {
 			if c := params.Child(i); c.Type(p.lang) == "formal_parameter" {
 				if name := c.ChildByFieldName("name", p.lang); name != nil {
-					out = append(out, name.Text(p.src))
+					out = append(out, vibekill.Field{Name: name.Text(p.src), Exported: exported, Comments: p.fieldComments(c)})
 				}
 			}
 		}

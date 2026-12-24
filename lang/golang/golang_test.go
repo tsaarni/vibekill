@@ -531,3 +531,72 @@ func TestImportLibrary(t *testing.T) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+// TestFieldComments checks which comments belong to a field, and which fields
+// are exported.
+func TestFieldComments(t *testing.T) {
+	src := `package p
+
+type T struct {
+	// above
+	Addr string // after
+	a, b int    // shared
+
+	// detached
+
+	*net.Conn
+	list[net.Conn]
+	plain int
+}
+
+// about the type
+type U struct{ x int } // also about the type
+
+type v struct {
+	Name string // private type
+}
+`
+	f, err := golang.New().Parse("p/a.go", []byte(src), &vibekill.ParseContext{Data: map[string]any{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, typ := range f.Types {
+		for _, field := range typ.Fields {
+			line := fmt.Sprint(field.Name, " ", field.Exported)
+			for _, cg := range field.Comments {
+				line += " " + cg.Text
+			}
+			got = append(got, line)
+		}
+	}
+	want := []string{"Addr true above after", "a false shared", "b false shared", "net.Conn true", "list[net.Conn] false", "plain false", "x false", "Name false private type"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestDirectivesGo(t *testing.T) {
+	for comment, want := range map[string]bool{
+		"//go:noinline":                    true,
+		"//revive:disable":                 true,
+		"//nolint":                         true,
+		"//lint:ignore U1000 reason":       true,
+		"//export name":                    true,
+		"// +optional":                     true,
+		"// +kubebuilder:validation:Min=1": true,
+		"// #nosec G101":                   true,
+		"// note: this is text":            false,
+		"//http://example.com":             false,
+		"// +----+":                        false,
+		"// + 1 for the header":            false,
+	} {
+		f, err := golang.New().Parse("a.go", []byte("package p\n\n"+comment+"\nvar x int\n"), &vibekill.ParseContext{Data: map[string]any{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := f.Comments[0].List[0].IsDirective; got != want {
+			t.Errorf("%s: directive %v, want %v", comment, got, want)
+		}
+	}
+}

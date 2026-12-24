@@ -1,6 +1,7 @@
 package java_test
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -261,4 +262,36 @@ func TestSyntaxErrorJava(t *testing.T) {
 // on the identical fixtures here would replace the reuse/similar-func findings.
 func callReuseChecks() []vibekill.Check {
 	return slices.DeleteFunc(reuse.Checks(reuse.Default()), func(c vibekill.Check) bool { return c.Name == "reuse/copied-func" })
+}
+
+// TestFieldComments checks which comments belong to a field, and which fields
+// are exported.
+func TestFieldComments(t *testing.T) {
+	src := `package p;
+
+public class T {
+	/** above */
+	public int addr; // after
+	private int a, b; // shared
+	int plain;
+}
+`
+	f, err := java.New().Parse("T.java", []byte(src), &vibekill.ParseContext{Data: map[string]any{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, typ := range f.Types {
+		for _, field := range typ.Fields {
+			line := fmt.Sprint(field.Name, " ", field.Exported)
+			for _, cg := range field.Comments {
+				line += " " + cg.Text
+			}
+			got = append(got, line)
+		}
+	}
+	want := []string{"addr true above after", "a false shared", "b false shared", "plain false"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
 }

@@ -64,7 +64,6 @@ func singleUseFunc(p *vibekill.Pass) {
 	}
 }
 
-// calledNames returns the last name segment of every callee in files.
 func calledNames(files []*vibekill.File) map[string]bool {
 	out := map[string]bool{}
 	for _, f := range files {
@@ -119,8 +118,6 @@ func checkInterfaces(p *vibekill.Pass, files []*vibekill.File, scope string) {
 	}
 }
 
-// emptyTypeMethods reports empty types with methods, unless the methods from
-// the type's own directory satisfy an interface anywhere in the run.
 func emptyTypeMethods(p *vibekill.Pass) {
 	files := code(p.Files)
 	var ifaces [][]string
@@ -150,8 +147,6 @@ func inlinable(fn *vibekill.Func) bool {
 	return fn.StmtCount <= maxInlineStmts && fn.Lines <= maxInlineLines && fn.Complexity <= 1
 }
 
-// isNamespace reports whether t is an empty struct or class that has methods
-// but neither extends nor implements anything, by name or by its methods.
 func isNamespace(t *vibekill.Type, methods map[string]bool, ifaces [][]string) bool {
 	if t.Kind != "struct" && t.Kind != "class" || len(methods) == 0 {
 		return false

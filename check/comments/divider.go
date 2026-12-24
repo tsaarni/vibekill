@@ -57,8 +57,6 @@ func isDivider(line string) bool {
 	return left >= 3 && right >= 3 && !strings.Contains(title, c) && strings.IndexFunc(title, isAlnum) >= 0
 }
 
-// pemBoundary reports whether a line of c, left and right around title, is a
-// PEM boundary such as -----BEGIN CERTIFICATE-----.
 func pemBoundary(c, title string, left, right int) bool {
 	return c == "-" && left == 5 && right == 5 && (strings.HasPrefix(title, "BEGIN ") || strings.HasPrefix(title, "END "))
 }

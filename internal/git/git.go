@@ -19,7 +19,8 @@ func Run(args ...string) ([]byte, error) {
 	return out, err
 }
 
-// Line runs git like Run and returns its output without surrounding space.
+// Line runs a git command that prints one line, such as rev-parse HEAD, and
+// returns the line without the newline at its end.
 func Line(args ...string) (string, error) {
 	out, err := Run(args...)
 	return string(bytes.TrimSpace(out)), err

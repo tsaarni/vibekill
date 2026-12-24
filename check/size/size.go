@@ -36,7 +36,8 @@ type FuncConfig struct {
 	Complexity int `yaml:"complexity"`
 }
 
-// Checks returns the size checks with the limits in cfg.
+// Checks returns the checks that find files, types and functions that are too
+// large and still growing. cfg holds their limits.
 func Checks(cfg Config) []vibekill.Check {
 	return []vibekill.Check{
 		{Name: "size/file", Doc: "file over the line limit that grows", Ratchet: true, Run: cfg.bigFile},
@@ -95,8 +96,6 @@ func (c Config) bigFunc(p *vibekill.Pass) {
 	}
 }
 
-// bigType reports a type over the limit at its declaration, or with -diff at
-// its first new method, as Go methods lie outside the type declaration.
 func (c Config) bigType(p *vibekill.Pass) {
 	methods := vibekill.MethodSets(p.Files)
 	before := vibekill.MethodSets(p.BaseFiles())
@@ -135,9 +134,7 @@ const (
 	maxThemes       = 3
 )
 
-// themes returns words shared by at least minThemeMethods method names and a
-// field name, most used first. Verbs such as get name methods but no fields.
-func themes(methods map[string]bool, fields []string) []string {
+func themes(methods map[string]bool, fields []vibekill.Field) []string {
 	count := func(names []string) map[string]int {
 		n := map[string]int{}
 		for _, name := range names {
@@ -149,7 +146,11 @@ func themes(methods map[string]bool, fields []string) []string {
 		}
 		return n
 	}
-	inMethods, inFields := count(slices.Collect(maps.Keys(methods))), count(fields)
+	var names []string
+	for _, f := range fields {
+		names = append(names, f.Name)
+	}
+	inMethods, inFields := count(slices.Collect(maps.Keys(methods))), count(names)
 	var words []string
 	for w, n := range inMethods {
 		if n >= minThemeMethods && inFields[w] > 0 {
@@ -180,7 +181,6 @@ func firstNewMethod(files []*vibekill.File, typ string, old map[string]bool) *vi
 	return nil
 }
 
-// lines counts the lines of f, not counting the empty line after a final newline.
 func lines(f *vibekill.File) int {
 	if f.Span.End.Column == 1 {
 		return f.Span.End.Line - 1
@@ -188,14 +188,10 @@ func lines(f *vibekill.File) int {
 	return f.Span.End.Line
 }
 
-// limit refers to the limit a finding is over, so that a dismissal of it
-// holds while the size changes, until the limit does.
 func limit(n int) vibekill.Ref {
 	return vibekill.Ref{Name: fmt.Sprint("limit ", n)}
 }
 
-// growth reports whether a size of now should be reported: always without
-// -diff, and with -diff if it is new (was < 0) or larger than was.
 func growth(p *vibekill.Pass, now, was int) (string, bool) {
 	switch {
 	case p.Changed == nil || was < 0:

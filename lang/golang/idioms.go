@@ -99,8 +99,6 @@ func (p *parser) mentionsIdent(n *gotreesitter.Node, target string) bool {
 	return found
 }
 
-// checkCallIdioms inspects a call expression for recover(), skipped tests,
-// and "failed to" error-wrapping messages.
 func (p *parser) checkCallIdioms(call *gotreesitter.Node) {
 	fn := call.ChildByFieldName("function", p.lang)
 	argsNode := call.ChildByFieldName("arguments", p.lang)

@@ -3,6 +3,7 @@
 package treesitter
 
 import (
+	"bytes"
 	"fmt"
 	"sort"
 	"strings"
@@ -12,8 +13,9 @@ import (
 	"github.com/tsaarni/vibekill"
 )
 
-// Parser returns a cached gotreesitter.Parser stored in ctx under key, or
-// creates a new one for lang.
+// Parser returns a parser for a language. It is created once and then used for
+// all files of the run, which is faster. key is the name that it is stored
+// under.
 func Parser(ctx *vibekill.ParseContext, key string, lang *gotreesitter.Language) *gotreesitter.Parser {
 	return Cached(ctx, key, func() *gotreesitter.Parser { return gotreesitter.NewParser(lang) })
 }
@@ -54,7 +56,8 @@ func Parse(filePath string, src []byte, ctx *vibekill.ParseContext, key string, 
 	return tree, nil
 }
 
-// Span converts a Tree-sitter node's 0-based coordinates to a 1-based vibekill.Span.
+// Span returns where a piece of syntax is in the file, with lines and columns
+// that start from 1 as in an editor. The parser counts them from 0.
 func Span(filePath string, n *gotreesitter.Node) vibekill.Span {
 	sp := n.StartPoint()
 	ep := n.EndPoint()
@@ -101,8 +104,9 @@ func FindChild(n *gotreesitter.Node, lang *gotreesitter.Language, typ string) *g
 	return nil
 }
 
-// DocIndex indexes standalone comment groups by their ending line and returns
-// a lookup function for the doc comment immediately preceding a node.
+// DocIndex returns a function that finds the comment directly above a
+// declaration, or nil if there is none. Comments at the end of a line of code
+// do not count.
 func DocIndex(src []byte, comments []*vibekill.CommentGroup) func(*gotreesitter.Node) *vibekill.CommentGroup {
 	byEndLine := map[int]*vibekill.CommentGroup{}
 	for _, cg := range comments {
@@ -112,6 +116,34 @@ func DocIndex(src []byte, comments []*vibekill.CommentGroup) func(*gotreesitter.
 	}
 	return func(n *gotreesitter.Node) *vibekill.CommentGroup {
 		return byEndLine[int(n.StartPoint().Row)]
+	}
+}
+
+// FieldComments returns a function that finds the comments of a field: the one
+// directly above it, and the one after it on the same line.
+func FieldComments(src []byte, comments []*vibekill.CommentGroup) func(*gotreesitter.Node) []*vibekill.CommentGroup {
+	above := DocIndex(src, comments)
+	after := map[int]*vibekill.CommentGroup{}
+	for _, cg := range comments {
+		if !vibekill.IsStandaloneComment(src, cg) {
+			after[cg.Span.Start.Line] = cg
+		}
+	}
+	return func(n *gotreesitter.Node) []*vibekill.CommentGroup {
+		var out []*vibekill.CommentGroup
+		start, end := int(n.StartByte()), int(n.EndByte())
+		// In struct{ a int }, a comment above the line is about the struct.
+		lineStart := bytes.LastIndexByte(src[:start], '\n') + 1
+		if cg := above(n); cg != nil && len(bytes.TrimSpace(src[lineStart:start])) == 0 {
+			out = append(out, cg)
+		}
+		// Other code before the comment, such as a closing brace, means that
+		// the comment is about that code.
+		if cg := after[int(n.EndPoint().Row)+1]; cg != nil && cg.Span.Start.Offset >= end &&
+			len(bytes.Trim(src[end:cg.Span.Start.Offset], " \t;,")) == 0 {
+			out = append(out, cg)
+		}
+		return out
 	}
 }
 
@@ -125,8 +157,9 @@ func BodyComments(all []*vibekill.CommentGroup, bodySpan vibekill.Span) []*vibek
 	return out
 }
 
-// MarkCodeLines records 1-based start and end lines of all non-comment AST
-// nodes inside nodes into lines.
+// MarkCodeLines adds to lines the numbers of the lines that have code and not
+// only comments. The checks use them to compare the amount of comments with
+// the amount of code.
 func MarkCodeLines(nodes []*gotreesitter.Node, lang *gotreesitter.Language, isComment func(string) bool, lines map[int]bool) {
 	for _, root := range nodes {
 		Walk(root, func(n *gotreesitter.Node) bool {
@@ -173,8 +206,6 @@ func (s *Scope) Has(name string) bool {
 	return false
 }
 
-// tokens returns the leaf tokens of params and body without comments. Each
-// name in paramNames becomes $0, $1, ... so renamed copies stay equal.
 func tokens(params, body *gotreesitter.Node, lang *gotreesitter.Language, src []byte, paramNames []string) []string {
 	pos := map[string]string{}
 	for i, name := range paramNames {
@@ -202,7 +233,6 @@ func tokens(params, body *gotreesitter.Node, lang *gotreesitter.Language, src []
 	return out
 }
 
-// code returns the tokens of body without comments.
 func code(body *gotreesitter.Node, lang *gotreesitter.Language, src []byte) []vibekill.Token {
 	var out []vibekill.Token
 	Walk(body, func(n *gotreesitter.Node) bool {

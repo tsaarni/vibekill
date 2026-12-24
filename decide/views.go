@@ -28,7 +28,6 @@ type Subject struct {
 // view selects the subjects in a file. Text is left empty, as Cases sets it.
 type view struct {
 	subjects func(*vibekill.File) []Subject
-	// byExport is whether a question can use the field exported.
 	byExport bool
 }
 
@@ -39,10 +38,6 @@ var views = map[string]view{
 	"test":     {subjects: tests},
 }
 
-// comments returns the comments above functions, each with its function. One
-// comment can be above several functions, such as the TypeScript declaration
-// const a = () => 1, b = () => 2. They are one subject, which is exported if
-// one of them is. It returns nothing for test files.
 func comments(f *vibekill.File) []Subject {
 	if f.Test {
 		return nil
@@ -68,8 +63,6 @@ func comments(f *vibekill.File) []Subject {
 	return out
 }
 
-// functions returns the functions with their comments. It returns nothing for
-// test files.
 func functions(f *vibekill.File) []Subject {
 	if f.Test {
 		return nil

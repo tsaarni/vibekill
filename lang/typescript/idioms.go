@@ -120,8 +120,6 @@ func (p *parser) isEmptyCatchHandler(body *gotreesitter.Node) bool {
 	return false
 }
 
-// addTest adds call to the tests of the file if it is a test, such as
-// it("title", fn), test.only("title", fn) or test.each(rows)("title", fn).
 func (p *parser) addTest(call *gotreesitter.Node) {
 	fn, args := call.ChildByFieldName("function", p.lang), call.ChildByFieldName("arguments", p.lang)
 	for fn != nil && fn.Type(p.lang) != "identifier" {

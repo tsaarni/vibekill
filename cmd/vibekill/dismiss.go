@@ -49,7 +49,6 @@ func runDismiss(fs *flag.FlagSet, args []string) (bool, error) {
 	return true, s.dismissHint(where, *reason)
 }
 
-// dismissHint records the hint at where as a false positive.
 func (s scope) dismissHint(where, reason string) error {
 	r, err := s.run(nil)
 	if err != nil {
@@ -66,8 +65,6 @@ func (s scope) dismissHint(where, reason string) error {
 	return nil
 }
 
-// dismiss records the hints of a check at the line where, given as
-// file:line:check, as false positives.
 func dismiss(r *vibekill.Result, level levels, where, reason, root string, d *dismissals) error {
 	if strings.TrimSpace(reason) == "" {
 		return errors.New("dismiss needs -reason: say why the hint is wrong here")
@@ -94,7 +91,6 @@ func dismiss(r *vibekill.Result, level levels, where, reason, root string, d *di
 	return d.add(keys, reason)
 }
 
-// cutLast is strings.Cut at the last sep, so that file names may hold one.
 func cutLast(s, sep string) (before, after string, found bool) {
 	i := strings.LastIndex(s, sep)
 	if i < 0 {
@@ -103,8 +99,6 @@ func cutLast(s, sep string) (before, after string, found bool) {
 	return s[:i], s[i+len(sep):], true
 }
 
-// listDismissed prints the dismissed hints at their positions, with the reasons,
-// and how many dismissals match no hint.
 func (s scope) listDismissed() error {
 	r, err := s.run(nil)
 	if err != nil {
@@ -130,7 +124,6 @@ func (s scope) listDismissed() error {
 	return nil
 }
 
-// prune removes the dismissals that match no finding of the run.
 func (s scope) prune() error {
 	r, err := s.run(nil)
 	if err != nil {
@@ -154,8 +147,6 @@ func (s scope) prune() error {
 	return nil
 }
 
-// stale returns the dismissal lines of the files and checks of the run that match
-// no finding in live.
 func (s scope) stale(d *dismissals, live map[string]bool) []string {
 	return d.stale(live, inRun(s.dirs, s.langs, s.checks), s.root)
 }
@@ -187,8 +178,6 @@ func inRun(dirs []string, langs []vibekill.Language, checks []vibekill.Check) fu
 // finding key and the reason, separated by tabs. It is committed, so that reviewers see each one.
 const dismissedFile = ".vibekill-dismissed"
 
-// key identifies a finding across line moves and message changes: its check,
-// file relative to the repository root, declaration, and what it is about.
 func key(f vibekill.Finding, root string) string {
 	about := f.About.Name
 	if f.About.File != "" {
@@ -201,12 +190,9 @@ func key(f vibekill.Finding, root string) string {
 const keyFields = 4
 
 type dismissals struct {
-	path string
-	// lines holds the lines as in the file, so that rewriting it keeps
-	// comments and order.
+	path  string
 	lines []string
-	// keys maps a finding key to its reason.
-	keys map[string]string
+	keys  map[string]string
 }
 
 func loadDismissals(root string) (*dismissals, error) {
@@ -231,7 +217,6 @@ func loadDismissals(root string) (*dismissals, error) {
 	return d, nil
 }
 
-// lineKey returns the key of a dismissal line, or false for a comment.
 func lineKey(line string) (string, bool) {
 	if strings.HasPrefix(line, "#") {
 		return "", false
@@ -259,8 +244,6 @@ func (d *dismissals) has(k string) bool {
 	return ok
 }
 
-// stale returns the dismissal lines whose finding no longer occurs. Lines of
-// checks or files outside the run are left alone.
 func (d *dismissals) stale(live map[string]bool, inRun func(check, file string) bool, root string) []string {
 	var out []string
 	for _, line := range d.lines {

@@ -74,15 +74,14 @@ var goLang = gogrammar.Language()
 
 // parser holds one Go file while it is parsed.
 type parser struct {
-	lang *gotreesitter.Language
-	path string
-	src  []byte
-	f    *vibekill.File
-	// imports maps a local package name to its import path.
-	imports map[string]string
-	docFor  func(*gotreesitter.Node) *vibekill.CommentGroup
-	// public reports whether exported names are exported from the module.
-	public bool
+	lang          *gotreesitter.Language
+	path          string
+	src           []byte
+	f             *vibekill.File
+	imports       map[string]string
+	docFor        func(*gotreesitter.Node) *vibekill.CommentGroup
+	fieldComments func(*gotreesitter.Node) []*vibekill.CommentGroup
+	public        bool
 }
 
 var (
@@ -91,10 +90,6 @@ var (
 	typeOnly = regexp.MustCompile(`^(\[|<-\s*chan\b|(map|chan|struct|func|interface)\b)`)
 )
 
-// hideNewValue returns a copy of src for the grammar, which takes only a type
-// in a call of new and rejects a value, such as new(137), which Go 1.26 allows.
-// The copy has another name for new there, of the same length, so that the tree
-// fits src.
 func hideNewValue(src []byte) []byte {
 	out := bytes.Clone(src)
 	for _, m := range newCall.FindAllIndex(src, -1) {
@@ -105,7 +100,8 @@ func hideNewValue(src []byte) []byte {
 	return out
 }
 
-// Parse parses a Go source file with Tree-sitter and returns its normalized IR.
+// Parse reads a Go file into the common form that the checks use for all
+// languages. It returns an error if the syntax is not valid.
 func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (*vibekill.File, error) {
 	tree, err := treesitter.Parse(filePath, src, ctx, "go.parser", goLang)
 	if err != nil {
@@ -128,6 +124,7 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 	p := &parser{lang: goLang, path: filePath, src: src, f: f, imports: map[string]string{}}
 	p.f.Comments = goGrammar.Comments(root, p.path, p.src, isGoDirective, p.f.Idents)
 	p.docFor = treesitter.DocIndex(src, f.Comments)
+	p.fieldComments = treesitter.FieldComments(src, f.Comments)
 
 	for i := 0; i < root.ChildCount(); i++ {
 		child := root.Child(i)
@@ -164,8 +161,6 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 	return f, nil
 }
 
-// addFunc adds fn to the file with its declaration and local key, and exports
-// it if the module exports its name.
 func (p *parser) addFunc(fn *vibekill.Func) {
 	f := p.f
 	f.Funcs = append(f.Funcs, fn)
@@ -183,8 +178,6 @@ func (p *parser) addFunc(fn *vibekill.Func) {
 	}
 }
 
-// collectFieldKeys records struct field names as local keys, so calls of
-// function-typed fields are not taken for reuse of another package.
 func (p *parser) collectFieldKeys(root *gotreesitter.Node) {
 	treesitter.Walk(root, func(n *gotreesitter.Node) bool {
 		if n.Type(p.lang) != "field_declaration" {
@@ -199,21 +192,14 @@ func (p *parser) collectFieldKeys(root *gotreesitter.Node) {
 	})
 }
 
+// goDirective matches the standard form //tool:name, the older forms that have no
+// colon, markers such as // +optional for Kubernetes tools, and // #nosec.
+var goDirective = regexp.MustCompile(`^//([a-z0-9]+:[a-z0-9]|line |export |extern |nolint|lint:|\s*\+[a-zA-Z]|\s*#nosec\b)`)
+
 func isGoDirective(raw string) bool {
-	if !strings.HasPrefix(raw, "//") {
-		return false
-	}
-	rest := raw[2:]
-	return strings.HasPrefix(rest, "go:") ||
-		strings.HasPrefix(rest, "line ") ||
-		strings.HasPrefix(rest, "export ") ||
-		strings.HasPrefix(rest, "extern ") ||
-		strings.HasPrefix(rest, "nolint") ||
-		strings.HasPrefix(rest, "lint:")
+	return goDirective.MatchString(raw)
 }
 
-// isTest reports whether fn is a test function or a test method of a suite.
-// TestMain with a *testing.M only starts the tests.
 func isTest(fn *vibekill.Func) bool {
 	rest, ok := strings.CutPrefix(fn.Name, "Test")
 	return ok && (rest == "" || !unicode.IsLower([]rune(rest)[0])) && !slices.Contains(fn.ParamTypes, "*testing.M")
@@ -283,13 +269,14 @@ func (p *parser) extractTypes(decl *gotreesitter.Node) {
 		}
 		typeNode := n.ChildByFieldName("type", p.lang)
 		kind := "type"
-		var fields []string
+		exported := p.public && isExported(name)
+		var fields []vibekill.Field
 		var methods []string
 		if typeNode != nil {
 			switch typeNode.Type(p.lang) {
 			case "struct_type":
 				kind = "struct"
-				fields = p.structFields(typeNode)
+				fields = p.structFields(typeNode, exported)
 			case "interface_type":
 				kind = "interface"
 				methods = p.interfaceMethodNames(typeNode)
@@ -301,7 +288,7 @@ func (p *parser) extractTypes(decl *gotreesitter.Node) {
 			Span:       treesitter.Span(p.path, n),
 			NameSpan:   treesitter.Span(p.path, nameNode),
 			Doc:        doc,
-			Exported:   p.public && isExported(name),
+			Exported:   exported,
 			DeclIdents: goGrammar.Idents(n, p.src),
 			Fields:     fields,
 			Methods:    methods,
@@ -317,22 +304,29 @@ func (p *parser) extractTypes(decl *gotreesitter.Node) {
 	}
 }
 
-func (p *parser) structFields(st *gotreesitter.Node) []string {
-	var out []string
+func (p *parser) structFields(st *gotreesitter.Node, typeExported bool) []vibekill.Field {
+	var out []vibekill.Field
 	treesitter.Walk(st, func(n *gotreesitter.Node) bool {
 		if n.Type(p.lang) != "field_declaration" {
 			return true
 		}
+		comments := p.fieldComments(n)
+		add := func(name string) {
+			// An embedded type can have a package and type arguments.
+			base, _, _ := strings.Cut(name, "[")
+			exported := typeExported && isExported(base[strings.LastIndex(base, ".")+1:])
+			out = append(out, vibekill.Field{Name: name, Exported: exported, Comments: comments})
+		}
 		named := false
 		for i := 0; i < n.ChildCount(); i++ {
 			if n.FieldNameForChild(i, p.lang) == "name" {
-				out = append(out, n.Child(i).Text(p.src))
+				add(n.Child(i).Text(p.src))
 				named = true
 			}
 		}
 		if !named {
 			if typ := n.ChildByFieldName("type", p.lang); typ != nil {
-				out = append(out, typ.Text(p.src))
+				add(typ.Text(p.src))
 			}
 		}
 		return false
@@ -383,8 +377,6 @@ func (p *parser) extractValues(decl *gotreesitter.Node) {
 	}
 }
 
-// isPackageName reports whether n is a name that no local variable shadows,
-// so that it can name an imported package.
 func (p *parser) isPackageName(n *gotreesitter.Node, sc *treesitter.Scope) bool {
 	if n == nil || n.Type(p.lang) != "identifier" && n.Type(p.lang) != "package_identifier" {
 		return false
@@ -458,9 +450,6 @@ func (ms modules) find(dir string) []string {
 	return m
 }
 
-// library returns the module of the import path imp: std for the standard
-// library, else the longest of mods that contains imp, or imp itself if none
-// does.
 func library(imp string, mods []string) string {
 	if first, _, _ := strings.Cut(imp, "/"); !strings.Contains(first, ".") {
 		return "std"
@@ -474,8 +463,6 @@ func library(imp string, mods []string) string {
 	return cmp.Or(lib, imp)
 }
 
-// readGoMod returns the module path and the required modules of the go.mod
-// file at name. It reports false if it cannot read the file.
 func readGoMod(name string) (module string, requires []string, ok bool) {
 	data, err := os.ReadFile(name)
 	if err != nil {
@@ -503,7 +490,6 @@ func readGoMod(name string) (module string, requires []string, ok bool) {
 	return module, requires, true
 }
 
-// unquote returns s without the quotes that go.mod allows around a path.
 func unquote(s string) string {
 	if u, err := strconv.Unquote(s); err == nil {
 		return u

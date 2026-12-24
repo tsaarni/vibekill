@@ -149,8 +149,6 @@ func GroupComments(src []byte, comments []Comment) []*CommentGroup {
 	return groups
 }
 
-// continues reports whether c is on the line after last with only space
-// between them.
 func continues(src []byte, last, c Comment) bool {
 	if c.Span.Start.Line != last.Span.End.Line+1 || last.Span.End.Offset > c.Span.Start.Offset || c.Span.Start.Offset > len(src) {
 		return false

@@ -95,8 +95,6 @@ func runExplain(fs *flag.FlagSet, args []string) (bool, error) {
 	return true, rules.Explain(os.Stdout, seen, dirs[0])
 }
 
-// repoDir returns dir relative to the repository at root, or an error if it
-// is outside.
 func repoDir(dir, root string) (string, error) {
 	rel := relPath(dir, root)
 	if rel == ".." || strings.HasPrefix(rel, "../") {

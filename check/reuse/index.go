@@ -25,14 +25,15 @@ type Config struct {
 	Block BlockConfig `yaml:"reuse/copied-block"`
 }
 
-// Default returns the settings that the vibekill command uses.
+// Default returns the settings that apply if the project does not change them,
+// such as how long repeated code must be before it is reported.
 func Default() Config {
 	return Config{Block: BlockConfig{Tokens: 60, Lines: 5}}
 }
 
-// Checks returns the reuse checks with the settings in cfg. They compare
-// across all files of one language in the run, sharing one index per Pass,
-// so call Checks once for each Run that may run at the same time as another.
+// Checks returns the checks that find code written twice in a repository. They
+// share data during a run, so call Checks again for each run that happens at
+// the same time as another.
 func Checks(cfg Config) []vibekill.Check {
 	var ix *index
 	var last *vibekill.Pass

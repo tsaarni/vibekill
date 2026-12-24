@@ -103,7 +103,6 @@ func (ix *index) shared(a, b map[string]bool, n int) string {
 	return strings.Join(names, ", ")
 }
 
-// ref refers to fn, by its declaration name.
 func ref(fn *vibekill.Func) vibekill.Ref {
 	return vibekill.Ref{File: fn.Span.Start.File, Name: cmp.Or(fn.DeclName, fn.Name)}
 }

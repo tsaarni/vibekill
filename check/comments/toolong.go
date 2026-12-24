@@ -13,10 +13,6 @@ import (
 // needed; long comments in most places are written by habit.
 const minLong = 3
 
-// length reports long comments in function bodies when they recur: at least minLong of
-// them, and at least half of the comments under review. With -diff the
-// comments under review are the changed ones, otherwise all of the file.
-// Docs are left alone: long docs are common in human code.
 func (c Config) tooLong(p *vibekill.Pass) {
 	for _, f := range p.Files {
 		type long struct {
@@ -48,8 +44,6 @@ func (c Config) tooLong(p *vibekill.Pass) {
 	}
 }
 
-// bodyComments returns the comments inside function bodies, without the
-// docs of functions declared there.
 func bodyComments(f *vibekill.File) []*vibekill.CommentGroup {
 	docs := map[*vibekill.CommentGroup]bool{}
 	for _, fn := range f.Funcs {
@@ -71,9 +65,6 @@ func bodyComments(f *vibekill.File) []*vibekill.CommentGroup {
 	return out
 }
 
-// proseWords counts words before any Javadoc/JSDoc block tag section
-// (@param, @return, @throws, etc.) so structured parameter documentation does
-// not inflate prose length limits.
 func proseWords(text string) int {
 	n := 0
 	for _, line := range strings.Split(text, "\n") {
@@ -86,7 +77,6 @@ func proseWords(text string) int {
 	return n
 }
 
-// isBlockTag reports whether line starts a doc block tag such as @param.
 func isBlockTag(line string) bool {
 	return len(line) > 1 && line[0] == '@' && isLetter(line[1])
 }

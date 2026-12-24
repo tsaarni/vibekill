@@ -22,8 +22,7 @@ type BlockConfig struct {
 }
 
 type blockAt struct {
-	fn int
-	// start is the token index where a line starts.
+	fn    int
 	start int
 }
 
@@ -35,8 +34,6 @@ type region struct {
 	otherFrom, otherTo int
 }
 
-// copiedBlock reports for each function the largest region that repeats in
-// another function, up to renaming.
 func (c BlockConfig) copiedBlock(p *vibekill.Pass) {
 	var fns []*vibekill.Func
 	for _, f := range p.Files {
@@ -72,8 +69,6 @@ func (c BlockConfig) copiedBlock(p *vibekill.Pass) {
 	}
 }
 
-// windows returns where each run of Tokens tokens that starts a line, spans
-// Lines lines and has logic occurs, by the run up to renaming.
 func (c BlockConfig) windows(fns []*vibekill.Func) map[string][]blockAt {
 	seen := map[string][]blockAt{}
 	for i, fn := range fns {
@@ -112,8 +107,6 @@ func report(p *vibekill.Pass, fn *vibekill.Func, fns []*vibekill.Func, rs []*reg
 var flow = map[string]bool{"if": true, "else": true, "for": true, "while": true, "switch": true,
 	"case": true, "return": true, "catch": true, "=>": true, "&&": true, "||": true, "?": true}
 
-// logic reports whether code branches, loops or returns at least twice,
-// unlike markup or data such as a table or style, which repeats by nature.
 func logic(code []vibekill.Token) bool {
 	n := 0
 	for _, t := range code {
@@ -124,8 +117,6 @@ func logic(code []vibekill.Token) bool {
 	return n >= 2
 }
 
-// renamed joins tokens with each name replaced by the order of its first use,
-// so that runs equal up to consistent renaming get the same key.
 func renamed(code []vibekill.Token) string {
 	names := map[string]string{}
 	var b strings.Builder

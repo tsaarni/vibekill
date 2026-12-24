@@ -34,8 +34,6 @@ var goGrammar = &treesitter.Grammar{
 	},
 }
 
-// extractFunc normalizes a function or method declaration into a Func,
-// computing complexity, body comments, code lines, calls, blocks and body patterns.
 func (p *parser) extractFunc(d *gotreesitter.Node) *vibekill.Func {
 	nameNode := d.ChildByFieldName("name", p.lang)
 	name := ""
@@ -117,7 +115,6 @@ func (p *parser) recvTypeName(recv *gotreesitter.Node) string {
 	return ""
 }
 
-// paramsOf returns the names and types of params, "_" for an unnamed one.
 func (p *parser) paramsOf(params *gotreesitter.Node) (names, types []string) {
 	if params == nil {
 		return nil, nil
@@ -189,8 +186,6 @@ func (p *parser) addLHSIdents(lhs *gotreesitter.Node, sc *treesitter.Scope) {
 	})
 }
 
-// walkScoped traverses n with lexical scope tracking, visiting RHS expressions
-// before binding LHS identifiers.
 func (p *parser) walkScoped(n *gotreesitter.Node, sc *treesitter.Scope, fn func(*gotreesitter.Node, *treesitter.Scope)) {
 	if n == nil {
 		return

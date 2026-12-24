@@ -16,10 +16,6 @@ import (
 	"github.com/tsaarni/vibekill/decide"
 )
 
-// ask gets the scores of the cases from m and prints the hints, or the code by
-// score for a question of the command line. If a request fails, it prints
-// nothing and returns an error. Code that the model refuses to answer about is
-// only a warning on warnings, because every run would fail.
 func ask(w, warnings io.Writer, m decide.Model, questions []decide.Question, cases []decide.Case, verbose bool) error {
 	usage, err := decide.Ask(context.Background(), m, cases)
 	if errors.Is(err, decide.ErrRateLimit) {
@@ -65,8 +61,6 @@ func subject(c decide.Case) string {
 	return fmt.Sprintf("%s (%s)", c.Name, c.Question.Name)
 }
 
-// cost formats the price of input tokens. The free tier costs nothing, but the
-// provider does not say which tier a key is in.
 func cost(tokens int) string {
 	dollars := float64(tokens) * provider.Price / 1e6
 	amount := fmt.Sprintf("$%.4f", dollars)
@@ -101,8 +95,6 @@ func printScores(w io.Writer, questions []decide.Question, cases []decide.Case) 
 // cutoff, lists the code.
 const likely = 0.5
 
-// printRanked prints the cases with a likely score, or all with verbose, by
-// score. It returns the number of likely ones.
 func printRanked(w io.Writer, cases []decide.Case, verbose bool) int {
 	found := 0
 	for _, c := range byScore(cases) {
@@ -147,8 +139,6 @@ func printToKeep(w io.Writer, q decide.Question) error {
 	return enc.Close()
 }
 
-// printRequests prints how many places each question is about and what the
-// requests would cost. With verbose, it also prints the questions and the code.
 func printRequests(w io.Writer, questions []decide.Question, cases []decide.Case, verbose bool) {
 	for _, q := range questions {
 		n := len(casesOf(q, cases))
