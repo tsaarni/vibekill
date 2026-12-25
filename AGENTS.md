@@ -21,6 +21,6 @@
 These rules cover code comments, dismissal reasons, commit messages, the README and the guides in `docs/`.
 
 - Write simple, direct technical English in a neutral tone. Join related facts into normal sentences. Avoid filler words, marketing tone, em dashes in prose, and dramatic contrasts such as "not X, but Y".
-- Write each comment as a full sentence with a subject and a verb, such as "The reuse/copied-func check reports functions that copy another one."
+- Write each comment as a full sentence with a subject and a verb, such as "The reuse/copied check reports functions that copy another one."
 - Write doc comments from the caller's view. Say what it is for, its side effects, failure modes and defaults, and what an empty or zero value means.
 - Write commit messages as a short title with no description.

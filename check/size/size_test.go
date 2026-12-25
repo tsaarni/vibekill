@@ -62,7 +62,7 @@ func TestSizeDiff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := size.Config{File: size.FileConfig{Lines: 15}, Type: size.TypeConfig{Methods: 2}, Func: size.FuncConfig{Complexity: 3}}
+	cfg := size.Config{FileLines: 15, TypeMethods: 2, FuncComplexity: 3}
 	r, err := vibekill.Run([]string{"."}, []vibekill.Language{golang.New()}, size.Checks(cfg), changed)
 	if err != nil {
 		t.Fatal(err)
@@ -101,7 +101,7 @@ func (s *Session) handleRequest() {}
 	if err := os.WriteFile(filepath.Join(dir, "s.go"), []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cfg := size.Config{File: size.FileConfig{Lines: 1000}, Type: size.TypeConfig{Methods: 5}, Func: size.FuncConfig{Complexity: 40}}
+	cfg := size.Config{TypeMethods: 5}
 	r, err := vibekill.Run([]string{dir}, []vibekill.Language{golang.New()}, size.Checks(cfg), nil)
 	if err != nil {
 		t.Fatal(err)

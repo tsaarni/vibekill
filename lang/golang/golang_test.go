@@ -84,25 +84,25 @@ func TestCommentsBadGo(t *testing.T) {
 		`bad.go:1:1: file has no comment that says what it is about: add one at the top, with a blank line below it (comment/missing-on-file)`,
 		`bad.go:1:1: package bad has no package comment: say what the package is for (comment/missing-on-package)`,
 		`bad.go:8:1: Dial has 7 comment lines for 9 code lines, max 2: comment only what the code cannot say (comment/too-many)`,
-		`bad.go:9:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
-		`bad.go:11:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
-		`bad.go:13:3: comment repeats the code on the next line: delete it (comment/repeats-code)`,
-		`bad.go:21:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
+		`bad.go:9:2: comment repeats the code on the next line: delete it (comment/adds-nothing)`,
+		`bad.go:11:2: comment repeats the code on the next line: delete it (comment/adds-nothing)`,
+		`bad.go:13:3: comment repeats the code on the next line: delete it (comment/adds-nothing)`,
+		`bad.go:21:2: comment repeats the code on the next line: delete it (comment/adds-nothing)`,
 		`bad.go:27:1: complicated has complexity 8 and 17 lines: add a doc comment that explains what is not obvious (comment/missing)`,
 		`bad.go:45:6: exported type Server has no doc comment: say what it is for (comment/missing)`,
-		`bad.go:49:1: doc comment repeats the names in the declaration: say what it is for (comment/repeats-code)`,
+		`bad.go:49:1: doc comment repeats the names in the declaration: say what it is for (comment/adds-nothing)`,
 		`bad.go:54:1: doc comment of Serve should start with Serve (comment/wrong-name)`,
 		`bad.go:65:1: exported Send has no doc comment: say what it does for the caller (comment/missing)`,
 		`bad.go:69:1: narrated has 7 comment lines for 7 code lines, max 2: comment only what the code cannot say (comment/too-many)`,
-		`bad.go:74:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
-		`bad.go:86:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
-		`bad.go:88:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
-		`bad.go:92:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
-		`bad.go:94:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
-		`bad.go:96:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
-		`bad.go:111:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
+		`bad.go:74:2: comment repeats the code on the next line: delete it (comment/adds-nothing)`,
+		`bad.go:86:1: comment draws a separator line: let the code structure show the sections (comment/adds-nothing)`,
+		`bad.go:88:1: comment draws a separator line: let the code structure show the sections (comment/adds-nothing)`,
+		`bad.go:92:1: comment draws a separator line: let the code structure show the sections (comment/adds-nothing)`,
+		`bad.go:94:1: comment draws a separator line: let the code structure show the sections (comment/adds-nothing)`,
+		`bad.go:96:1: comment draws a separator line: let the code structure show the sections (comment/adds-nothing)`,
+		`bad.go:111:1: comment draws a separator line: let the code structure show the sections (comment/adds-nothing)`,
 		`bad.go:114:1: diagram has 5 comment lines for 0 code lines, max 2: comment only what the code cannot say (comment/too-many)`,
-		`bad.go:122:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
+		`bad.go:122:1: comment draws a separator line: let the code structure show the sections (comment/adds-nothing)`,
 	}
 	got := runComments(t, "testdata/comments/bad", cfg)
 	if !slices.Equal(got, want) {
@@ -134,7 +134,7 @@ func TestPatternsGo(t *testing.T) {
 		`p/p.go:31:6: interface Store has one implementation in the package, store: use the type unless callers need to swap it (pattern/one-impl-interface)`,
 		`p/p.go:48:6: newT only returns a literal: write the literal where it is used (pattern/literal-constructor)`,
 		`p/p.go:58:2: error is both logged and passed on: pass it on, and log it only where it is handled (error/log-and-return)`,
-		`p/p.go:66:2: error is discarded with _ = err: handle it or return it (error/blank-err)`,
+		`p/p.go:66:2: error is discarded with _ = err: handle it or return it (error/ignored)`,
 		`p/p.go:67:9: error message starts with "failed to": say only what was being done, such as "open config" (error/failed-to)`,
 		`p/p.go:71:17: panic is recovered: return an error instead, unless this is a crash boundary (error/recover)`,
 		`p/p.go:72:31: linter is silenced by //nolint:ineffassign: fix what it reports (bypass/nolint)`,
@@ -464,12 +464,16 @@ func C() map[string]int {
 	}
 	var got []string
 	for _, f := range r.Findings {
-		if f.Check == "reuse/copied-block" {
+		if f.Check == "reuse/copied" {
 			got = append(got, f.Decl+":"+fmt.Sprint(f.Pos.Line))
 		}
 	}
 	if want := []string{"A:10", "B:24"}; !slices.Equal(got, want) {
-		t.Errorf("reuse/copied-block = %v, want %v", got, want)
+		t.Errorf("reuse/copied = %v, want %v", got, want)
+	}
+	r, err = vibekill.Run([]string{dir}, []vibekill.Language{golang.New()}, reuse.Checks(reuse.Config{}), nil)
+	if err != nil || len(r.Findings) > 0 {
+		t.Errorf("with tokens 0, got %v, %v, want no findings", r.Findings, err)
 	}
 }
 

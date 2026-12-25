@@ -52,7 +52,7 @@ func (Language) SkipDir(name string) bool {
 // Caps returns Go's language capabilities and conventions.
 func (Language) Caps() vibekill.Capabilities {
 	return vibekill.Capabilities{
-		Provides:               []vibekill.Fact{vibekill.Code, vibekill.PackageDocs, vibekill.Interfaces, vibekill.Getters, vibekill.LiteralConstructors, vibekill.DiscardedErrors, vibekill.RecoveredPanics},
+		Provides:               []vibekill.Fact{vibekill.Code, vibekill.PackageDocs, vibekill.Interfaces, vibekill.Getters, vibekill.LiteralConstructors, vibekill.RecoveredPanics},
 		PackageScoped:          true,
 		DocRequiresNamePrefix:  true,
 		RequireExportedTypeDoc: true,

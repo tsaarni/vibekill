@@ -1,5 +1,5 @@
-// The reuse/copied-block check reports runs of lines that repeat in another
-// function, with or without renamed names.
+// This file finds runs of lines that repeat in another function, with or without
+// renamed names, for the reuse/copied check.
 
 package reuse
 
@@ -14,13 +14,6 @@ import (
 	"github.com/tsaarni/vibekill"
 )
 
-// BlockConfig says how long a repeated run must be: at least Tokens tokens
-// over at least Lines lines.
-type BlockConfig struct {
-	Tokens int `yaml:"tokens"`
-	Lines  int `yaml:"lines"`
-}
-
 type blockAt struct {
 	fn    int
 	start int
@@ -34,7 +27,7 @@ type region struct {
 	otherFrom, otherTo int
 }
 
-func (c BlockConfig) copiedBlock(p *vibekill.Pass) {
+func (c Config) copiedBlocks(p *vibekill.Pass, whole []vibekill.Span) {
 	var fns []*vibekill.Func
 	for _, f := range p.Files {
 		if !f.Test {
@@ -63,12 +56,12 @@ func (c BlockConfig) copiedBlock(p *vibekill.Pass) {
 	}
 	for i, fn := range fns {
 		if len(regions[i]) > 0 {
-			report(p, fn, fns, slices.Collect(maps.Values(regions[i])))
+			report(p, whole, fn, fns, slices.Collect(maps.Values(regions[i])))
 		}
 	}
 }
 
-func (c BlockConfig) windows(fns []*vibekill.Func) map[string][]blockAt {
+func (c Config) windows(fns []*vibekill.Func) map[string][]blockAt {
 	seen := map[string][]blockAt{}
 	for i, fn := range fns {
 		for s := range len(fn.Code) - c.Tokens + 1 {
@@ -83,7 +76,7 @@ func (c BlockConfig) windows(fns []*vibekill.Func) map[string][]blockAt {
 	return seen
 }
 
-func report(p *vibekill.Pass, fn *vibekill.Func, fns []*vibekill.Func, rs []*region) {
+func report(p *vibekill.Pass, whole []vibekill.Span, fn *vibekill.Func, fns []*vibekill.Func, rs []*region) {
 	r := slices.MinFunc(rs, func(x, y *region) int {
 		return cmp.Or(cmp.Compare(y.to-y.from, x.to-x.from), cmp.Compare(x.other, y.other))
 	})
@@ -96,6 +89,9 @@ func report(p *vibekill.Pass, fn *vibekill.Func, fns []*vibekill.Func, rs []*reg
 	span := vibekill.Span{
 		Start: vibekill.Pos{File: fn.Span.Start.File, Line: first.Line, Column: 1, Offset: first.Offset},
 		End:   vibekill.Pos{File: fn.Span.Start.File, Line: last.Line, Column: 1, Offset: last.Offset + len(last.Text)},
+	}
+	if slices.ContainsFunc(whole, func(w vibekill.Span) bool { return w.Contains(span) }) {
+		return
 	}
 	p.ReportAbout(span, ref(other), "lines %d-%d of %s repeat lines %d-%d of %s at %s%s: move what they share into one function",
 		first.Line, last.Line, fn.Name, other.Code[r.otherFrom].Line, other.Code[r.otherTo-1].Line,

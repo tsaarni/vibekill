@@ -63,7 +63,7 @@ func load() error {
 		log.Printf("load: %v", err)
 		return nil
 	}
-	_ = err                                     // error/blank-err
+	_ = err                                     // error/ignored
 	return fmt.Errorf("failed to load %s", "x") // error/failed-to
 }
 

@@ -20,15 +20,18 @@ const (
 	maxRun   = 8
 )
 
-// Config holds the settings of the reuse checks, by check name.
+// Config holds the settings of the reuse/copied check. A part of a function is
+// a copy from Tokens tokens in at least Lines lines. Tokens 0 finds only copies
+// of whole functions.
 type Config struct {
-	Block BlockConfig `yaml:"reuse/copied-block"`
+	Tokens int `yaml:"tokens"`
+	Lines  int `yaml:"lines"`
 }
 
 // Default returns the settings that apply if the project does not change them,
 // such as how long repeated code must be before it is reported.
 func Default() Config {
-	return Config{Block: BlockConfig{Tokens: 60, Lines: 5}}
+	return Config{Tokens: 60, Lines: 5}
 }
 
 // Checks returns the checks that find code written twice in a repository. They
@@ -45,8 +48,7 @@ func Checks(cfg Config) []vibekill.Check {
 	}
 	return []vibekill.Check{
 		{Name: "reuse/similar-func", Doc: "function that looks like one the repository already has", Repo: true, Run: func(p *vibekill.Pass) { similar(p, get(p)) }},
-		{Name: "reuse/copied-func", Doc: "function that copies or nearly copies another function in the repository", Repo: true, Replaces: []string{"reuse/similar-func", "pattern/single-use-func", "reuse/copied-block"}, Run: copied},
-		{Name: "reuse/copied-block", Doc: "run of lines that repeats in another function, with names renamed or not", Repo: true, Run: cfg.Block.copiedBlock},
+		{Name: "reuse/copied", Doc: "function or run of lines that copies or nearly copies code of another function", Repo: true, Replaces: []string{"reuse/similar-func", "pattern/single-use-func"}, Run: cfg.copied},
 		{Name: "reuse/wrapper-bypass", Doc: "direct call to a function that the repository mostly calls through a short wrapper", Repo: true, Run: func(p *vibekill.Pass) { wrapperBypass(p, get(p)) }},
 	}
 }

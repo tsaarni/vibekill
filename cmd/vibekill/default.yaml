@@ -3,8 +3,8 @@
 #
 #   checks:
 #     pattern/getter: off                         # only the level
-#     size/file: {lines: 1000}                    # only a setting
-#     size/func: {level: error, complexity: 20}   # both
+#     size/too-big: {file-lines: 1000}            # only a setting
+#     comment/too-long: {level: hint, words: 40}  # both
 #
 # The levels are:
 #   error   a finding fails the build
@@ -47,8 +47,7 @@ checks:
     free-lines: 2                #   and always 2; set both to 0 to allow none
     file: 0.10                   # all functions of a file may have 1 for every 10 code lines,
     file-min-lines: 40           #   which is checked from 40 code lines
-  comment/repeats-code: error
-  comment/divider: error
+  comment/adds-nothing: error    # repeats the code, or only divides it, such as // -----
 
   # Patterns that make code harder to read.
   pattern/getter: hint           # only Go
@@ -73,8 +72,7 @@ checks:
   # Errors that are hidden, or reported badly.
   error/log-and-return: hint
   error/failed-to: hint
-  error/blank-err: hint          # only Go
-  error/empty-catch: hint        # only TypeScript, Java and Python
+  error/ignored: hint
   error/recover: hint            # only Go
 
   # Silenced linters and skipped tests.
@@ -82,11 +80,10 @@ checks:
   bypass/skip-test: hint
 
   # Repeated code, compared across all files that are checked.
-  reuse/copied-func: hint
-  reuse/copied-block:            # lines that also appear in another function, even with other names
+  reuse/copied:                  # functions, and lines in them, even with other names
     level: hint
-    tokens: 60                   # at least 60 tokens
-    lines: 5                     # in at least 5 lines
+    tokens: 60                   # lines count from 60 tokens; 0 finds only whole functions
+    lines: 5                     #   in at least 5 lines
   reuse/similar-func: hint
   reuse/wrapper-bypass: hint
 
@@ -114,15 +111,11 @@ checks:
   #   /.                 the files directly in the root of the repository
 
   # Size. With -diff, only what grew in the change.
-  size/file:
+  size/too-big:                  # 0 turns off one limit
     level: hint
-    lines: 800
-  size/type:                     # structs and classes
-    level: hint
-    methods: 40
-  size/func:
-    level: hint
-    complexity: 40               # cyclomatic, without nested functions; a switch counts once
+    file-lines: 800
+    type-methods: 40             # structs and classes
+    func-complexity: 40          # cyclomatic, without nested functions; a switch counts once
 
   # Documents.
   doc/broken-link: hint          # only Markdown

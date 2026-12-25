@@ -208,7 +208,7 @@ type Func struct {
 	// not written.
 	ParamTypes []string
 	// DeclIdents holds the identifiers in the signature, for the check
-	// comment/repeats-code.
+	// comment/adds-nothing.
 	DeclIdents     []string
 	Comments       []*CommentGroup
 	CodeLines      map[int]bool
@@ -255,7 +255,7 @@ type Type struct {
 	Doc      *CommentGroup
 	Exported bool
 	// DeclIdents holds the identifiers in the declaration, for the check
-	// comment/repeats-code.
+	// comment/adds-nothing.
 	DeclIdents []string
 	// Fields holds the fields of a struct or class.
 	Fields  []Field

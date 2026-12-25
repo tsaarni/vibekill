@@ -48,7 +48,7 @@ func (Language) SkipDir(name string) bool {
 // Caps returns Java's language capabilities and conventions.
 func (Language) Caps() vibekill.Capabilities {
 	return vibekill.Capabilities{
-		Provides:                []vibekill.Fact{vibekill.Code, vibekill.Interfaces, vibekill.EmptyCatches},
+		Provides:                []vibekill.Fact{vibekill.Code, vibekill.Interfaces},
 		PackageScoped:           true,
 		DocRequiresNamePrefix:   false,
 		FileScopedUnexported:    true,

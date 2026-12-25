@@ -81,9 +81,9 @@ func TestLetterCase(t *testing.T) {
 			t.Fatal(err)
 		}
 		if !slices.ContainsFunc(r.Findings, func(f vibekill.Finding) bool {
-			return f.Check == "comment/divider" && inRepo(f.Pos.File, s.root) == "Lib/a.py"
+			return f.Check == "comment/adds-nothing" && inRepo(f.Pos.File, s.root) == "Lib/a.py"
 		}) {
-			t.Errorf("check -diff %v found %v, want comment/divider in Lib/a.py", args, r.Findings)
+			t.Errorf("check -diff %v found %v, want comment/adds-nothing in Lib/a.py", args, r.Findings)
 		}
 	}
 }

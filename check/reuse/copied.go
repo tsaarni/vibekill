@@ -1,5 +1,5 @@
-// The reuse/copied-func check reports functions that copy or nearly copy
-// another one token by token.
+// The reuse/copied check reports functions that copy or nearly copy another one
+// token by token, and runs of lines that repeat in another function.
 
 package reuse
 
@@ -16,7 +16,15 @@ const (
 	minNear       = 0.82
 )
 
-func copied(p *vibekill.Pass) {
+func (c Config) copied(p *vibekill.Pass) {
+	whole := copiedFuncs(p)
+	if c.Tokens > 0 {
+		c.copiedBlocks(p, whole)
+	}
+}
+
+func copiedFuncs(p *vibekill.Pass) []vibekill.Span {
+	var whole []vibekill.Span
 	var fns []*vibekill.Func
 	for _, f := range p.Files {
 		if f.Test {
@@ -55,6 +63,7 @@ func copied(p *vibekill.Pass) {
 				more = fmt.Sprintf(" and %d more", n)
 			}
 			y := fns[other]
+			whole = append(whole, fns[i].Span)
 			p.ReportAbout(fns[i].Span, ref(y), "%s is a copy of %s at %s:%d%s: keep one and call it",
 				fns[i].Name, y.Name, shortPath(y.Span.Start.File), y.Span.Start.Line, more)
 		}
@@ -81,10 +90,12 @@ func copied(p *vibekill.Pass) {
 		}
 		if best >= 0 {
 			y := fns[best]
+			whole = append(whole, x.Span)
 			p.ReportAbout(x.Span, ref(y), "%s nearly copies %s at %s:%d (%.2f): keep one, or name what differs",
 				x.Name, y.Name, shortPath(y.Span.Start.File), y.Span.Start.Line, score)
 		}
 	}
+	return whole
 }
 
 func tokenSimilarity(a, b []string) float64 {

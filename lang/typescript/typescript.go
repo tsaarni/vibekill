@@ -68,7 +68,7 @@ func (Language) SkipDir(name string) bool {
 // Caps returns TypeScript's language capabilities and conventions.
 func (Language) Caps() vibekill.Capabilities {
 	return vibekill.Capabilities{
-		Provides:              []vibekill.Fact{vibekill.Code, vibekill.Interfaces, vibekill.EmptyCatches},
+		Provides:              []vibekill.Fact{vibekill.Code, vibekill.Interfaces},
 		DocRequiresNamePrefix: false,
 		FileScopedUnexported:  true,
 		RepoScopedInterfaces:  true,

@@ -12,10 +12,10 @@ func TestDismissals(t *testing.T) {
 	root := t.TempDir()
 	file := filepath.Join(root, "a.go")
 	at := func(line int, msg, other string) vibekill.Finding {
-		return vibekill.Finding{Check: "reuse/copied-func", Decl: "F", Msg: msg, Pos: vibekill.Pos{File: file, Line: line},
+		return vibekill.Finding{Check: "reuse/copied", Decl: "F", Msg: msg, Pos: vibekill.Pos{File: file, Line: line},
 			About: vibekill.Ref{File: filepath.Join(root, "b.go"), Name: other}}
 	}
-	limits := map[string]string{"reuse/copied-func": "hint", "comment/missing": "error"}
+	limits := map[string]string{"reuse/copied": "hint", "comment/missing": "error"}
 	level := func(check, _ string) string { return limits[check] }
 	r := &vibekill.Result{Findings: []vibekill.Finding{
 		at(3, "F has 12 lines like G", "G"),
@@ -26,7 +26,7 @@ func TestDismissals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := dismiss(r, level, file+":3:reuse/copied-func", "", root, d); err == nil {
+	if err := dismiss(r, level, file+":3:reuse/copied", "", root, d); err == nil {
 		t.Error("dismissed without a reason")
 	}
 	if err := dismiss(r, level, file+":3", "similar code, different jobs", root, d); err == nil {
@@ -35,10 +35,10 @@ func TestDismissals(t *testing.T) {
 	if err := dismiss(r, level, file+":3:comment/missing", "why", root, d); err == nil {
 		t.Error("dismissed an error")
 	}
-	if err := dismiss(r, level, file+":4:reuse/copied-func", "why", root, d); err == nil {
+	if err := dismiss(r, level, file+":4:reuse/copied", "why", root, d); err == nil {
 		t.Error("dismissed a line without findings")
 	}
-	if err := dismiss(r, level, file+":3:reuse/copied-func", "similar code, different jobs", root, d); err != nil {
+	if err := dismiss(r, level, file+":3:reuse/copied", "similar code, different jobs", root, d); err != nil {
 		t.Fatal(err)
 	}
 
@@ -59,7 +59,7 @@ func TestDismissals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "reuse/copied-func\ta.go\tF\tb.go:G\tsimilar code, different jobs\n"; string(data) != want {
+	if want := "reuse/copied\ta.go\tF\tb.go:G\tsimilar code, different jobs\n"; string(data) != want {
 		t.Errorf("%s = %q, want %q", dismissedFile, data, want)
 	}
 
@@ -100,7 +100,7 @@ func TestInRun(t *testing.T) {
 			t.Errorf("%s in the run = %v, want %v", file, got, want)
 		}
 	}
-	if in("comment/repeats-code", filepath.Join(dir, "web/a.ts")) {
+	if in("comment/adds-nothing", filepath.Join(dir, "web/a.ts")) {
 		t.Error("a check that is not in the run counts")
 	}
 }

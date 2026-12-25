@@ -13,36 +13,34 @@ import (
 	"github.com/tsaarni/vibekill"
 )
 
-// Config holds the size limits, by check name.
+// Config holds the settings of the size/too-big check. A limit of 0 is off.
 type Config struct {
-	File FileConfig `yaml:"size/file"`
-	Type TypeConfig `yaml:"size/type"`
-	Func FuncConfig `yaml:"size/func"`
+	// FileLines is the most lines that a file may have.
+	FileLines int `yaml:"file-lines"`
+	// TypeMethods is the most methods that a struct or class may have.
+	TypeMethods int `yaml:"type-methods"`
+	// FuncComplexity is the highest cyclomatic complexity of a function. Nested
+	// functions do not count, and a switch counts once.
+	FuncComplexity int `yaml:"func-complexity"`
 }
 
-// FileConfig holds the max lines of a file.
-type FileConfig struct {
-	Lines int `yaml:"lines"`
-}
-
-// TypeConfig holds the max methods of a struct or class.
-type TypeConfig struct {
-	Methods int `yaml:"methods"`
-}
-
-// FuncConfig holds the max complexity of a function, not counting nested
-// functions and counting a switch once.
-type FuncConfig struct {
-	Complexity int `yaml:"complexity"`
-}
-
-// Checks returns the checks that find files, types and functions that are too
+// Checks returns the check that finds files, types and functions that are too
 // large and still growing. cfg holds their limits.
 func Checks(cfg Config) []vibekill.Check {
 	return []vibekill.Check{
-		{Name: "size/file", Doc: "file over the line limit that grows", Ratchet: true, Run: cfg.bigFile},
-		{Name: "size/type", Doc: "struct or class over the method limit that gains methods", Ratchet: true, Run: cfg.bigType},
-		{Name: "size/func", Doc: "function over the complexity limit that gets more complex", Ratchet: true, Run: cfg.bigFunc},
+		{Name: "size/too-big", Doc: "file, type or function over a size limit that grows", Ratchet: true, Run: cfg.tooBig},
+	}
+}
+
+func (c Config) tooBig(p *vibekill.Pass) {
+	if c.FileLines > 0 {
+		c.bigFile(p)
+	}
+	if c.TypeMethods > 0 {
+		c.bigType(p)
+	}
+	if c.FuncComplexity > 0 {
+		c.bigFunc(p)
 	}
 }
 
@@ -53,7 +51,7 @@ func (c Config) bigFile(p *vibekill.Pass) {
 	}
 	for _, f := range p.Files {
 		now := lines(f)
-		if f.Test || now <= c.File.Lines {
+		if f.Test || now <= c.FileLines {
 			continue
 		}
 		was := -1
@@ -61,8 +59,8 @@ func (c Config) bigFile(p *vibekill.Pass) {
 			was = lines(b)
 		}
 		if more, ok := growth(p, now, was); ok {
-			p.ReportAbout(f.Span, limit(c.File.Lines), "%s has %d lines%s (limit %d): move a part that belongs together, such as a type and its functions, to its own file",
-				filepath.Base(f.Path), now, more, c.File.Lines)
+			p.ReportAbout(f.Span, limit(c.FileLines), "%s has %d lines%s (limit %d): move a part that belongs together, such as a type and its functions, to its own file",
+				filepath.Base(f.Path), now, more, c.FileLines)
 		}
 	}
 }
@@ -81,7 +79,7 @@ func (c Config) bigFunc(p *vibekill.Pass) {
 		}
 		for _, fn := range f.Funcs {
 			now := fn.OwnComplexity
-			if now <= c.Func.Complexity {
+			if now <= c.FuncComplexity {
 				continue
 			}
 			was, found := before[key{f.Path, fn.DeclName}]
@@ -89,8 +87,8 @@ func (c Config) bigFunc(p *vibekill.Pass) {
 				was = -1
 			}
 			if more, ok := growth(p, now, was); ok {
-				p.ReportAbout(fn.Span, limit(c.Func.Complexity), "%s has complexity %d%s (limit %d): give the separate jobs in it their own functions or types",
-					fn.DeclName, now, more, c.Func.Complexity)
+				p.ReportAbout(fn.Span, limit(c.FuncComplexity), "%s has complexity %d%s (limit %d): give the separate jobs in it their own functions or types",
+					fn.DeclName, now, more, c.FuncComplexity)
 			}
 		}
 	}
@@ -102,7 +100,7 @@ func (c Config) bigType(p *vibekill.Pass) {
 	for _, f := range p.Files {
 		for _, t := range f.Types {
 			now := len(methods[t.Name])
-			if f.Test || now <= c.Type.Methods {
+			if f.Test || now <= c.TypeMethods {
 				continue
 			}
 			was := -1
@@ -123,8 +121,8 @@ func (c Config) bigType(p *vibekill.Pass) {
 			if th := themes(methods[t.Name], t.Fields); len(th) > 0 {
 				group = "a group such as " + strings.Join(th, " or ")
 			}
-			p.ReportAbout(at, limit(c.Type.Methods), "%s has %d methods%s (limit %d): move %s to its own type",
-				t.Name, now, more, c.Type.Methods, group)
+			p.ReportAbout(at, limit(c.TypeMethods), "%s has %d methods%s (limit %d): move %s to its own type",
+				t.Name, now, more, c.TypeMethods, group)
 		}
 	}
 }

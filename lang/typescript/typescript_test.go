@@ -158,15 +158,15 @@ export class B {
 	}
 	var got []string
 	for _, f := range r.Findings {
-		if f.Check == "reuse/copied-func" || f.Check == "pattern/single-use-func" {
+		if f.Check == "reuse/copied" || f.Check == "pattern/single-use-func" {
 			got = append(got, fmt.Sprintf("%s:%d: %s: %s", filepath.Base(f.Pos.File), f.Pos.Line, f.Check, f.Msg))
 		}
 	}
 	want := []string{
-		"dock.ts:5: reuse/copied-func: isEditable is a copy of editable at b/timeline.ts:6: keep one and call it",
-		"dock.ts:9: reuse/copied-func: formatPayload nearly copies formatPayload at b/timeline.ts:10 (0.85): keep one, or name what differs",
-		"timeline.ts:6: reuse/copied-func: editable is a copy of isEditable at a/dock.ts:5: keep one and call it",
-		"timeline.ts:10: reuse/copied-func: formatPayload nearly copies formatPayload at a/dock.ts:9 (0.85): keep one, or name what differs",
+		"dock.ts:5: reuse/copied: isEditable is a copy of editable at b/timeline.ts:6: keep one and call it",
+		"dock.ts:9: reuse/copied: formatPayload nearly copies formatPayload at b/timeline.ts:10 (0.85): keep one, or name what differs",
+		"timeline.ts:6: reuse/copied: editable is a copy of isEditable at a/dock.ts:5: keep one and call it",
+		"timeline.ts:10: reuse/copied: formatPayload nearly copies formatPayload at a/dock.ts:9 (0.85): keep one, or name what differs",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -267,21 +267,21 @@ func TestCommentsBadTS(t *testing.T) {
 	want := []string{
 		`bad.ts:1:1: file has no comment that says what it is about: add one at the top, with a blank line below it (comment/missing-on-file)`,
 		`bad.ts:6:1: dial has 7 comment lines for 8 code lines, max 2: comment only what the code cannot say (comment/too-many)`,
-		`bad.ts:7:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
-		`bad.ts:9:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
-		`bad.ts:11:3: comment repeats the code on the next line: delete it (comment/repeats-code)`,
-		`bad.ts:19:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
+		`bad.ts:7:2: comment repeats the code on the next line: delete it (comment/adds-nothing)`,
+		`bad.ts:9:2: comment repeats the code on the next line: delete it (comment/adds-nothing)`,
+		`bad.ts:11:3: comment repeats the code on the next line: delete it (comment/adds-nothing)`,
+		`bad.ts:19:2: comment repeats the code on the next line: delete it (comment/adds-nothing)`,
 		`bad.ts:24:1: complicated has complexity 8 and 17 lines: add a doc comment that explains what is not obvious (comment/missing)`,
-		`bad.ts:46:1: doc comment repeats the names in the declaration: say what it is for (comment/repeats-code)`,
+		`bad.ts:46:1: doc comment repeats the names in the declaration: say what it is for (comment/adds-nothing)`,
 		`bad.ts:63:1: exported send has no doc comment: say what it does for the caller (comment/missing)`,
 		`bad.ts:67:1: narrated has 7 comment lines for 7 code lines, max 2: comment only what the code cannot say (comment/too-many)`,
-		`bad.ts:72:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
-		`bad.ts:84:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
-		`bad.ts:86:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
-		`bad.ts:90:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
-		`bad.ts:92:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
-		`bad.ts:94:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
-		`bad.ts:109:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
+		`bad.ts:72:2: comment repeats the code on the next line: delete it (comment/adds-nothing)`,
+		`bad.ts:84:1: comment draws a separator line: let the code structure show the sections (comment/adds-nothing)`,
+		`bad.ts:86:1: comment draws a separator line: let the code structure show the sections (comment/adds-nothing)`,
+		`bad.ts:90:1: comment draws a separator line: let the code structure show the sections (comment/adds-nothing)`,
+		`bad.ts:92:1: comment draws a separator line: let the code structure show the sections (comment/adds-nothing)`,
+		`bad.ts:94:1: comment draws a separator line: let the code structure show the sections (comment/adds-nothing)`,
+		`bad.ts:109:1: comment draws a separator line: let the code structure show the sections (comment/adds-nothing)`,
 		`config.ts:1:1: file has no comment that says what it is about: add one at the top, with a blank line below it (comment/missing-on-file)`,
 	}
 	if !slices.Equal(got, want) {
@@ -318,13 +318,13 @@ func TestPatternsTS(t *testing.T) {
 		`app/app.ts:15:10: helper is short and called from one place only: inline it (pattern/single-use-func)`,
 		`app/app.ts:19:18: interface Store has one implementation in the repository, MemoryStore: use the type unless callers need to swap it (pattern/one-impl-interface)`,
 		`app/app.ts:48:4: error is both logged and passed on: pass it on, and log it only where it is handled (error/log-and-return)`,
-		`app/app.ts:54:4: caught error is ignored: handle it or rethrow it (error/empty-catch)`,
+		`app/app.ts:54:4: caught error is ignored: handle it or rethrow it (error/ignored)`,
 		`app/app.ts:55:8: error message starts with "failed to": say only what was being done, such as "open config" (error/failed-to)`,
 		`app/app.ts:59:2: linter is silenced by // @ts-ignore: fix what it reports (bypass/nolint)`,
 		`app/app.ts:61:2: linter is silenced by // eslint-disable-next-line no-console: fix what it reports (bypass/nolint)`,
 		`app/app.ts:76:14: MathHelpers is an empty class with methods: plain functions may do (pattern/empty-type-methods)`,
-		`app/app.ts:93:2: caught error is ignored: handle it or rethrow it (error/empty-catch)`,
-		`app/app.ts:94:2: caught error is ignored: handle it or rethrow it (error/empty-catch)`,
+		`app/app.ts:93:2: caught error is ignored: handle it or rethrow it (error/ignored)`,
+		`app/app.ts:94:2: caught error is ignored: handle it or rethrow it (error/ignored)`,
 		`app/app.ts:98:10: init is short and called from one place only: inline it (pattern/single-use-func)`,
 		`utils.ts:1:1: module name utils says nothing about its contents: move each part to the module it belongs to (pattern/util-package)`,
 	}

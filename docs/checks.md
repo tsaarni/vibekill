@@ -1,6 +1,6 @@
 # Checks
 
-Each check finds one kind of problem. Its name has a group and a rule, such as `reuse/copied-func`.
+Each check finds one kind of problem. Its name has a group and a rule, such as `reuse/copied`.
 
 A check has one of these levels:
 
@@ -25,8 +25,7 @@ With `-diff`, a finding is shown only if one of its lines was changed.
 | `comment/wrong-name` | hint | all code | A comment that starts with the name of something else. |
 | `comment/too-long` | error | all code | Long comments inside functions, if the file has several. |
 | `comment/too-many` | hint | all code | Many comment lines for little code. |
-| `comment/repeats-code` | error | all code | A comment that only repeats the code, such as `// increment count` above `count++`. |
-| `comment/divider` | error | all code | A line or banner, such as `// ===== Helpers =====`. |
+| `comment/adds-nothing` | error | all code | A comment that only repeats the code, such as `// increment count` above `count++`, or a line or banner, such as `// ===== Helpers =====`. |
 
 **`comment/missing-on-file`**: if the file has only one type, a comment above that type is enough. License headers do not count.
 
@@ -65,10 +64,11 @@ These checks compare each function with all other functions in the same language
 
 | Check | Level | Reads | Reports |
 |---|---|---|---|
-| `reuse/copied-func` | hint | all code | A function that is a copy, or almost a copy, of another one. |
-| `reuse/copied-block` | hint | all code | Lines that also appear in another function, even with other names. |
+| `reuse/copied` | hint | all code | A function that is a copy, or almost a copy, of another one. Also lines that appear in another function, even with other names. |
 | `reuse/similar-func` | hint | all code | A function that calls mostly the same functions as another one. The two may do the same job. |
 | `reuse/wrapper-bypass` | hint | all code | A direct call to a function that the rest of the code calls through a wrapper. |
+
+**`reuse/copied`**: lines are reported from 60 tokens in at least 5 lines. To report only copies of whole functions, set `tokens: 0`.
 
 **`reuse/wrapper-bypass`**: for example, most of the code calls `fetchJSON`, which calls `fetch` and handles its errors. A direct call of `fetch` misses the error handling.
 
@@ -76,11 +76,16 @@ These checks compare each function with all other functions in the same language
 
 | Check | Level | Reads | Reports |
 |---|---|---|---|
-| `size/file` | hint | all code | A file with more than 800 lines. |
-| `size/type` | hint | all code | A struct or class with more than 40 methods. |
-| `size/func` | hint | all code | A function with a cyclomatic complexity over 40. The complexity grows with each branch and loop. |
+| `size/too-big` | hint | all code | A file with more than 800 lines, a struct or class with more than 40 methods, or a function with a cyclomatic complexity over 40. The complexity grows with each branch and loop. |
 
-With `-diff`, these checks report only code that is over the limit and grew in the change.
+With `-diff`, this check reports only code that is over the limit and grew in the change.
+
+Each limit has its own setting, and 0 turns it off:
+
+```yaml
+checks:
+  size/too-big: {file-lines: 1000, type-methods: 0, func-complexity: 20}
+```
 
 ## Code patterns
 
@@ -121,15 +126,14 @@ This check runs only with `-diff`.
 
 | Check | Level | Reads | Reports |
 |---|---|---|---|
-| `error/empty-catch` | hint | TypeScript, Java and Python | An empty `catch`, or an `except Exception` that only has `pass`. |
-| `error/blank-err` | hint | Go | An error that is ignored with `_ = err`. |
+| `error/ignored` | hint | all code | An error that is ignored: `_ = err` in Go, an empty `catch`, or an `except Exception` that only has `pass`. |
 | `error/log-and-return` | hint | all code | An error that is logged and also returned or thrown again, so the caller may log it a second time. |
 | `error/failed-to` | hint | all code | An error message that starts with "failed to". |
 | `error/recover` | hint | Go | A call of `recover()`. Return an error if you can. |
 
 **`error/failed-to`**: errors are often wrapped several times, and the message becomes "failed to load: failed to open: failed to read". Write what the code was doing, such as "open config".
 
-**`error/empty-catch`**: in Python, `except KeyError: pass` is not reported, because it names the error that is expected.
+**`error/ignored`**: in Python, `except KeyError: pass` is not reported, because it names the error that is expected.
 
 ## Suppressed linters and tests
 

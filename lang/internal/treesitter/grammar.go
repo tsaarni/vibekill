@@ -44,7 +44,7 @@ type Grammar struct {
 	// FlowTokens are the keywords and operators that branch, loop, return or
 	// join conditions.
 	FlowTokens map[string]bool
-	// StmtTypes are the statements described for repeats-code.
+	// StmtTypes are the statements described for comment/adds-nothing.
 	StmtTypes map[string]bool
 	// EmptyTypes are the literals for no value, such as nil or null.
 	EmptyTypes map[string]bool

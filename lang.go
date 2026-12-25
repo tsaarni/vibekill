@@ -27,10 +27,6 @@ const (
 	Getters
 	// LiteralConstructors are functions with Func.ReturnsLiteral.
 	LiteralConstructors
-	// DiscardedErrors are idioms of the kind DiscardedError.
-	DiscardedErrors
-	// EmptyCatches are idioms of the kind EmptyCatch.
-	EmptyCatches
 	// RecoveredPanics are idioms of the kind RecoveredPanic.
 	RecoveredPanics
 	// Sections are the File.Sections of a document.

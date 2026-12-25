@@ -1,5 +1,5 @@
-// The comment/repeats-code check reports comments that only repeat the code below
-// them or the names in a declaration.
+// This file finds comments that only repeat the code below them or the names in
+// a declaration, for the comment/adds-nothing check.
 
 package comments
 

@@ -23,7 +23,7 @@ It prints one line for each problem, with the name of the check at the end:
 ```text
 net/flow.go:12:3: error: comment has 30 words, max 25; 3 of 4 code comments in this file are long: shorten them (comment/too-long)
 net/addr.go:6:1: hint: addrPort looks like Flow at net/flow.go:8 (1.00, both call .Unmap, netip.AddrFromSlice, netip.AddrPortFrom): reuse it if it does the same (reuse/similar-func)
-web/app.ts:6:5: hint: caught error is ignored: handle it or rethrow it (error/empty-catch)
+web/app.ts:6:5: hint: caught error is ignored: handle it or rethrow it (error/ignored)
 ```
 
 - An **error** fails the build: the exit code is 1.
@@ -55,8 +55,8 @@ To change the level or the settings of a check, create `.vibekill.yaml` at the r
 
 ```yaml
 checks:
-  comment/missing: error      # the level: error, hint or off
-  size/file: {lines: 1000}    # a setting
+  comment/missing: error              # the level: error, hint or off
+  size/too-big: {file-lines: 1000}    # a setting
 ```
 
 ## Commands

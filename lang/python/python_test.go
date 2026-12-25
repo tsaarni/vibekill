@@ -339,21 +339,20 @@ def test_b(): ...
 		got = append(got, fmt.Sprintf("%s:%d %s", filepath.Base(f.Pos.File), f.Pos.Line, f.Check))
 	}
 	check(t, got, []string{
-		"a.py:9 comment/divider",
-		"a.py:12 comment/repeats-code",
-		"a.py:13 comment/repeats-code",
+		"a.py:9 comment/adds-nothing",
+		"a.py:12 comment/adds-nothing",
+		"a.py:13 comment/adds-nothing",
 		"a.py:17 pattern/pass-through",
 		"a.py:28 error/log-and-return",
-		"a.py:31 error/empty-catch",
+		"a.py:31 error/ignored",
 		"a.py:32 bypass/nolint",
-		"a.py:33 error/empty-catch",
+		"a.py:33 error/ignored",
 		"a.py:35 pattern/long-condition",
 		"a.py:36 error/failed-to",
 		"a.py:41 pattern/empty-type-methods",
 		"copy.py:2 reuse/similar-func",
-		"copy.py:3 reuse/copied-block",
-		"copy.py:13 reuse/copied-block",
-		"copy.py:13 reuse/similar-func",
+		"copy.py:3 reuse/copied",
+		"copy.py:13 reuse/copied",
 		"test_a.py:1 bypass/skip-test",
 	})
 }

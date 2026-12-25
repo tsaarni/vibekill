@@ -54,7 +54,7 @@ func (Language) SkipDir(name string) bool { return name == "venv" || name == "si
 // Caps returns Python's language capabilities and conventions.
 func (Language) Caps() vibekill.Capabilities {
 	return vibekill.Capabilities{
-		Provides:        []vibekill.Fact{vibekill.Code, vibekill.EmptyCatches},
+		Provides:        []vibekill.Fact{vibekill.Code},
 		GenericPackages: genericPackages,
 	}
 }

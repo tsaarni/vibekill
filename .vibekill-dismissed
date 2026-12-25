@@ -1,11 +1,13 @@
-reuse/copied-block	lang/golang/func.go	parser.calleeKey	lang/typescript/func.go:parser.calleeKey	the steps are the same, but each follows its language: Go selectors and package imports vs TS members with named and namespace imports
-reuse/copied-block	lang/typescript/func.go	parser.calleeKey	lang/golang/func.go:parser.calleeKey	the steps are the same, but each follows its language: Go selectors and package imports vs TS members with named and namespace imports
-reuse/copied-func	lang/java/idioms.go	isSuppressComment	lang/typescript/idioms.go:isSuppressComment	same loop, but each language has its own suppression prefixes and case rules
-reuse/copied-func	lang/typescript/idioms.go	isSuppressComment	lang/java/idioms.go:isSuppressComment	same loop, but each language has its own suppression prefixes and case rules
+reuse/copied	lang/golang/func.go	parser.calleeKey	lang/typescript/func.go:parser.calleeKey	the steps are the same, but each follows its language: Go selectors and package imports vs TS members with named and namespace imports
+reuse/copied	lang/typescript/func.go	parser.calleeKey	lang/golang/func.go:parser.calleeKey	the steps are the same, but each follows its language: Go selectors and package imports vs TS members with named and namespace imports
+reuse/copied	lang/java/idioms.go	isSuppressComment	lang/typescript/idioms.go:isSuppressComment	same loop, but each language has its own suppression prefixes and case rules
+reuse/copied	lang/typescript/idioms.go	isSuppressComment	lang/java/idioms.go:isSuppressComment	same loop, but each language has its own suppression prefixes and case rules
 reuse/similar-func	cmd/vibekill/dismiss.go	loadDismissals	cmd/vibekill/config.go:load	both read an optional file at the root, but load must fail on a missing -config file and decodes YAML layers
 bypass/skip-test	check/reuse/recall_test.go	BenchmarkRecall		opt-in measurement on an external corpus; it runs when VIBEKILL_CORPUS names the corpus directories
 reuse/similar-func	lang/golang/golang.go	Language.Parse	lang/typescript/typescript.go:Language.Parse	the steps are the same, but each looks for the declarations of its own language
 reuse/similar-func	lang/typescript/typescript.go	Language.Parse	lang/golang/golang.go:Language.Parse	the steps are the same, but each looks for the declarations of its own language
-reuse/copied-func	lang/golang/golang.go	readComment	lang/java/java.go:readComment	same steps, but each language has its own directives
-reuse/copied-func	lang/java/java.go	readComment	lang/golang/golang.go:readComment	same steps, but each language has its own directives
+reuse/copied	lang/golang/golang.go	readComment	lang/java/java.go:readComment	same steps, but each language has its own directives
+reuse/copied	lang/java/java.go	readComment	lang/golang/golang.go:readComment	same steps, but each language has its own directives
 bypass/skip-test	cmd/vibekill/scope_test.go	TestLetterCase		The bug exists only on file systems that ignore letter case.
+reuse/copied	check/size/size.go	Checks	check/api/api.go:Checks	each package returns its own checks; the lists share only the form
+reuse/copied	check/api/api.go	Checks	check/size/size.go:Checks	each package returns its own checks; the lists share only the form

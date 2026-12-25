@@ -88,9 +88,13 @@ func Checks(cfg Config) []vibekill.Check {
 		{Name: "comment/wrong-name", Doc: "comment above a function or type starts with another name, or in Go not with its own", Run: wrongName},
 		{Name: "comment/too-long", Doc: "comments in code are long by habit", Run: cfg.tooLong},
 		{Name: "comment/too-many", Doc: "too many comment lines per code line in a function or file", Run: cfg.tooMany},
-		{Name: "comment/repeats-code", Doc: "comment only repeats the name or code next to it", Run: repeatsCode},
-		{Name: "comment/divider", Doc: "banner or divider comment such as // ----- or // === Section ===", Run: divider},
+		{Name: "comment/adds-nothing", Doc: "comment only repeats the name or code next to it, or is a divider such as // -----", Run: addsNothing},
 	}
+}
+
+func addsNothing(p *vibekill.Pass) {
+	repeatsCode(p)
+	divider(p)
 }
 
 func (c Config) complex(f *vibekill.File, fn *vibekill.Func) bool {

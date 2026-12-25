@@ -56,12 +56,16 @@ func Checks(cfg Config) []vibekill.Check {
 		{Name: "pattern/util-package", Doc: "package or module named util, helper, common, misc or similar", Run: utilPackage},
 		{Name: "error/log-and-return", Doc: "error is logged and also returned or rethrown, so it gets reported twice", Run: idiom(vibekill.LoggedAndPassedOn, "error is both logged and passed on: pass it on, and log it only where it is handled")},
 		{Name: "error/failed-to", Doc: "error message wrapped as \"failed to ...\", which piles up when wrapped", Run: idiom(vibekill.FailedToMessage, `error message starts with "failed to": say only what was being done, such as "open config"`)},
-		{Name: "error/blank-err", Doc: "error assigned to _ and ignored", Needs: vibekill.DiscardedErrors, Run: idiom(vibekill.DiscardedError, "error is discarded with _ = err: handle it or return it")},
-		{Name: "error/empty-catch", Doc: "catch block swallows error without handling it", Needs: vibekill.EmptyCatches, Run: idiom(vibekill.EmptyCatch, "caught error is ignored: handle it or rethrow it")},
+		{Name: "error/ignored", Doc: "error that is discarded, or caught and not handled", Run: ignoredError},
 		{Name: "bypass/nolint", Doc: "linter or typechecker silenced with a directive comment", Run: idiom(vibekill.SilencedLinter, "linter is silenced by %s: fix what it reports")},
 		{Name: "bypass/skip-test", Doc: "test skipped instead of fixed", Run: idiom(vibekill.SkippedTest, "test is skipped: fix it or delete it")},
 		{Name: "error/recover", Doc: "panic swallowed with recover", Needs: vibekill.RecoveredPanics, Run: idiom(vibekill.RecoveredPanic, "panic is recovered: return an error instead, unless this is a crash boundary")},
 	}
+}
+
+func ignoredError(p *vibekill.Pass) {
+	idiom(vibekill.DiscardedError, "error is discarded with _ = err: handle it or return it")(p)
+	idiom(vibekill.EmptyCatch, "caught error is ignored: handle it or rethrow it")(p)
 }
 
 func idiom(kind vibekill.IdiomKind, msg string) func(*vibekill.Pass) {

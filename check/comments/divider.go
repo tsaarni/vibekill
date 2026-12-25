@@ -1,5 +1,5 @@
-// The comment/divider check reports banner and divider comments that mark
-// sections.
+// This file finds banner and divider comments that mark sections, for the
+// comment/adds-nothing check.
 
 package comments
 

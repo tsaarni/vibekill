@@ -32,68 +32,68 @@ func TestOverrides(t *testing.T) {
 		// want holds check:setting of each finding.
 		want []string
 	}{
-		{"none", "", []string{"comment/too-long:error", "error/empty-catch:hint"}},
+		{"none", "", []string{"comment/too-long:error", "error/ignored:hint"}},
 		{"off by path", `
 overrides:
   - paths: [net]
-    checks: {comment/too-long: off}`, []string{"error/empty-catch:hint"}},
+    checks: {comment/too-long: off}`, []string{"error/ignored:hint"}},
 		{"off outside a path", `
 overrides:
   - skip-paths: [web]
-    checks: {comment/too-long: off, error/empty-catch: off}`, []string{"error/empty-catch:hint"}},
+    checks: {comment/too-long: off, error/ignored: off}`, []string{"error/ignored:hint"}},
 		{"off by file", `
 overrides:
   - paths: ["**/flow.go"]
-    checks: {comment/too-long: off}`, []string{"error/empty-catch:hint"}},
+    checks: {comment/too-long: off}`, []string{"error/ignored:hint"}},
 		{"on only for a file", `
 checks: {comment/too-long: off}
 overrides:
   - paths: [net]
     skip-paths: [net/addr.go]
-    checks: {comment/too-long: error}`, []string{"comment/too-long:error", "error/empty-catch:hint"}},
+    checks: {comment/too-long: error}`, []string{"comment/too-long:error", "error/ignored:hint"}},
 		{"doublestar", `
 overrides:
   - paths: ["**/web"]
-    checks: {error/empty-catch: off}`, []string{"comment/too-long:error"}},
+    checks: {error/ignored: off}`, []string{"comment/too-long:error"}},
 		{"by lang alias", `
 overrides:
   - langs: [ts]
-    checks: {error/empty-catch: error}`, []string{"comment/too-long:error", "error/empty-catch:error"}},
+    checks: {error/ignored: error}`, []string{"comment/too-long:error", "error/ignored:error"}},
 		{"lang and path both match", `
 overrides:
   - langs: [go]
     paths: [web]
-    checks: {error/empty-catch: off}`, []string{"comment/too-long:error", "error/empty-catch:hint"}},
+    checks: {error/ignored: off}`, []string{"comment/too-long:error", "error/ignored:hint"}},
 		{"later wins", `
 overrides:
   - paths: [net]
     checks: {comment/too-long: off}
   - langs: [go]
-    checks: {comment/too-long: hint}`, []string{"comment/too-long:hint", "error/empty-catch:hint"}},
+    checks: {comment/too-long: hint}`, []string{"comment/too-long:hint", "error/ignored:hint"}},
 		{"on only in an override", `
-checks: {error/empty-catch: off}
+checks: {error/ignored: off}
 overrides:
   - paths: [web]
-    checks: {error/empty-catch: error}`, []string{"comment/too-long:error", "error/empty-catch:error"}},
+    checks: {error/ignored: error}`, []string{"comment/too-long:error", "error/ignored:error"}},
 		{"settings", `
 overrides:
   - paths: [net]
-    checks: {comment/too-long: {words: 40}}`, []string{"error/empty-catch:hint"}},
+    checks: {comment/too-long: {words: 40}}`, []string{"error/ignored:hint"}},
 		{"setting keeps the level", `
 checks: {comment/too-long: hint}
 overrides:
   - paths: [net]
-    checks: {comment/too-long: {words: 24}}`, []string{"comment/too-long:hint", "error/empty-catch:hint"}},
+    checks: {comment/too-long: {words: 24}}`, []string{"comment/too-long:hint", "error/ignored:hint"}},
 		{"level keeps the setting", `
 checks: {comment/too-long: {words: 40}}
 overrides:
   - paths: [net]
-    checks: {comment/too-long: error}`, []string{"error/empty-catch:hint"}},
+    checks: {comment/too-long: error}`, []string{"error/ignored:hint"}},
 		{"level and setting", `
 checks: {comment/too-long: {level: off, words: 40}}
 overrides:
   - paths: [net]
-    checks: {comment/too-long: {level: hint, words: 20}}`, []string{"comment/too-long:hint", "error/empty-catch:hint"}},
+    checks: {comment/too-long: {level: hint, words: 20}}`, []string{"comment/too-long:hint", "error/ignored:hint"}},
 	}
 	dir, err := filepath.Abs("testdata/example")
 	if err != nil {
@@ -112,7 +112,7 @@ overrides:
 			}
 			var got []string
 			for _, f := range r.Findings {
-				if f.Check == "comment/too-long" || f.Check == "error/empty-catch" {
+				if f.Check == "comment/too-long" || f.Check == "error/ignored" {
 					got = append(got, f.Check+":"+s.level(f.Check, f.Pos.File))
 				}
 			}
@@ -135,7 +135,7 @@ func TestSettingsForSomeFiles(t *testing.T) {
 		{"skip-paths: [web]", ""},
 		{"skip-paths: [net/addr.go]", "vibekill.yaml: line 3: the settings of a check cannot differ between the files of one directory, and this override selects only some files of net: "},
 	} {
-		cfg, err := loadYAML(t, "overrides:\n  - "+tt.filter+"\n    checks: {size/file: {lines: 9}}")
+		cfg, err := loadYAML(t, "overrides:\n  - "+tt.filter+"\n    checks: {size/too-big: {file-lines: 9}}")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -161,14 +161,14 @@ func TestOverrideErrors(t *testing.T) {
 		{"unknown field", "overrides:\n  - paths: [a]\n    chekcs: {comment/missing: off}", "line 3: field chekcs not found"},
 		{"unknown check", "overrides:\n  - paths: [a]\n    checks: {dock: off}", `line 3: unknown check "dock"`},
 		{"bad level", "overrides:\n  - paths: [a]\n    checks: {comment/missing: warn}", "line 3: check comment/missing: \"warn\" is not error, hint or off"},
-		{"bad level with settings", "checks:\n  size/func:\n    level: warn", "line 2: check size/func: \"warn\" is not error, hint or off"},
-		{"unknown setting", "checks:\n  size/func:\n    level: hint\n    lines: 9", "line 4: size/func has no setting \"lines\", only level, complexity"},
+		{"bad level with settings", "checks:\n  size/too-big:\n    level: warn", "line 2: check size/too-big: \"warn\" is not error, hint or off"},
+		{"unknown setting", "checks:\n  size/too-big:\n    level: hint\n    lines: 9", "line 4: size/too-big has no setting \"lines\", only level, file-lines, func-complexity, type-methods"},
 		{"setting of a check without any", "checks: {pattern/getter: {lines: 9}}", "line 1: pattern/getter has no setting \"lines\", only level"},
-		{"setting with a bad value", "checks:\n  size/func: {complexity: many}", "line 2: cannot unmarshal !!str `many` into int"},
-		{"same check twice", "checks:\n  size/func: off\n  size/func: hint", "line 3: mapping key \"size/func\" already defined at line 2"},
-		{"old settings", "settings:\n  size/func: {complexity: 9}", "line 2: settings is no longer used: write the settings of a check under checks"},
-		{"old settings in an override", "overrides:\n  - langs: [go]\n    settings: {size/func: {complexity: 9}}", "line 3: settings is no longer used"},
-		{"repo setting", "overrides:\n  - paths: [a]\n    checks: {reuse/copied-block: {lines: 9}}", "line 3: reuse/copied-block compares files across directories"},
+		{"setting with a bad value", "checks:\n  size/too-big: {func-complexity: many}", "line 2: cannot unmarshal !!str `many` into int"},
+		{"same check twice", "checks:\n  size/too-big: off\n  size/too-big: hint", "line 3: mapping key \"size/too-big\" already defined at line 2"},
+		{"old settings", "settings:\n  size/too-big: {func-complexity: 9}", "line 2: settings is no longer used: write the settings of a check under checks"},
+		{"old settings in an override", "overrides:\n  - langs: [go]\n    settings: {size/too-big: {func-complexity: 9}}", "line 3: settings is no longer used"},
+		{"repo setting", "overrides:\n  - paths: [a]\n    checks: {reuse/copied: {lines: 9}}", "line 3: reuse/copied compares files across directories"},
 		{"check of another language", "overrides:\n  - langs: [ts, python]\n    checks:\n      error/failed-to: error\n      error/recover: error", "line 5: error/recover does not check TypeScript or Python, only Go"},
 		{"bad value", "checks:\n  comment/not-allowed:\n    unexported: [fnc]", "line 3: \"fnc\" is not one of [func field]"},
 		{"import rule without list", "checks:\n  dependency/rule:\n    imports:\n      src:\n        web:", "line 5: web needs a list of directories, such as [ui], or []"},
@@ -188,13 +188,13 @@ func TestOverrideErrors(t *testing.T) {
 // TestSkipOverrides checks that -skip also turns a check off in the
 // overrides that turn it on.
 func TestSkipOverrides(t *testing.T) {
-	cfg, err := loadYAML(t, "overrides:\n  - paths: [web]\n    checks: {error/empty-catch: error}")
+	cfg, err := loadYAML(t, "overrides:\n  - paths: [web]\n    checks: {error/ignored: error}")
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.disable([]string{"error/empty-catch"})
-	if slices.ContainsFunc(cfg.checks(), func(c vibekill.Check) bool { return c.Name == "error/empty-catch" }) {
-		t.Error("error/empty-catch runs after -skip")
+	cfg.disable([]string{"error/ignored"})
+	if slices.ContainsFunc(cfg.checks(), func(c vibekill.Check) bool { return c.Name == "error/ignored" }) {
+		t.Error("error/ignored runs after -skip")
 	}
 }
 
@@ -254,7 +254,7 @@ func TestCheckNames(t *testing.T) {
 	name := regexp.MustCompile(`^[a-z]+/[a-z]+(-[a-z]+)*$`)
 	for _, c := range allChecks(&config{}) {
 		if !name.MatchString(c.Name) {
-			t.Errorf("check %q is not named group/rule, such as reuse/copied-func", c.Name)
+			t.Errorf("check %q is not named group/rule, such as reuse/copied", c.Name)
 		}
 	}
 }

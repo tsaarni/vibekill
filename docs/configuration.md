@@ -12,11 +12,11 @@
 ```yaml
 checks:
   pattern/getter: off                         # only the level: error, hint or off
-  size/file: {lines: 1000}                    # only a setting
-  size/func: {level: error, complexity: 20}   # both
+  size/too-big: {file-lines: 1000}            # only a setting
+  comment/too-long: {level: hint, words: 40}  # both
 ```
 
-What you leave out keeps its value. Here, `size/file` keeps its level.
+What you leave out keeps its value. Here, `size/too-big` keeps its level and its other limits.
 
 ## Overrides
 
@@ -29,8 +29,8 @@ overrides:
       comment/too-long: {words: 40}
   - paths: [web/legacy, "**/testdata"]    # here, comments are not checked for length
     checks: {comment/too-long: off}
-  - langs: [typescript]                   # in TypeScript, large functions fail the build
-    checks: {size/func: error}
+  - langs: [typescript]                   # in TypeScript, large code fails the build
+    checks: {size/too-big: error}
 ```
 
 - `paths` and `skip-paths` select [files and directories](#paths).
@@ -47,7 +47,7 @@ overrides:
     checks: {comment/too-many: off}
 ```
 
-It can change the settings only for whole directories, because a check looks at all files of a directory together. Four checks compare code across directories, so their settings are the same everywhere: `reuse/copied-block`, `pattern/param-clump`, `pattern/empty-args` and `dependency/rule`.
+It can change the settings only for whole directories, because a check looks at all files of a directory together. Four checks compare code across directories, so their settings are the same everywhere: `reuse/copied`, `pattern/param-clump`, `pattern/empty-args` and `dependency/rule`.
 
 ## Paths
 
@@ -96,7 +96,7 @@ vibekill check -config base.yaml -config strict.yaml
 Run only some checks with `-only`, or leave some out with `-skip`:
 
 ```sh
-vibekill check -v -only reuse/copied-func,size/func
+vibekill check -v -only reuse/copied,size/too-big
 ```
 
 ## Baseline

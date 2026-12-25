@@ -49,9 +49,9 @@ func TestCommentsBadJava(t *testing.T) {
 	cfg.Missing.ExportedLines = 5
 	got := runComments(t, "testdata/comments/bad", cfg)
 	want := []string{
-		`Bad.java:3:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
-		`Bad.java:17:3: comment repeats the code on the next line: delete it (comment/repeats-code)`,
-		`Bad.java:21:2: doc comment repeats the names in the declaration: say what it is for (comment/repeats-code)`,
+		`Bad.java:3:1: comment draws a separator line: let the code structure show the sections (comment/adds-nothing)`,
+		`Bad.java:17:3: comment repeats the code on the next line: delete it (comment/adds-nothing)`,
+		`Bad.java:21:2: doc comment repeats the names in the declaration: say what it is for (comment/adds-nothing)`,
 		`Bad.java:62:2: overCommented has 4 comment lines for 4 code lines, max 2: comment only what the code cannot say (comment/too-many)`,
 		`Bad.java:73:2: complexOverride has complexity 5 and 16 lines: add a doc comment that explains what is not obvious (comment/missing)`,
 		`Bad.java:90:2: exported longUndocumented has no doc comment: say what it does for the caller (comment/missing)`,
@@ -87,7 +87,7 @@ func TestPatternsJava(t *testing.T) {
 		`src/main/java/com/example/impl/NamespaceOnly.java:16:21: tinyHelper is short and called from one place only: inline it (pattern/single-use-func)`,
 		`src/main/java/com/example/impl/Service.java:5:1: linter is silenced by @SuppressWarnings("unchecked"): fix what it reports (bypass/nolint)`,
 		`src/main/java/com/example/impl/Service.java:11:3: linter is silenced by // NOPMD: fix what it reports (bypass/nolint)`,
-		`src/main/java/com/example/impl/Service.java:14:5: caught error is ignored: handle it or rethrow it (error/empty-catch)`,
+		`src/main/java/com/example/impl/Service.java:14:5: caught error is ignored: handle it or rethrow it (error/ignored)`,
 		`src/main/java/com/example/impl/Service.java:18:5: error is both logged and passed on: pass it on, and log it only where it is handled (error/log-and-return)`,
 		`src/main/java/com/example/impl/Service.java:30:5: error is both logged and passed on: pass it on, and log it only where it is handled (error/log-and-return)`,
 		`src/main/java/com/example/impl/Service.java:32:10: error message starts with "failed to": say only what was being done, such as "open config" (error/failed-to)`,
@@ -258,10 +258,10 @@ func TestSyntaxErrorJava(t *testing.T) {
 	}
 }
 
-// callReuseChecks returns the reuse checks without reuse/copied-func, whose findings
+// callReuseChecks returns the reuse checks without reuse/copied, whose findings
 // on the identical fixtures here would replace the reuse/similar-func findings.
 func callReuseChecks() []vibekill.Check {
-	return slices.DeleteFunc(reuse.Checks(reuse.Default()), func(c vibekill.Check) bool { return c.Name == "reuse/copied-func" })
+	return slices.DeleteFunc(reuse.Checks(reuse.Default()), func(c vibekill.Check) bool { return c.Name == "reuse/copied" })
 }
 
 // TestFieldComments checks which comments belong to a field, and which fields

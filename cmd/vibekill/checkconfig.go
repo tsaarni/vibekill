@@ -31,8 +31,8 @@ type settings struct {
 	Comments comments.Config `yaml:",inline"`
 	Deps     depsConfig      `yaml:"dependency/rule"`
 	Patterns patterns.Config `yaml:",inline"`
-	Reuse    reuse.Config    `yaml:",inline"`
-	Size     size.Config     `yaml:",inline"`
+	Reuse    reuse.Config    `yaml:"reuse/copied"`
+	Size     size.Config     `yaml:"size/too-big"`
 }
 
 // depsConfig holds the settings of dependency/rule, which dependency/unlisted-dir uses too.
@@ -136,5 +136,5 @@ func noSettings(section yaml.Node) error {
 	if section.Kind == 0 {
 		return nil
 	}
-	return fmt.Errorf("line %d: settings is no longer used: write the settings of a check under checks, such as size/func: {complexity: 20}", section.Line)
+	return fmt.Errorf("line %d: settings is no longer used: write the settings of a check under checks, such as size/too-big: {func-complexity: 20}", section.Line)
 }
