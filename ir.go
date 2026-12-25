@@ -289,6 +289,20 @@ type Test struct {
 	Doc *CommentGroup
 }
 
+// Section is a heading of a document with the text up to the next heading, or the
+// text before the first heading.
+type Section struct {
+	// Title is the text of the heading as written, on one line. The text before
+	// the first heading has the name of the file.
+	Title string
+	Span  Span
+	// Above holds the headings that the section is under, with the highest
+	// first.
+	Above []Span
+	// HasBody is false for a heading without text of its own.
+	HasBody bool
+}
+
 // File is a parsed source file with normalized facts shared across checks.
 type File struct {
 	Path        string
@@ -305,6 +319,7 @@ type File struct {
 	Funcs       []*Func
 	Types       []*Type
 	Tests       []Test
+	Sections    []Section
 	Idents      map[string]int
 	LocalKeys   []string
 	Idioms      []Idiom

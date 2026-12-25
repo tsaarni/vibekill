@@ -18,7 +18,9 @@ type Subject struct {
 	// Name is the name of the declaration, such as Dial or T.Get, or the
 	// title of a test.
 	Name string
-	// Text is the source at Span.
+	// Above holds the headings that the code is under. They are sent before it.
+	Above []vibekill.Span
+	// Text is the source at Above and Span.
 	Text string
 	// Exported is whether the declaration is exported, in a view with
 	// byExport.
@@ -27,6 +29,7 @@ type Subject struct {
 
 // view selects the subjects in a file. Text is left empty, as Cases sets it.
 type view struct {
+	reads    vibekill.Fact
 	subjects func(*vibekill.File) []Subject
 	byExport bool
 }
@@ -35,6 +38,7 @@ type view struct {
 var views = map[string]view{
 	"comment":  {subjects: comments, byExport: true},
 	"function": {subjects: functions, byExport: true},
+	"section":  {subjects: sections, reads: vibekill.Sections},
 	"test":     {subjects: tests},
 }
 
@@ -80,6 +84,16 @@ func tests(f *vibekill.File) []Subject {
 	var out []Subject
 	for _, t := range f.Tests {
 		out = append(out, Subject{Pos: t.Span.Start, Span: withDoc(t.Doc, t.Span), Name: t.Name})
+	}
+	return out
+}
+
+func sections(f *vibekill.File) []Subject {
+	var out []Subject
+	for _, s := range f.Sections {
+		if s.HasBody {
+			out = append(out, Subject{Pos: s.Span.Start, Span: s.Span, Name: s.Title, Above: s.Above})
+		}
 	}
 	return out
 }

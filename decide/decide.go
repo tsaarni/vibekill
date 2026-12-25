@@ -95,23 +95,24 @@ func Ask(ctx context.Context, m Model, cases []Case) (Usage, error) {
 // result holds the errors of files that could not be read as code.
 func Cases(roots []string, langs []vibekill.Language, questions []Question, inRepo func(file string) string, changed *vibekill.Changed) ([]Case, []error, error) {
 	var cases []Case
-	collect := vibekill.Check{Name: "decide", Repo: true, Run: func(p *vibekill.Pass) {
-		for _, f := range p.Files {
-			file := inRepo(f.Path)
-			for _, q := range questions {
-				if !q.Selects(file) {
+	var collect []vibekill.Check
+	for _, q := range questions {
+		view := views[q.View]
+		collect = append(collect, vibekill.Check{Name: q.Name, Needs: view.reads, Repo: true, Run: func(p *vibekill.Pass) {
+			for _, f := range p.Files {
+				if !q.Selects(inRepo(f.Path)) {
 					continue
 				}
-				for _, s := range views[q.View].subjects(f) {
+				for _, s := range view.subjects(f) {
 					if q.asksAbout(s) && (changed == nil || changed.Touches(s.Span)) {
-						s.Text = f.Text(s.Span)
+						s.Text = textOf(f, s)
 						cases = append(cases, Case{Question: q, Subject: s})
 					}
 				}
 			}
-		}
-	}}
-	r, err := vibekill.Run(roots, langs, []vibekill.Check{collect}, nil)
+		}})
+	}
+	r, err := vibekill.Run(roots, langs, collect, nil)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -123,4 +124,12 @@ func Cases(roots []string, langs []vibekill.Language, questions []Question, inRe
 		)
 	})
 	return cases, r.Skipped, nil
+}
+
+func textOf(f *vibekill.File, s Subject) string {
+	text := ""
+	for _, heading := range s.Above {
+		text += f.Text(heading) + "\n\n"
+	}
+	return text + f.Text(s.Span)
 }

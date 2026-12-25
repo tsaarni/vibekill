@@ -33,12 +33,17 @@ const (
 	EmptyCatches
 	// RecoveredPanics are idioms of the kind RecoveredPanic.
 	RecoveredPanics
+	// Sections are the File.Sections of a document.
+	Sections
 )
 
 // Capabilities describes language conventions that shared checks adapt to.
 type Capabilities struct {
 	// Provides holds the facts that the language records.
 	Provides []Fact
+	// HiddenDirs tells that files in directories with a name that starts with a
+	// dot are read too.
+	HiddenDirs bool
 	// PackageScoped tells that the files of a directory form one package, and
 	// not a module each.
 	PackageScoped bool
@@ -70,7 +75,7 @@ type ParseContext struct {
 	Data map[string]any
 }
 
-// Language adapts one programming language's tree-sitter grammar to the
+// Language adapts the tree-sitter grammar of one language to the
 // normalized IR.
 type Language interface {
 	Name() string

@@ -1,6 +1,6 @@
 # Decision models
 
-A check can count the words of a comment, but it cannot tell whether the comment is useful. A model can.
+A check can count the words of a comment, but it cannot tell whether the comment is useful. A model can. It can also tell whether a section of your documentation follows your writing rules.
 
 `vibekill decide` sends a statement about a piece of code to a decision model, such as "The comment says nothing that the code does not." The model returns the probability that it is true, and `vibekill` prints a hint if the probability is high.
 
@@ -109,10 +109,11 @@ To choose a cutoff, run `vibekill decide -v`, which lists the scores of all code
 | `comment` | Function with a comment above it | The comment |
 | `function` | Function, with or without a comment | The function |
 | `test` | Test in a test file | The test |
+| `section` | Section of a Markdown file | The heading |
 
 - The model gets the whole function or test with the comment above it.
 - `comment` and `function` skip test files, and functions without a body, such as abstract methods.
-- `exported` selects only some of the functions of `comment` and `function`. It is an error with `test`.
+- `exported` selects only some of the functions of `comment` and `function`. It is an error with `test` and `section`.
 
 `test` selects these tests:
 
@@ -124,6 +125,28 @@ To choose a cutoff, run `vibekill decide -v`, which lists the scores of all code
 | Python | Functions and methods in test files with a name that starts with `test` |
 
 Comments inside functions and comments above types cannot be selected.
+
+#### Sections
+
+`section` reads `.md` and `.mdx` files. A section is a heading with the text up to the next heading, with its tables and code blocks. The model also gets the headings above it, because a title such as "Options" says little alone. In a test with six READMEs, it recognised 20 of 27 sections about installing with these headings, and 12 without.
+
+This question finds sections of a user manual that name one product, where the manual should fit all of them:
+
+```yaml
+questions:
+  decide/manual-names-agent:
+    view: section
+    paths: [docs/manual]
+    statement: At least one sentence in the section names a specific coding agent, such as Claude, Copilot or Codex.
+    message: describe what is the same for all agents
+```
+
+- Write "At least one sentence in the section ..." if one sentence is enough for a hint. Otherwise the model judges the section as a whole and misses it.
+- Set `paths`. Without it, every section in the repository is a request, also those of changelogs and old versions. `-dry-run` shows how many there are.
+- Directories with a name that starts with a dot are read too, such as `.github` and `.claude`, but not `vendor`, `node_modules` and `worktrees`.
+- Text before the first heading is a section. A heading without text of its own is left out.
+- A file is left out if it starts with an HTML comment that says that it was generated.
+- In MDX, a heading right after a tag such as `<Note>`, without an empty line between them, does not start a section.
 
 ### Mapping to the Gemini API
 
@@ -141,7 +164,7 @@ The other fields are used only by `vibekill` and are not sent.
 
 ## Cost
 
-Each question is asked once for each function, comment or test. Two questions about 100 functions are 200 requests.
+Each question is asked once for each function, comment, test or section. Two questions about 100 functions are 200 requests.
 
 `-dry-run` estimates the cost, and `-dry-run -v` also prints the code that would be sent. After a run, the summary shows the tokens that Google counted. The free tier costs nothing.
 

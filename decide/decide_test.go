@@ -12,6 +12,7 @@ import (
 	"github.com/tsaarni/vibekill/internal/paths"
 	"github.com/tsaarni/vibekill/lang/golang"
 	"github.com/tsaarni/vibekill/lang/java"
+	"github.com/tsaarni/vibekill/lang/markdown"
 	"github.com/tsaarni/vibekill/lang/python"
 	"github.com/tsaarni/vibekill/lang/typescript"
 )
@@ -59,10 +60,12 @@ func Testify() {}
 	beforeEach(() => {});
 });
 `,
-		"d.py":       "def ring():\n    \"\"\"Rings the bell.\"\"\"\n    bell()\n",
-		"test_d.py":  "def test_ring(): ...\ndef helper(): ...\n",
-		"lib/x/e.go": "package x\n\nfunc deep() {}\n",
-		"lib/f.go":   "package lib\n\nfunc top() {}\n",
+		"d.py":              "def ring():\n    \"\"\"Rings the bell.\"\"\"\n    bell()\n",
+		"test_d.py":         "def test_ring(): ...\ndef helper(): ...\n",
+		"lib/x/e.go":        "package x\n\nfunc deep() {}\n",
+		"lib/f.go":          "package lib\n\nfunc top() {}\n",
+		"docs/use.md":       "Read this.\n\n# Use\n\n## Install\n\nRun it.\n",
+		".claude/skill.mdx": "# Skill\n\n<Note>\n\nBe brief.\n\n</Note>\n",
 		"CTest.java": `class CTest {
 	@Test
 	void adds() {}
@@ -97,8 +100,9 @@ func Testify() {}
 		{"paths", decide.Question{View: "function", Filter: paths.Filter{Paths: []paths.Pattern{{Text: "lib"}}}}, []string{"f.go:3 top", "e.go:3 deep"}},
 		{"skipped paths", decide.Question{View: "function", Filter: paths.Filter{Paths: []paths.Pattern{{Text: "lib"}}, SkipPaths: []paths.Pattern{{Text: "**/e.go"}}}}, []string{"f.go:3 top"}},
 		{"tests", decide.Question{View: "test"}, []string{"CTest.java:2 CTest.adds", "a_test.go:7 TestOpen", "a_test.go:10 TestShut", "b.test.ts:3 adds", "b.test.ts:4 each %d", "test_d.py:1 test_ring"}},
+		{"sections", decide.Question{View: "section"}, []string{"skill.mdx:1 Skill", "use.md:1 use.md", "use.md:5 Install"}},
 	} {
-		langs := []vibekill.Language{golang.New(), java.New(), python.New(), typescript.New()}
+		langs := []vibekill.Language{markdown.New(), golang.New(), java.New(), python.New(), typescript.New()}
 		cases, _, err := decide.Cases([]string{dir}, langs, []decide.Question{tt.q}, inRepo, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -110,6 +114,7 @@ func Testify() {}
 				"shut":     "// shut is not exported.\nfunc shut() int {\n\treturn 1 // One.\n}",
 				"ring":     "def ring():\n    \"\"\"Rings the bell.\"\"\"\n    bell()",
 				"TestShut": "// TestShut has a comment.\nfunc TestShut(t *testing.T) {}",
+				"Install":  "# Use\n\n## Install\n\nRun it.",
 				"adds":     "// It has a comment.\n\tit(\"adds\", () => {})",
 			}[c.Name]; ok && c.Text != want {
 				t.Errorf("%s: text of %s is %q, want %q", tt.name, c.Name, c.Text, want)

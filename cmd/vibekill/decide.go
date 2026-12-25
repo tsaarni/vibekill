@@ -82,7 +82,7 @@ type source struct {
 func sourceFlags(fs *flag.FlagSet) *source {
 	s := source{sel: selectionFlags(fs, "questions")}
 	fs.Var(&s.config, "config", "YAML `file` with the questions to ask, such as one of the library; can be repeated (default .vibekill.yaml at the repository root)")
-	fs.StringVar(&s.view, "view", "", "the `view` of the question of -ask: comment, function or test")
+	fs.StringVar(&s.view, "view", "", "the `view` of the question of -ask: comment, function, test or section")
 	fs.StringVar(&s.ask, "ask", "", "ask once whether this `text` is true, in place of the questions of the project, and list the code by score")
 	return &s
 }

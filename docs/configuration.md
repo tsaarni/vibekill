@@ -34,7 +34,7 @@ overrides:
 ```
 
 - `paths` and `skip-paths` select [files and directories](#paths).
-- `langs` can be `go`, `typescript`, `java` and `python`. `typescript` includes JavaScript.
+- `langs` can be `go`, `typescript`, `java`, `python` and `markdown`. `typescript` includes JavaScript.
 - An override needs at least one of `paths`, `skip-paths` and `langs`. With several, a file must match them all.
 - An override for `langs` cannot turn on or set up a check that reads none of them. [Checks](checks.md) shows what each check reads.
 - If several overrides change the same level or setting for a file, the last one wins. Above, `web/legacy` is in `web` too, but the second override turns the check off.

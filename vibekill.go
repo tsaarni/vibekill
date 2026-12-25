@@ -76,7 +76,7 @@ type Pass struct {
 	Idents  map[string]int
 	Changed *Changed
 
-	base     map[string][]*File
+	base     *baseFiles
 	check    string
 	findings []Finding
 }
@@ -85,7 +85,10 @@ type Pass struct {
 // change, so that a check can report only new problems. It returns nil when the
 // whole code is checked and not a change.
 func (p *Pass) Base(dir string) []*File {
-	return p.base[dir]
+	if p.base == nil {
+		return nil
+	}
+	return p.base.in(dir)
 }
 
 // BaseFiles returns the files that a check reads as they were before the user's
@@ -187,7 +190,7 @@ func (r *Result) filter(changed *Changed) {
 }
 
 // Run walks each root and runs checks on every directory with files matching
-// langs, skipping hidden directories, generated files and files that git
+// langs, skipping most hidden directories, generated files and files that git
 // ignores. An ignored root is still checked. A directory that one language
 // skips is still searched for files of the others. With changed, only findings
 // on changed lines are kept.
@@ -228,9 +231,9 @@ func RunFor(roots []string, langs []Language, checks []Check, dirChecks func(Lan
 			continue
 		}
 		ctx := &ParseContext{Data: map[string]any{}}
-		var base map[string][]*File
+		var base *baseFiles
 		if changed != nil {
-			base = map[string][]*File{}
+			base = &baseFiles{lang: lang, ctx: ctx, changed: changed, now: map[string][]*File{}, loaded: map[string][]*File{}}
 		}
 		repo := &Pass{Lang: lang, Idents: map[string]int{}, Changed: changed, base: base}
 		for _, dir := range slices.Sorted(maps.Keys(dirs)) {
@@ -263,12 +266,8 @@ func RunFor(roots []string, langs []Language, checks []Check, dirChecks func(Lan
 					repo.Idents[name] += count
 				}
 			}
-			if changed != nil {
-				files, err := loadBaseFiles(lang, ctx, changed, dir, p.Files)
-				if err != nil {
-					return nil, err
-				}
-				base[dir] = files
+			if base != nil {
+				base.now[dir] = p.Files
 			}
 			repo.Files = append(repo.Files, p.Files...)
 			if len(p.Files) > 0 {
@@ -281,6 +280,9 @@ func RunFor(roots []string, langs []Language, checks []Check, dirChecks func(Lan
 		}
 		if len(repo.Files) > 0 {
 			r.Findings = append(r.Findings, repo.run(checks, true)...)
+		}
+		if base != nil && base.err != nil {
+			return nil, base.err
 		}
 	}
 
@@ -330,11 +332,9 @@ func findFiles(roots []string, langs []Language) (map[string]map[string][]string
 					return nil
 				}
 				name := d.Name()
-				if strings.HasPrefix(name, ".") {
-					return filepath.SkipDir
-				}
+				hidden := strings.HasPrefix(name, ".")
 				for _, l := range inDir[filepath.Dir(path)] {
-					if !l.SkipDir(name) {
+					if !l.SkipDir(name) && (!hidden || l.Caps().HiddenDirs) {
 						inDir[path] = append(inDir[path], l)
 					}
 				}
@@ -431,19 +431,41 @@ func dropReplaced(findings []Finding, checks []Check) []Finding {
 	})
 }
 
-func loadBaseFiles(lang Language, ctx *ParseContext, changed *Changed, dir string, files []*File) ([]*File, error) {
-	srcs, ok, err := changed.baseFiles(dir, lang)
+// baseFiles holds the files of a language as they were before the change. A
+// directory is loaded when a check first asks for it.
+type baseFiles struct {
+	lang    Language
+	ctx     *ParseContext
+	changed *Changed
+	now     map[string][]*File
+	loaded  map[string][]*File
+	err     error
+}
+
+func (b *baseFiles) in(dir string) []*File {
+	files, ok := b.loaded[dir]
+	if !ok {
+		var err error
+		files, err = b.load(dir)
+		b.err = cmp.Or(b.err, err)
+		b.loaded[dir] = files
+	}
+	return files
+}
+
+func (b *baseFiles) load(dir string) ([]*File, error) {
+	srcs, ok, err := b.changed.baseFiles(dir, b.lang)
 	if !ok || err != nil {
-		return files, err
+		return b.now[dir], err
 	}
 	var base []*File
 	for _, name := range slices.Sorted(maps.Keys(srcs)) {
 		src := srcs[name]
-		if lang.Generated(src) {
+		if b.lang.Generated(src) {
 			continue
 		}
 		path := filepath.Join(dir, name)
-		if f, err := lang.Parse(path, src, ctx); err == nil {
+		if f, err := b.lang.Parse(path, src, b.ctx); err == nil {
 			f.src = src
 			base = append(base, f)
 		}
