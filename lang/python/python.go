@@ -252,6 +252,7 @@ func (p *parser) extractClass(def, outer *gotreesitter.Node, enclosing *vibekill
 		Name:       name,
 		Kind:       "class",
 		Span:       treesitter.Span(p.path, outer),
+		Header:     []vibekill.Span{treesitter.Header(p.path, outer, body)},
 		NameSpan:   treesitter.Span(p.path, nameNode),
 		Doc:        p.docOf(outer, body),
 		Exported:   p.exported(name, enclosing),
@@ -269,6 +270,7 @@ func (p *parser) extractClass(def, outer *gotreesitter.Node, enclosing *vibekill
 
 	for _, stmt := range grammar.Named(body) {
 		if stmt.Type(pyLang) == "assignment" {
+			typ.Header = append(typ.Header, treesitter.Span(p.path, stmt))
 			if left := p.field(stmt, "left"); left.Type(pyLang) == "identifier" {
 				p.addField(typ, left.Text(p.src), p.fieldComments(stmt))
 			}

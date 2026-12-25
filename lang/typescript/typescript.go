@@ -170,6 +170,7 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 	p.collectNamespaceRefs(root)
 
 	p.collectIdioms(root)
+	handlerFinder{p}.collect(root)
 
 	for i, im := range f.Imports {
 		f.Imports[i].Library = library(im.ModulePath)
@@ -551,9 +552,16 @@ func (p *parser) extractClass(decl, outer *gotreesitter.Node, doc *vibekill.Comm
 				}
 				methods = append(methods, mName)
 				p.f.LocalKeys = append(p.f.LocalKeys, "."+mName)
+				start := startOfMethod(member, p.g)
 				mDoc := p.docFor(member)
+				if mDoc == nil {
+					mDoc = p.docFor(start)
+				}
 				mExp := isPublic(member, mName)
 				fn := p.extractFuncNode(member, member, mName, name, treesitter.Span(p.path, mNameNode), mDoc, mExp)
+				fn.Span.Start = treesitter.Span(p.path, start).Start
+				fn.SigSpan.Start = fn.Span.Start
+				fn.Lines = fn.Span.End.Line - fn.Span.Start.Line + 1
 				p.f.Funcs = append(p.f.Funcs, fn)
 				p.f.Decls = append(p.f.Decls, vibekill.DeclSpan{Name: fn.DeclName, Span: fn.Span})
 			}
@@ -570,6 +578,7 @@ func (p *parser) extractClass(decl, outer *gotreesitter.Node, doc *vibekill.Comm
 		Name:       name,
 		Kind:       "class",
 		Span:       treesitter.Span(p.path, outer),
+		Header:     []vibekill.Span{treesitter.Header(p.path, outer, decl.ChildByFieldName("body", p.lang))},
 		NameSpan:   treesitter.Span(p.path, nameNode),
 		Doc:        doc,
 		Exported:   exp,
@@ -585,6 +594,19 @@ func (p *parser) extractClass(decl, outer *gotreesitter.Node, doc *vibekill.Comm
 	}
 	// The class goes after its methods, so that Pass.declName finds a method first.
 	p.addType(typ, exported, exName, "class")
+}
+
+func startOfMethod(method *gotreesitter.Node, g *treesitter.Grammar) *gotreesitter.Node {
+	// The syntax tree has the decorators of a method before it, and not in it.
+	first := method
+	for n := method.PrevSibling(); n != nil; n = n.PrevSibling() {
+		if n.Type(g.Lang) == "decorator" {
+			first = n
+		} else if !g.IsComment(n) {
+			break
+		}
+	}
+	return first
 }
 
 func (p *parser) constructorParamProps(ctor *gotreesitter.Node, classExported bool) []vibekill.Field {

@@ -17,7 +17,7 @@ A check can count the words of a comment, but it cannot tell whether the comment
    export GEMINI_API_KEY=...
    ```
 
-2. Download the questions about documentation from the [question library](../skill/decide.md#ready-questions):
+2. Download the questions about documentation from the [question library](../skill/decide.md#questions):
 
    ```sh
    curl -O https://raw.githubusercontent.com/tsaarni/vibekill/main/skill/questions/docs.yaml
@@ -138,12 +138,15 @@ To choose a threshold, run `vibekill decide -v`, which lists the scores of all c
 | View | One question for each | The hint is shown at |
 |---|---|---|
 | `comment` | Function with a comment above it | The comment |
-| `function` | Function, with or without a comment | The function |
+| `function` | Function, with or without a comment, and in TypeScript a statement such as `app.get("/users", (req, res) => ...)` | The function |
 | `file` | Code file | Line 1 |
 | `test` | Test in a test file | The test |
 | `section` | Section of a Markdown file | The heading |
 
-- The model gets the whole function or test with the comment above it.
+- The model gets the whole function or test with the comment above it, and with its annotations or decorators. It does not get the name of the file.
+- For a method in TypeScript, Java or Python, `function` and `comment` also send the header of the class, with its annotations or decorators and base classes. In Python they add the attributes of the class, such as `permission_classes = [IsAdmin]`, but not those inside an `if`. The header of an outer class is not sent. With `-diff`, a change to the header alone does not send the methods.
+- In TypeScript and JavaScript, `function` also sends each statement outside a function that passes a function to a call. This includes the route and the middleware of a handler. A file that is wrapped in one call, such as `define([...], function () {...})`, is one piece. Templates such as ``styled.div`...` `` are skipped.
+- `function` skips other functions that are part of a value outside a function, such as `const api = { list: () => ... }`, a class field in TypeScript, or a Go variable.
 - `comment`, `function` and `file` skip test files. `comment` and `function` skip functions without a body, such as abstract methods.
 - `exported` selects only some of the functions of `comment` and `function`. It is an error with the other views.
 

@@ -50,7 +50,7 @@ func helper() {}
 
 func Testify() {}
 `,
-		"b.ts": "// Two functions.\nconst one = () => 1, two = () => 2;\n",
+		"b.ts": "// Two functions.\nconst one = () => 1, two = () => 2;\nclass Site {\n\t/** Removes it. */\n\t@Delete()\n\tdrop() {}\n}\n",
 		"b.test.ts": `describe("b", () => {
 	// It has a comment.
 	it("adds", () => {});
@@ -60,6 +60,10 @@ func Testify() {}
 	beforeEach(() => {});
 });
 `,
+		"routes.js":         "// Finds it.\napp.get(\"/x\", login, (req) => { find(() => req); });\nexport const all = wrap(async () => {});\nexport default { get() { wrap(() => 1); } };\nconst {\n\ta,\n} = make({ b: () => 1 });\nconst Box = styled.div`${() => 1}`;\n",
+		"Users.java":        "@Secured\nclass Users {\n\tvoid list() {}\n}\n",
+		"view.py":           "class View(Base):\n    allow = [Admin]\n    def get(self): ...\nif old:\n    class View:\n        def put(self): ...\n",
+		"user.ts":           "interface User {}\n@Entity()\nclass User extends Base {\n\tsave() {}\n}\n",
 		"d.py":              "def ring():\n    \"\"\"Rings the bell.\"\"\"\n    bell()\n",
 		"test_d.py":         "def test_ring(): ...\ndef helper(): ...\n",
 		"lib/x/e.go":        "package x\n\nfunc deep() {}\n",
@@ -94,13 +98,14 @@ func Testify() {}
 		q    decide.Question
 		want []string
 	}{
-		{"comments", decide.Question{View: "comment"}, []string{"a.go:3 Open", "a.go:6 shut", "b.ts:1 one", "d.py:2 ring"}},
+		{"comments", decide.Question{View: "comment"}, []string{"a.go:3 Open", "a.go:6 shut", "b.ts:1 one", "b.ts:4 Site.drop", "d.py:2 ring"}},
 		{"exported", decide.Question{View: "comment", Exported: &yes}, []string{"a.go:3 Open", "d.py:2 ring"}},
-		{"not exported", decide.Question{View: "function", Exported: &no, Filter: paths.Filter{SkipPaths: []paths.Pattern{{Text: "lib"}}}}, []string{"a.go:7 shut", "a.go:11 plain", "b.ts:2 one", "b.ts:2 two"}},
+		{"not exported", decide.Question{View: "function", Exported: &no, Filter: paths.Filter{SkipPaths: []paths.Pattern{{Text: "lib"}}}}, []string{"Users.java:3 Users.list", "a.go:7 shut", "a.go:11 plain", "b.ts:2 one", "b.ts:2 two", "b.ts:5 Site.drop", `routes.js:2 app.get("/x")`, "routes.js:5 make", "user.ts:4 User.save"}},
+		{"exported functions", decide.Question{View: "function", Exported: &yes, Filter: paths.Filter{SkipPaths: []paths.Pattern{{Text: "lib"}}}}, []string{"a.go:4 Open", "d.py:1 ring", "routes.js:3 all", "view.py:3 View.get", "view.py:6 View.put"}},
 		{"paths", decide.Question{View: "function", Filter: paths.Filter{Paths: []paths.Pattern{{Text: "lib"}}}}, []string{"f.go:3 top", "e.go:3 deep"}},
 		{"skipped paths", decide.Question{View: "function", Filter: paths.Filter{Paths: []paths.Pattern{{Text: "lib"}}, SkipPaths: []paths.Pattern{{Text: "**/e.go"}}}}, []string{"f.go:3 top"}},
 		{"tests", decide.Question{View: "test"}, []string{"CTest.java:2 CTest.adds", "a_test.go:7 TestOpen", "a_test.go:10 TestShut", "b.test.ts:3 adds", "b.test.ts:4 each %d", "test_d.py:1 test_ring"}},
-		{"files", decide.Question{View: "file"}, []string{"a.go:1 a.go", "b.ts:1 b.ts", "d.py:1 d.py", "f.go:1 f.go", "e.go:1 e.go"}},
+		{"files", decide.Question{View: "file"}, []string{"Users.java:1 Users.java", "a.go:1 a.go", "b.ts:1 b.ts", "d.py:1 d.py", "f.go:1 f.go", "e.go:1 e.go", "routes.js:1 routes.js", "user.ts:1 user.ts", "view.py:1 view.py"}},
 		{"sections", decide.Question{View: "section"}, []string{"skill.mdx:1 Skill", "use.md:1 use.md", "use.md:5 Install"}},
 	} {
 		langs := []vibekill.Language{markdown.New(), golang.New(), java.New(), python.New(), typescript.New()}
@@ -112,12 +117,19 @@ func Testify() {}
 		for _, c := range cases {
 			got = append(got, fmt.Sprintf("%s:%d %s", filepath.Base(c.Pos.File), c.Pos.Line, c.Name))
 			if want, ok := map[string]string{
-				"shut":     "// shut is not exported.\nfunc shut() int {\n\treturn 1 // One.\n}",
-				"b.ts":     "// Two functions.\nconst one = () => 1, two = () => 2;\n",
-				"ring":     "def ring():\n    \"\"\"Rings the bell.\"\"\"\n    bell()",
-				"TestShut": "// TestShut has a comment.\nfunc TestShut(t *testing.T) {}",
-				"Install":  "# Use\n\n## Install\n\nRun it.",
-				"adds":     "// It has a comment.\n\tit(\"adds\", () => {})",
+				"shut":          "// shut is not exported.\nfunc shut() int {\n\treturn 1 // One.\n}",
+				"b.ts":          "// Two functions.\nconst one = () => 1, two = () => 2;\nclass Site {\n\t/** Removes it. */\n\t@Delete()\n\tdrop() {}\n}\n",
+				"Site.drop":     "class Site\n\n/** Removes it. */\n\t@Delete()\n\tdrop() {}",
+				"ring":          "def ring():\n    \"\"\"Rings the bell.\"\"\"\n    bell()",
+				"TestShut":      "// TestShut has a comment.\nfunc TestShut(t *testing.T) {}",
+				"Install":       "# Use\n\n## Install\n\nRun it.",
+				`app.get("/x")`: "// Finds it.\napp.get(\"/x\", login, (req) => { find(() => req); });",
+				"all":           "export const all = wrap(async () => {});",
+				"Users.list":    "@Secured\nclass Users\n\nvoid list() {}",
+				"View.put":      "class View:\n\ndef put(self): ...",
+				"User.save":     "@Entity()\nclass User extends Base\n\nsave() {}",
+				"View.get":      "class View(Base):\n\nallow = [Admin]\n\ndef get(self): ...",
+				"adds":          "// It has a comment.\n\tit(\"adds\", () => {})",
 			}[c.Name]; ok && c.Text != want {
 				t.Errorf("%s: text of %s is %q, want %q", tt.name, c.Name, c.Text, want)
 			}

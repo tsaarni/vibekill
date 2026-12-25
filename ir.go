@@ -252,6 +252,10 @@ type Type struct {
 	Kind     string
 	Span     Span
 	NameSpan Span
+	// Header holds what a class says about all its methods: the declaration up to
+	// the body with its annotations or decorators, and in Python the values of
+	// its attributes. It is empty in Go, where methods are outside the type.
+	Header   []Span
 	Doc      *CommentGroup
 	Exported bool
 	// DeclIdents holds the identifiers in the declaration, for the check
@@ -287,6 +291,19 @@ type Test struct {
 	Span Span
 	// Doc is the comment above the test, or nil.
 	Doc *CommentGroup
+}
+
+// Handler is a statement outside any function that passes a function to a call,
+// such as app.get("/users", (req, res) => ...) in TypeScript. The function is not
+// one of the Funcs of the file.
+type Handler struct {
+	// Name is the variable that holds the result, or the call with its first
+	// argument if that is a string, such as app.get("/users").
+	Name string
+	Span Span
+	// Doc is the comment above the statement, or nil.
+	Doc      *CommentGroup
+	Exported bool
 }
 
 // Section is a heading of a document with the text up to the next heading, or the
@@ -334,6 +351,7 @@ type File struct {
 	Funcs       []*Func
 	Types       []*Type
 	Tests       []Test
+	Handlers    []Handler
 	Sections    []Section
 	Links       []Link
 	// Anchors holds the places in a document that a link can name, in lower case.

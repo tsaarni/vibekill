@@ -67,6 +67,16 @@ func Span(filePath string, n *gotreesitter.Node) vibekill.Span {
 	}
 }
 
+// Header returns the part of a declaration before its body, or all of it if it has
+// none.
+func Header(filePath string, decl, body *gotreesitter.Node) vibekill.Span {
+	s := Span(filePath, decl)
+	if body != nil {
+		s.End = Span(filePath, body.PrevSibling()).End
+	}
+	return s
+}
+
 // FirstError returns the first error or missing node in n's subtree.
 func FirstError(n *gotreesitter.Node) *gotreesitter.Node {
 	if n.IsError() || n.IsMissing() {

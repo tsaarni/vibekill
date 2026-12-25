@@ -412,6 +412,7 @@ func (p *parser) extractTypeDecl(decl *gotreesitter.Node, outerName string, oute
 		Name:       fullName,
 		Kind:       kind,
 		Span:       treesitter.Span(p.path, decl),
+		Header:     []vibekill.Span{treesitter.Header(p.path, decl, body)},
 		NameSpan:   treesitter.Span(p.path, nameNode),
 		Doc:        doc,
 		Exported:   exported,

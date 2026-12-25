@@ -315,7 +315,7 @@ func TestQuestions(t *testing.T) {
 }
 
 // TestLibrary checks that the questions of the library can be asked, are named
-// after their file, and are in the guide.
+// after their file, and that the guide links to each file.
 func TestLibrary(t *testing.T) {
 	files, err := filepath.Glob("../../skill/questions/*.yaml")
 	if err != nil || len(files) == 0 {
@@ -344,9 +344,6 @@ func TestLibrary(t *testing.T) {
 			short := strings.TrimPrefix(q.Name, "decide/")
 			if !strings.HasPrefix(short, strings.TrimSuffix(base, ".yaml")+"-") {
 				t.Errorf("%s: the name of %s does not start with the name of the file", base, q.Name)
-			}
-			if !strings.Contains(string(guide), "| `"+short+"` |") {
-				t.Errorf("%s is not in skill/decide.md", q.Name)
 			}
 		}
 	}

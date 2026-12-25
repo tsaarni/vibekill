@@ -19,7 +19,8 @@ type Subject struct {
 	// Name is the name of the declaration, such as Dial or T.Get, or the
 	// title of a test.
 	Name string
-	// Above holds the headings that the code is under. They are sent before it.
+	// Above holds the headings that a section is under, or the header of the class
+	// of a method. It is sent before the code.
 	Above []vibekill.Span
 	// Text is the source at Above and Span.
 	Text string
@@ -58,7 +59,7 @@ func comments(f *vibekill.File) []Subject {
 		if !ok {
 			i = len(out)
 			index[fn.Doc] = i
-			out = append(out, Subject{Pos: fn.Doc.Span.Start, Span: withDoc(fn.Doc, fn.Span), Name: fn.DeclName})
+			out = append(out, Subject{Pos: fn.Doc.Span.Start, Span: withDoc(fn.Doc, fn.Span), Name: fn.DeclName, Above: classHeader(f, fn)})
 		}
 		s := &out[i]
 		if fn.Span.End.Offset > s.Span.End.Offset {
@@ -76,10 +77,23 @@ func functions(f *vibekill.File) []Subject {
 	var out []Subject
 	for _, fn := range f.Funcs {
 		if fn.HasBody {
-			out = append(out, Subject{Pos: fn.Span.Start, Span: withDoc(fn.Doc, fn.Span), Name: fn.DeclName, Exported: fn.Exported})
+			out = append(out, Subject{Pos: fn.Span.Start, Span: withDoc(fn.Doc, fn.Span), Name: fn.DeclName, Above: classHeader(f, fn), Exported: fn.Exported})
 		}
 	}
+	for _, h := range f.Handlers {
+		out = append(out, Subject{Pos: h.Span.Start, Span: withDoc(h.Doc, h.Span), Name: h.Name, Exported: h.Exported})
+	}
 	return out
+}
+
+func classHeader(f *vibekill.File, fn *vibekill.Func) []vibekill.Span {
+	// Several types of a file can have the same name.
+	for _, t := range f.Types {
+		if fn.IsMethod && t.Name == fn.Receiver && t.Span.Contains(fn.Span) {
+			return t.Header
+		}
+	}
+	return nil
 }
 
 func wholeFile(f *vibekill.File) []Subject {
