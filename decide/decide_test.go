@@ -100,6 +100,7 @@ func Testify() {}
 		{"paths", decide.Question{View: "function", Filter: paths.Filter{Paths: []paths.Pattern{{Text: "lib"}}}}, []string{"f.go:3 top", "e.go:3 deep"}},
 		{"skipped paths", decide.Question{View: "function", Filter: paths.Filter{Paths: []paths.Pattern{{Text: "lib"}}, SkipPaths: []paths.Pattern{{Text: "**/e.go"}}}}, []string{"f.go:3 top"}},
 		{"tests", decide.Question{View: "test"}, []string{"CTest.java:2 CTest.adds", "a_test.go:7 TestOpen", "a_test.go:10 TestShut", "b.test.ts:3 adds", "b.test.ts:4 each %d", "test_d.py:1 test_ring"}},
+		{"files", decide.Question{View: "file"}, []string{"a.go:1 a.go", "b.ts:1 b.ts", "d.py:1 d.py", "f.go:1 f.go", "e.go:1 e.go"}},
 		{"sections", decide.Question{View: "section"}, []string{"skill.mdx:1 Skill", "use.md:1 use.md", "use.md:5 Install"}},
 	} {
 		langs := []vibekill.Language{markdown.New(), golang.New(), java.New(), python.New(), typescript.New()}
@@ -112,6 +113,7 @@ func Testify() {}
 			got = append(got, fmt.Sprintf("%s:%d %s", filepath.Base(c.Pos.File), c.Pos.Line, c.Name))
 			if want, ok := map[string]string{
 				"shut":     "// shut is not exported.\nfunc shut() int {\n\treturn 1 // One.\n}",
+				"b.ts":     "// Two functions.\nconst one = () => 1, two = () => 2;\n",
 				"ring":     "def ring():\n    \"\"\"Rings the bell.\"\"\"\n    bell()",
 				"TestShut": "// TestShut has a comment.\nfunc TestShut(t *testing.T) {}",
 				"Install":  "# Use\n\n## Install\n\nRun it.",

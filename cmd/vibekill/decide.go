@@ -85,7 +85,7 @@ type once struct{ view, statement, trueWhen, falseWhen string }
 func sourceFlags(fs *flag.FlagSet) *source {
 	s := source{sel: selectionFlags(fs, "`questions`")}
 	fs.Var(&s.config, "config", "YAML `file` with the questions to ask, such as one of the library; can be repeated (default .vibekill.yaml at the repository root)")
-	fs.StringVar(&s.once.view, "view", "", "the `view` of the question of -statement: comment, function, test or section")
+	fs.StringVar(&s.once.view, "view", "", "the `view` of the question of -statement: comment, function, file, test or section")
 	fs.StringVar(&s.once.statement, "statement", "", "ask once whether this `text` is true, in place of the questions of the project, list the code by score and count it by directory")
 	fs.StringVar(&s.once.trueWhen, "true-when", "", "with -statement, `text` that tells the model for what code the statement is true")
 	fs.StringVar(&s.once.falseWhen, "false-when", "", "with -statement, `text` that tells the model for what code the statement is false")

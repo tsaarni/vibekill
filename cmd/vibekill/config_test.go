@@ -275,7 +275,7 @@ func TestQuestions(t *testing.T) {
 		{"two", "questions:" + own + strings.Replace(own, "own", "a", 1)[1:], "decide/a 0.8 S, decide/own 0.8 S"},
 		{"cutoff", "questions:" + own + "    cutoff: 0", "decide/own 0 S"},
 		{"no prefix", "questions:" + strings.Replace(own, "decide/", "", 1), "own: the name of a question starts with decide/"},
-		{"unknown view", "questions:" + strings.Replace(own, "comment", "file", 1), `decide/own: unknown view "file": use comment, function, section, test`},
+		{"unknown view", "questions:" + strings.Replace(own, "comment", "type", 1), `decide/own: unknown view "type": use comment, file, function, section, test`},
 		{"exported in a view without it", "questions:" + strings.Replace(own, "comment", "test", 1) + "    exported: true", "decide/own: the view test does not support the field exported"},
 		{"unknown field", "questions:" + own + "    langs: [go]", "line 6: field langs not found in type decide.Question"},
 		{"misspelled path", "questions:" + own + "    skip-paths: [\"**/no\", nett]", `line 6: path "nett" matches no file or directory`},

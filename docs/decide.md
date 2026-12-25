@@ -125,12 +125,13 @@ To choose a cutoff, run `vibekill decide -v`, which lists the scores of all code
 |---|---|---|
 | `comment` | Function with a comment above it | The comment |
 | `function` | Function, with or without a comment | The function |
+| `file` | Code file | Line 1 |
 | `test` | Test in a test file | The test |
 | `section` | Section of a Markdown file | The heading |
 
 - The model gets the whole function or test with the comment above it.
-- `comment` and `function` skip test files, and functions without a body, such as abstract methods.
-- `exported` selects only some of the functions of `comment` and `function`. It is an error with `test` and `section`.
+- `comment`, `function` and `file` skip test files. `comment` and `function` skip functions without a body, such as abstract methods.
+- `exported` selects only some of the functions of `comment` and `function`. It is an error with the other views.
 
 `test` selects these tests:
 
@@ -142,6 +143,19 @@ To choose a cutoff, run `vibekill decide -v`, which lists the scores of all code
 | Python | Functions and methods in test files with a name that starts with `test` |
 
 Comments inside functions and comments above types cannot be selected.
+
+#### Files
+
+Use `file` for what no single function shows, such as a table outside the functions, or a file that does too much:
+
+```sh
+vibekill decide -view file -statement "The file holds two or more unrelated topics."
+```
+
+- If `function` can answer the question, use `function`. In a test, `file` missed 6 of the 23 files in which `function` found code that reads files, starts programs or uses the network.
+- To look for one thing, start with "At least one function, variable or constant in the file". In a test with three tables outside functions, this found two of them, and "The file contains" found none.
+- With `-diff`, one changed line sends the whole file.
+- If a request about a file is rejected, the run stops with an error that names the file. Leave that file out with `skip-paths`.
 
 #### Sections
 
@@ -181,7 +195,7 @@ The other fields are used only by `vibekill` and are not sent.
 
 ## Cost
 
-Each question is asked once for each function, comment, test or section. Two questions about 100 functions are 200 requests.
+Each question is asked once for each function, comment, file, test or section. Two questions about 100 functions are 200 requests.
 
 `-dry-run` estimates the cost, and `-dry-run -v` also prints the code that would be sent. After a run, the summary shows the tokens that Google counted. The free tier costs nothing.
 

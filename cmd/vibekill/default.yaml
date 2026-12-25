@@ -140,7 +140,7 @@ checks:
 #
 # questions:
 #   decide/full-sentences:
-#     view: comment                      # what to ask about: comment, function, test or section
+#     view: comment                      # what to ask about: comment, function, file, test or section
 #     statement: The comment has a sentence without a verb.   # true if the code has the problem
 #     message: write the comment as a full sentence           # the text of the hint
 #

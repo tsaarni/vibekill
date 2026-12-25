@@ -54,7 +54,7 @@ func TestCommands(t *testing.T) {
 		{"decide -dry-run -config q.yaml -config r.yaml -only q,r", "yes"},
 		{"decide -dry-run -config q.yaml -config bad.yaml", "bad.yaml: decide/b: a question needs a message"},
 		{"decide -dry-run -view function -statement S", "yes"},
-		{"decide -dry-run -view file -statement S", `unknown view "file": use comment, function, section, test`},
+		{"decide -dry-run -view type -statement S", `unknown view "type": use comment, file, function, section, test`},
 		{"decide -dry-run -view function", "-view and -statement go together, and -true-when and -false-when need both, such as -view function -statement \"The function has a side effect that its name does not say.\""},
 		{"decide -dry-run -true-when T", "-view and -statement go together, and -true-when and -false-when need both, such as -view function -statement \"The function has a side effect that its name does not say.\""},
 		{"decide -dry-run -view function -statement Writes?", "-statement needs a statement that can be true or false and not a question, such as \"The function writes a file.\""},

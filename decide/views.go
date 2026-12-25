@@ -3,6 +3,7 @@
 package decide
 
 import (
+	"path/filepath"
 	"strings"
 
 	"github.com/tsaarni/vibekill"
@@ -37,6 +38,7 @@ type view struct {
 // views holds the views by the name that a question gives.
 var views = map[string]view{
 	"comment":  {subjects: comments, byExport: true},
+	"file":     {subjects: wholeFile},
 	"function": {subjects: functions, byExport: true},
 	"section":  {subjects: sections, reads: vibekill.Sections},
 	"test":     {subjects: tests},
@@ -78,6 +80,14 @@ func functions(f *vibekill.File) []Subject {
 		}
 	}
 	return out
+}
+
+func wholeFile(f *vibekill.File) []Subject {
+	if f.Test {
+		return nil
+	}
+	at := vibekill.Pos{File: f.Path, Line: 1, Column: 1}
+	return []Subject{{Pos: at, Span: vibekill.Span{Start: at, End: f.Span.End}, Name: filepath.Base(f.Path)}}
 }
 
 func tests(f *vibekill.File) []Subject {
