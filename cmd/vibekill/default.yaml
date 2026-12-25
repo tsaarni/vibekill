@@ -27,7 +27,6 @@ checks:
   comment/missing-on-file: hint
   comment/missing: hint
   comment/not-allowed: error     # reports nothing until its settings list something
-  comment/in-function: off       # any comment inside a function; too-long and too-many are milder
   comment/wrong-name: hint
   comment/too-long: error
   comment/too-many: hint
@@ -88,7 +87,7 @@ settings:
     unexported: []        # allow no comments on these if they are not exported: func, field
   comment/too-long:       # comments inside function bodies
     words: 25             # long above this; reported when long ones recur
-  comment/too-many:       # max comment lines per code line inside functions
+  comment/too-many:       # max comment lines per code line inside functions; func and free-lines 0 allow none
     func: 0.25
     file: 0.10
     free-lines: 2         # a function may have this many regardless

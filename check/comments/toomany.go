@@ -4,7 +4,6 @@
 package comments
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/tsaarni/vibekill"
@@ -23,8 +22,7 @@ func (c Config) tooMany(p *vibekill.Pass) {
 			fileCode += code
 			limit := max(c.TooMany.FreeLines, maxComments(code, c.TooMany.Func))
 			if comments > limit {
-				first := fn.Comments[slices.IndexFunc(fn.Comments, hasText)]
-				p.Report(vibekill.Span{Start: first.Span.Start, End: fn.Span.End}, "%s has %d comment lines for %d code lines, max %d: comment only what the code cannot say",
+				p.Report(fn.Span, "%s has %d comment lines for %d code lines, max %d: comment only what the code cannot say",
 					fn.Name, comments, code, limit)
 			}
 		}

@@ -256,7 +256,7 @@ func TestCommentsBadTS(t *testing.T) {
 	cfg := comments.Default()
 	cfg.Missing.Complexity = 5
 	cfg.Missing.ExportedLines = 1
-	r, err := vibekill.Run([]string{"testdata/comments/bad"}, []vibekill.Language{typescript.New()}, commentChecks(cfg), nil)
+	r, err := vibekill.Run([]string{"testdata/comments/bad"}, []vibekill.Language{typescript.New()}, comments.Checks(cfg), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,15 +266,15 @@ func TestCommentsBadTS(t *testing.T) {
 	}
 	want := []string{
 		`bad.ts:1:1: file has no comment that says what it is about: add one at the top, with a blank line below it (comment/missing-on-file)`,
+		`bad.ts:6:1: dial has 7 comment lines for 8 code lines, max 2: comment only what the code cannot say (comment/too-many)`,
 		`bad.ts:7:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
-		`bad.ts:7:2: dial has 7 comment lines for 8 code lines, max 2: comment only what the code cannot say (comment/too-many)`,
 		`bad.ts:9:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
 		`bad.ts:11:3: comment repeats the code on the next line: delete it (comment/repeats-code)`,
 		`bad.ts:19:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
 		`bad.ts:24:1: complicated has complexity 8 and 17 lines: add a doc comment that explains what is not obvious (comment/missing)`,
 		`bad.ts:46:1: doc comment repeats the names in the declaration: say what it is for (comment/repeats-code)`,
 		`bad.ts:63:1: exported send has no doc comment: say what it does for the caller (comment/missing)`,
-		`bad.ts:68:2: narrated has 7 comment lines for 7 code lines, max 2: comment only what the code cannot say (comment/too-many)`,
+		`bad.ts:67:1: narrated has 7 comment lines for 7 code lines, max 2: comment only what the code cannot say (comment/too-many)`,
 		`bad.ts:72:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
 		`bad.ts:84:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
 		`bad.ts:86:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
@@ -292,7 +292,7 @@ func TestCommentsBadTS(t *testing.T) {
 func TestCommentsGoodTS(t *testing.T) {
 	cfg := comments.Default()
 	cfg.Missing.Complexity = 5
-	r, err := vibekill.Run([]string{"testdata/comments/good"}, []vibekill.Language{typescript.New()}, commentChecks(cfg), nil)
+	r, err := vibekill.Run([]string{"testdata/comments/good"}, []vibekill.Language{typescript.New()}, comments.Checks(cfg), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -507,10 +507,4 @@ func TestCompiled(t *testing.T) {
 	if len(r.Findings) != 1 || !strings.HasPrefix(r.Findings[0].Msg, "newFn is new API") {
 		t.Errorf("findings = %v, want only newFn", r.Findings)
 	}
-}
-
-// commentChecks returns the comment checks without comment/in-function, which
-// replaces the findings of the others inside functions.
-func commentChecks(cfg comments.Config) []vibekill.Check {
-	return slices.DeleteFunc(comments.Checks(cfg), func(c vibekill.Check) bool { return c.Name == "comment/in-function" })
 }

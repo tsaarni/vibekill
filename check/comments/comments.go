@@ -85,7 +85,6 @@ func Checks(cfg Config) []vibekill.Check {
 		{Name: "comment/missing-on-file", Doc: "file has no comment at the top that says what it is about", Run: missingOnFile},
 		{Name: "comment/missing", Doc: "complex, long or large exported function, or in Go an exported type, has no comment above it", Run: cfg.missing},
 		{Name: "comment/not-allowed", Doc: "comment where the project allows none, such as above a function that is not exported", Run: cfg.notAllowed},
-		{Name: "comment/in-function", Doc: "any comment inside a function", Replaces: []string{"comment/too-long", "comment/too-many", "comment/repeats-code", "comment/divider"}, Run: inFunction},
 		{Name: "comment/wrong-name", Doc: "comment above a function or type starts with another name, or in Go not with its own", Run: wrongName},
 		{Name: "comment/too-long", Doc: "comments in code are long by habit", Run: cfg.tooLong},
 		{Name: "comment/too-many", Doc: "too many comment lines per code line in a function or file", Run: cfg.tooMany},

@@ -329,7 +329,7 @@ def test_b(): ...
 			t.Fatal(err)
 		}
 	}
-	checks := slices.Concat(commentChecks(comments.Default()), patterns.Checks(patterns.Default()), reuse.Checks(reuse.Default()))
+	checks := slices.Concat(comments.Checks(comments.Default()), patterns.Checks(patterns.Default()), reuse.Checks(reuse.Default()))
 	r, err := vibekill.Run([]string{dir}, []vibekill.Language{python.New()}, checks, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -356,10 +356,4 @@ def test_b(): ...
 		"copy.py:13 reuse/similar-func",
 		"test_a.py:1 bypass/skip-test",
 	})
-}
-
-// commentChecks returns the comment checks without comment/in-function, which
-// replaces the findings of the others inside functions.
-func commentChecks(cfg comments.Config) []vibekill.Check {
-	return slices.DeleteFunc(comments.Checks(cfg), func(c vibekill.Check) bool { return c.Name == "comment/in-function" })
 }

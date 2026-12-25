@@ -1,7 +1,6 @@
 package comments_test
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -39,7 +38,7 @@ func span(file string, startLine, endLine int) vibekill.Span {
 	}
 }
 
-func resultOf(t *testing.T, caps vibekill.Capabilities, files map[string]*vibekill.File, cfg comments.Config) *vibekill.Result {
+func runSynth(t *testing.T, caps vibekill.Capabilities, files map[string]*vibekill.File, cfg comments.Config) []string {
 	t.Helper()
 	dir := t.TempDir()
 	for name := range files {
@@ -51,13 +50,8 @@ func resultOf(t *testing.T, caps vibekill.Capabilities, files map[string]*vibeki
 	if err != nil {
 		t.Fatal(err)
 	}
-	return r
-}
-
-func runSynth(t *testing.T, caps vibekill.Capabilities, files map[string]*vibekill.File, cfg comments.Config) []string {
-	t.Helper()
 	var out []string
-	for _, f := range resultOf(t, caps, files, cfg).Findings {
+	for _, f := range r.Findings {
 		out = append(out, f.Check+":"+f.Msg)
 	}
 	return out
@@ -206,42 +200,27 @@ func TestNotAllowed(t *testing.T) {
 	}
 }
 
-// TestInFunction checks which comments inside functions are reported, and that
-// the other checks do not report them again.
-func TestInFunction(t *testing.T) {
-	comment := func(line int, text string) *vibekill.CommentGroup {
-		s := span("a.syn", line, line)
-		s.Start.Offset, s.End.Offset = 10*line, 10*line+5
-		return &vibekill.CommentGroup{Span: s, Text: text, List: []vibekill.Comment{{Text: text, IsLine: true, IsDirective: text == ""}}}
+// TestNoCommentsInFunctions checks that limits of 0 report every function with a
+// comment, and that directives are still allowed.
+func TestNoCommentsInFunctions(t *testing.T) {
+	fn := func(name string, texts ...string) *vibekill.Func {
+		f := &vibekill.Func{Name: name, CodeLines: map[int]bool{1: true, 2: true, 3: true}}
+		for _, text := range texts {
+			f.Comments = append(f.Comments, &vibekill.CommentGroup{Text: text, List: []vibekill.Comment{{Text: text, IsDirective: text == ""}}})
+		}
+		return f
 	}
-	file := func(test bool) *vibekill.File {
-		innerDoc, inInner := comment(5, "Inner docs."), comment(6, "One.\nTwo.\nThree.")
-		body := []*vibekill.CommentGroup{comment(3, ""), comment(4, "-----"), innerDoc, inInner}
-		return &vibekill.File{
-			Test:     test,
-			Doc:      comment(1, "What the file is about."),
-			Comments: append([]*vibekill.CommentGroup{comment(1, "What the file is about.")}, body...),
-			Funcs: []*vibekill.Func{
-				{Name: "outer", Doc: comment(2, "Outer docs."), Span: span("a.syn", 2, 9), Comments: body},
-				{Name: "inner", Doc: innerDoc, Span: span("a.syn", 5, 8), Comments: []*vibekill.CommentGroup{inInner}},
-			},
+	file := &vibekill.File{Funcs: []*vibekill.Func{fn("bare"), fn("directive", ""), fn("commented", "", "Why it is so.")}}
+	cfg := comments.Default()
+	cfg.TooMany.Func, cfg.TooMany.FreeLines = 0, 0
+	var got []string
+	for _, f := range runSynth(t, vibekill.Capabilities{}, map[string]*vibekill.File{"a.syn": file}, cfg) {
+		if msg, ok := strings.CutPrefix(f, "comment/too-many:"); ok {
+			got = append(got, msg)
 		}
 	}
-	for _, tt := range []struct {
-		name string
-		test bool
-		want []string
-	}{
-		{"code", false, []string{"4 comment/in-function", "6 comment/in-function"}},
-		{"test file", true, []string{"4 comment/divider", "4 comment/too-many", "6 comment/too-many"}},
-	} {
-		r := resultOf(t, vibekill.Capabilities{}, map[string]*vibekill.File{"a.syn": file(tt.test)}, comments.Default())
-		var got []string
-		for _, f := range r.Findings {
-			got = append(got, fmt.Sprintf("%d %s", f.Pos.Line, f.Check))
-		}
-		if !slices.Equal(got, tt.want) {
-			t.Errorf("%s: got %q, want %q", tt.name, got, tt.want)
-		}
+	want := []string{"commented has 1 comment lines for 3 code lines, max 0: comment only what the code cannot say"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
