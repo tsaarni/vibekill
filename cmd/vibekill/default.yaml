@@ -27,6 +27,7 @@ checks:
   comment/missing-on-file: hint
   comment/missing: hint
   comment/not-allowed: error     # reports nothing until its settings list something
+  comment/in-function: off       # any comment inside a function; too-long and too-many are milder
   comment/wrong-name: hint
   comment/too-long: error
   comment/too-many: hint

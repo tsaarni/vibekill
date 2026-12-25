@@ -65,7 +65,7 @@ func f() string {
 
 func runComments(t *testing.T, dir string, cfg comments.Config) []string {
 	t.Helper()
-	r, err := vibekill.Run([]string{dir}, []vibekill.Language{golang.New()}, comments.Checks(cfg), nil)
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{golang.New()}, commentChecks(cfg), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,8 +83,8 @@ func TestCommentsBadGo(t *testing.T) {
 	want := []string{
 		`bad.go:1:1: file has no comment that says what it is about: add one at the top, with a blank line below it (comment/missing-on-file)`,
 		`bad.go:1:1: package bad has no package comment: say what the package is for (comment/missing-on-package)`,
-		`bad.go:8:1: Dial has 7 comment lines for 9 code lines, max 2: comment only what the code cannot say (comment/too-many)`,
 		`bad.go:9:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
+		`bad.go:9:2: Dial has 7 comment lines for 9 code lines, max 2: comment only what the code cannot say (comment/too-many)`,
 		`bad.go:11:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
 		`bad.go:13:3: comment repeats the code on the next line: delete it (comment/repeats-code)`,
 		`bad.go:21:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
@@ -93,7 +93,7 @@ func TestCommentsBadGo(t *testing.T) {
 		`bad.go:49:1: doc comment repeats the names in the declaration: say what it is for (comment/repeats-code)`,
 		`bad.go:54:1: doc comment of Serve should start with Serve (comment/wrong-name)`,
 		`bad.go:65:1: exported Send has no doc comment: say what it does for the caller (comment/missing)`,
-		`bad.go:69:1: narrated has 7 comment lines for 7 code lines, max 2: comment only what the code cannot say (comment/too-many)`,
+		`bad.go:70:2: narrated has 7 comment lines for 7 code lines, max 2: comment only what the code cannot say (comment/too-many)`,
 		`bad.go:74:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
 		`bad.go:86:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
 		`bad.go:88:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
@@ -101,7 +101,7 @@ func TestCommentsBadGo(t *testing.T) {
 		`bad.go:94:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
 		`bad.go:96:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
 		`bad.go:111:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
-		`bad.go:114:1: diagram has 5 comment lines for 0 code lines, max 2: comment only what the code cannot say (comment/too-many)`,
+		`bad.go:115:2: diagram has 5 comment lines for 0 code lines, max 2: comment only what the code cannot say (comment/too-many)`,
 		`bad.go:122:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
 	}
 	got := runComments(t, "testdata/comments/bad", cfg)
@@ -367,7 +367,7 @@ func TestCommentLengthInCode(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "p.go"), []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	r, err := vibekill.Run([]string{dir}, []vibekill.Language{golang.New()}, comments.Checks(comments.Default()), nil)
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{golang.New()}, commentChecks(comments.Default()), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -397,7 +397,7 @@ func TestFileDoc(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	r, err := vibekill.Run([]string{dir}, []vibekill.Language{golang.New()}, comments.Checks(comments.Default()), nil)
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{golang.New()}, commentChecks(comments.Default()), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -616,4 +616,10 @@ func TestDirectivesGo(t *testing.T) {
 			t.Errorf("%s: directive %v, want %v", comment, got, want)
 		}
 	}
+}
+
+// commentChecks returns the comment checks without comment/in-function, which
+// replaces the findings of the others inside functions.
+func commentChecks(cfg comments.Config) []vibekill.Check {
+	return slices.DeleteFunc(comments.Checks(cfg), func(c vibekill.Check) bool { return c.Name == "comment/in-function" })
 }

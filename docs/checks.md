@@ -33,6 +33,7 @@ With `-diff`, a finding is shown only if one of its lines was changed.
 | `comment/missing-on-file` | hint | A file without a comment that says what the file is about. |
 | `comment/missing` | hint | A long, complex or exported function without a comment. |
 | `comment/not-allowed` | error | A comment on code that is not exported, where the project allows none. Reports nothing by default. |
+| `comment/in-function` | off | Any comment inside a function. |
 | `comment/wrong-name` | hint | A comment that starts with the name of something else. |
 | `comment/too-long` | error | Long comments inside functions. |
 | `comment/too-many` | hint | Many comment lines for little code. |
@@ -55,6 +56,11 @@ settings:
 - Directives for compilers and tools, such as `//go:noinline` and `// @ts-ignore`, are allowed.
 - The check does not read the comment. To keep a few comments, set the level to `hint` and [dismiss them](configuration.md#false-positives).
 - `comment/missing` does not ask for a comment on what is listed, also if this check is off.
+
+**`comment/in-function`**: turn this on if the names and the code should explain themselves. `comment/too-long` and `comment/too-many` are the milder choice, which allows short comments. While this check is on, those two, `comment/repeats-code` and `comment/divider` do not report the same comments again.
+
+- Directives, docstrings and comments in test files are allowed.
+- To keep a few comments, set the level to `hint` and [dismiss them](configuration.md#false-positives). A dismissal holds for one comment, until its first words change.
 
 **`comment/wrong-name`**: this often happens when a function is renamed or moved. In Go, the comment of an exported name must start with that name.
 

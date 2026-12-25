@@ -1,6 +1,7 @@
 package comments_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -38,7 +39,7 @@ func span(file string, startLine, endLine int) vibekill.Span {
 	}
 }
 
-func runSynth(t *testing.T, caps vibekill.Capabilities, files map[string]*vibekill.File, cfg comments.Config) []string {
+func resultOf(t *testing.T, caps vibekill.Capabilities, files map[string]*vibekill.File, cfg comments.Config) *vibekill.Result {
 	t.Helper()
 	dir := t.TempDir()
 	for name := range files {
@@ -50,8 +51,13 @@ func runSynth(t *testing.T, caps vibekill.Capabilities, files map[string]*vibeki
 	if err != nil {
 		t.Fatal(err)
 	}
+	return r
+}
+
+func runSynth(t *testing.T, caps vibekill.Capabilities, files map[string]*vibekill.File, cfg comments.Config) []string {
+	t.Helper()
 	var out []string
-	for _, f := range r.Findings {
+	for _, f := range resultOf(t, caps, files, cfg).Findings {
 		out = append(out, f.Check+":"+f.Msg)
 	}
 	return out
@@ -193,6 +199,46 @@ func TestNotAllowed(t *testing.T) {
 			} else if msg, ok := strings.CutPrefix(f, "comment/missing:"); ok {
 				got = append(got, "missing: "+strings.Fields(msg)[0])
 			}
+		}
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("%s: got %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
+// TestInFunction checks which comments inside functions are reported, and that
+// the other checks do not report them again.
+func TestInFunction(t *testing.T) {
+	comment := func(line int, text string) *vibekill.CommentGroup {
+		s := span("a.syn", line, line)
+		s.Start.Offset, s.End.Offset = 10*line, 10*line+5
+		return &vibekill.CommentGroup{Span: s, Text: text, List: []vibekill.Comment{{Text: text, IsLine: true, IsDirective: text == ""}}}
+	}
+	file := func(test bool) *vibekill.File {
+		innerDoc, inInner := comment(5, "Inner docs."), comment(6, "One.\nTwo.\nThree.")
+		body := []*vibekill.CommentGroup{comment(3, ""), comment(4, "-----"), innerDoc, inInner}
+		return &vibekill.File{
+			Test:     test,
+			Doc:      comment(1, "What the file is about."),
+			Comments: append([]*vibekill.CommentGroup{comment(1, "What the file is about.")}, body...),
+			Funcs: []*vibekill.Func{
+				{Name: "outer", Doc: comment(2, "Outer docs."), Span: span("a.syn", 2, 9), Comments: body},
+				{Name: "inner", Doc: innerDoc, Span: span("a.syn", 5, 8), Comments: []*vibekill.CommentGroup{inInner}},
+			},
+		}
+	}
+	for _, tt := range []struct {
+		name string
+		test bool
+		want []string
+	}{
+		{"code", false, []string{"4 comment/in-function", "6 comment/in-function"}},
+		{"test file", true, []string{"4 comment/divider", "4 comment/too-many", "6 comment/too-many"}},
+	} {
+		r := resultOf(t, vibekill.Capabilities{}, map[string]*vibekill.File{"a.syn": file(tt.test)}, comments.Default())
+		var got []string
+		for _, f := range r.Findings {
+			got = append(got, fmt.Sprintf("%d %s", f.Pos.Line, f.Check))
 		}
 		if !slices.Equal(got, tt.want) {
 			t.Errorf("%s: got %q, want %q", tt.name, got, tt.want)
