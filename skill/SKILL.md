@@ -5,7 +5,7 @@ description: "Explore how a codebase works, find what to refactor and suggest ho
 
 # vibekill
 
-Run the commands at the root of the repository. Settings for one run go in a file outside the repository, such as `/tmp/try.yaml`. With `-config`, `.vibekill.yaml` is not read. To keep the project's settings too, use `-config .vibekill.yaml -config /tmp/try.yaml`.
+Run the commands at the root of the repository. Give the settings for one run on standard input with `-config -`. With `-config`, `.vibekill.yaml` is not read. To keep the project's settings too, use `-config .vibekill.yaml -config -`.
 
 `vibekill decide` sends the code to Google, costs money and needs `GEMINI_API_KEY`. Ask the user before the first run in a repository. `-dry-run` sends nothing and shows the cost.
 
@@ -77,33 +77,29 @@ Read the code behind each finding and suggest refactorings. Do not make them unl
 
 ### What is close to a limit?
 
-Set a lower limit in `/tmp/try.yaml`:
-
-```yaml
-checks:
-  size/too-big: {file-lines: 0, type-methods: 0, func-complexity: 20}   # 0 turns a limit off
-```
+Set a lower limit. 0 turns a limit off:
 
 ```sh
-vibekill stats -only size/too-big -config /tmp/try.yaml
+vibekill stats -only size/too-big -config - <<'EOF'
+checks:
+  size/too-big: {file-lines: 0, type-methods: 0, func-complexity: 20}
+EOF
 ```
 
 Try several limits. The lowest one with only a few findings is a limit that the project can keep, and those findings are the next to clean up.
 
 ### Is this belief about the design true?
 
-Write it as an import rule in `/tmp/try.yaml`. This one says that the cart imports only the tools:
+Write it as an import rule. This one says that the cart imports only the tools:
 
-```yaml
+```sh
+vibekill check -only dependency/rule -config - <<'EOF'
 checks:
   dependency/rule:
     imports:
       src:
         cart: [tools]
-```
-
-```sh
-vibekill check -only dependency/rule -config /tmp/try.yaml
+EOF
 ```
 
 - No findings: the belief is true. Suggest the rule for `.vibekill.yaml`, so that it stays true.

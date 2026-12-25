@@ -47,7 +47,17 @@ input tokens: 700
 cost: under $0.0001 ($0.10 per 1M input tokens, paid tier)
 ```
 
-To ask the questions of several files, repeat `-config`.
+To ask the questions of several files, repeat `-config`. To write questions on the command line, use `-config -`, which reads standard input:
+
+```sh
+vibekill decide -config - -dry-run <<'EOF'
+questions:
+  decide/hidden-write:
+    view: function
+    statement: The function changes a value that its name says it only reads.
+    message: rename the function or remove the change
+EOF
+```
 
 These hints cannot be hidden with `vibekill dismiss`. If a question gives wrong hints, change its wording or its cutoff.
 

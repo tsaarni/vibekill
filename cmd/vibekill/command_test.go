@@ -19,6 +19,7 @@ func TestCommands(t *testing.T) {
 		"bad.yaml":       "questions:\n  decide/b:\n    view: function\n    statement: S\n",
 		"web/web.ts":     "import { log } from '../log/log';\nexport const web = log;\n",
 		"log/log.ts":     "export const log = 1;\n",
+		"stdin.yaml":     "checks:\n  dependency/rule:\n    imports:\n      .:\n        web: []\nquestions:\n  decide/s:\n    view: function\n    statement: S\n",
 		"q.yaml":         "questions:\n  decide/q:\n    view: function\n    statement: S\n    message: M\n",
 	} {
 		path := filepath.Join(dir, name)
@@ -38,11 +39,15 @@ func TestCommands(t *testing.T) {
 	}
 	defer os.Chdir(old)
 	t.Setenv(provider.KeyVar, "")
+	oldStdin := os.Stdin
+	defer func() { os.Stdin = oldStdin }()
 	for _, tt := range []struct{ args, want string }{
 		{"explain web", "yes"},
 		{"explain web log", "yes"},
 		{"explain log web", "no"},
 		{"explain log -config .vibekill.yaml web", "no"},
+		{"explain web log -config -", "no"},
+		{"explain web log -config - -config .vibekill.yaml", "yes"},
 		{"deps web", "yes"},
 		{"dismiss -list", "yes"},
 		{"check -only dependency/rule", "yes"},
@@ -53,6 +58,8 @@ func TestCommands(t *testing.T) {
 		{"decide -dry-run -config q.yaml -skip x", "-skip: x is unknown or turned off; the questions are decide/q"},
 		{"decide -dry-run -config q.yaml -config r.yaml -only q,r", "yes"},
 		{"decide -dry-run -config q.yaml -config bad.yaml", "bad.yaml: decide/b: a question needs a message"},
+		{"decide -dry-run -config q.yaml -config -", "standard input: decide/s: a question needs a message"},
+		{"decide -dry-run -config - -config -", "-config - can be given only once, because standard input can be read only once"},
 		{"decide -dry-run -view function -statement S", "yes"},
 		{"decide -dry-run -view type -statement S", `unknown view "type": use comment, file, function, section, test`},
 		{"decide -dry-run -view function", "-view and -statement go together, and -true-when and -false-when need both, such as -view function -statement \"The function has a side effect that its name does not say.\""},
@@ -69,9 +76,15 @@ func TestCommands(t *testing.T) {
 		{"config", "yes"},
 		{"config -checks", "yes"},
 	} {
+		stdin, err := os.Open("stdin.yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		os.Stdin = stdin
 		args := strings.Fields(tt.args)
 		c := commands[slices.IndexFunc(commands, func(c command) bool { return c.name == args[0] })]
 		ok, err := c.run(c.flags(), args[1:])
+		stdin.Close()
 		got := map[bool]string{true: "yes", false: "no"}[ok]
 		if err != nil {
 			got = err.Error()

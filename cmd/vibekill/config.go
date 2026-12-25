@@ -130,8 +130,17 @@ func decodeOverlay(v any, data []byte) error {
 
 func load(paths []string, root string) (*config, error) {
 	cfg := &config{overlays: []overlayFile{{"default.yaml", defaultConfig}}, root: root, cache: map[string]*config{}}
-	for _, name := range paths {
-		data, err := os.ReadFile(name)
+	for i, name := range paths {
+		var data []byte
+		var err error
+		if name != "-" {
+			data, err = os.ReadFile(name)
+		} else if slices.Contains(paths[:i], name) {
+			err = errors.New("-config - can be given only once, because standard input can be read only once")
+		} else {
+			name = "standard input"
+			data, err = io.ReadAll(os.Stdin)
+		}
 		if err != nil {
 			return nil, err
 		}

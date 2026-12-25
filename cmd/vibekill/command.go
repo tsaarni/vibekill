@@ -79,7 +79,7 @@ func (f *files) Set(name string) error {
 
 func configFlag(fs *flag.FlagSet) *files {
 	var f files
-	fs.Var(&f, "config", "YAML `file` with checks and settings; can be repeated, and later files change the entries of earlier ones (default .vibekill.yaml at the repository root, if it exists)")
+	fs.Var(&f, "config", "YAML `file` with checks and settings, or - for standard input; can be repeated, and later files change the entries of earlier ones (default .vibekill.yaml at the repository root, if it exists)")
 	return &f
 }
 

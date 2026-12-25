@@ -91,6 +91,15 @@ Use `-config` to read another file instead of `.vibekill.yaml`. If you give seve
 vibekill check -config base.yaml -config strict.yaml
 ```
 
+Use `-config -` to read the settings from standard input. This tries a setting on top of the project's own, without a new file:
+
+```sh
+vibekill check -config .vibekill.yaml -config - <<'EOF'
+checks:
+  size/too-big: {file-lines: 300}
+EOF
+```
+
 ## Check selection
 
 Run only some checks with `-only`, or leave some out with `-skip`:
