@@ -33,8 +33,11 @@ type scope struct {
 }
 
 func newScope(configs files, langs string, sel selection, dirs []string) (scope, error) {
-	s := scope{dirs: roots(dirs), root: repoRoot(".")}
+	s := scope{root: repoRoot(".")}
 	var err error
+	if s.dirs, err = existing(dirs); err != nil {
+		return s, err
+	}
 	if s.cfg, err = load(configs, s.root); err != nil {
 		return s, err
 	}
@@ -137,13 +140,16 @@ func roots(args []string) []string {
 	return dirs
 }
 
-func exists(name string) error {
-	if _, err := os.Stat(name); errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("path %q matches no file or directory", name)
-	} else if err != nil {
-		return err
+func existing(args []string) ([]string, error) {
+	names := roots(args)
+	for _, name := range names {
+		if _, err := os.Stat(name); errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("path %q matches no file or directory", name)
+		} else if err != nil {
+			return nil, err
+		}
 	}
-	return nil
+	return names, nil
 }
 
 func repoRoot(dir string) string {

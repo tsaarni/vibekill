@@ -29,12 +29,12 @@ func runDeps(fs *flag.FlagSet, args []string) (bool, error) {
 	}
 	root, dir := repoRoot("."), "."
 	if len(dirs) == 1 {
-		arg := roots(dirs)[0]
-		if err := exists(arg); err != nil {
+		found, err := existing(dirs)
+		if err != nil {
 			return false, err
 		}
-		root = repoRoot(arg)
-		if dir, err = repoDir(arg, root); err != nil {
+		root = repoRoot(found[0])
+		if dir, err = repoDir(found[0], root); err != nil {
 			return false, err
 		}
 	}

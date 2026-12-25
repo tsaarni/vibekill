@@ -28,7 +28,11 @@ func runDecide(fs *flag.FlagSet, args []string) (bool, error) {
 	verbose := fs.Bool("v", false, "also list all code that was asked about, by score; with -dry-run, print the questions and the code")
 	dryRun := fs.Bool("dry-run", false, "print the number of requests and about what they cost, without sending them; this needs no API key")
 	langs := langFlag(fs)
-	dirs, err := parse(fs, args)
+	args, err := parse(fs, args)
+	if err != nil {
+		return false, err
+	}
+	dirs, err := existing(args)
 	if err != nil {
 		return false, err
 	}
@@ -55,8 +59,8 @@ func runDecide(fs *flag.FlagSet, args []string) (bool, error) {
 			return false, err
 		}
 	}
-	inRepo := func(file string) string { return inRepo(file, root) }
-	cases, skipped, err := decide.Cases(roots(dirs), selected, questions, inRepo, changed)
+	fromRoot := func(file string) string { return inRepo(file, root) }
+	cases, skipped, err := decide.Cases(dirs, selected, questions, fromRoot, changed)
 	if err != nil {
 		return false, err
 	}

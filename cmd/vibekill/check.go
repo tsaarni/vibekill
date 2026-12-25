@@ -23,14 +23,12 @@ func runCheck(fs *flag.FlagSet, args []string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	if _, err := existing(dirs[:min(1, len(dirs))]); err != nil && diff.set && diff.rev == "" {
+		return false, fmt.Errorf("%w; to compare with a revision, write -diff=%s", err, dirs[0])
+	}
 	s, err := newScope(*configs, *langs, *sel, dirs)
 	if err != nil {
 		return false, err
-	}
-	for _, dir := range s.dirs {
-		if err := exists(dir); err != nil && diff.set && diff.rev == "" {
-			return false, fmt.Errorf("%w; to compare with a revision, write -diff=%s", err, dir)
-		}
 	}
 	if *mark {
 		return true, s.mark()
