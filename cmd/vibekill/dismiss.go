@@ -74,6 +74,7 @@ func dismiss(r *vibekill.Result, level levels, where, reason, root string, d *di
 	if !ok || check == "" {
 		return fmt.Errorf("dismiss %s: want file:line:check", where)
 	}
+	file = onDisk(file)
 	if level(check, file) == "error" {
 		return fmt.Errorf("%s is an error here: fix it, or change the check's setting in the config", check)
 	}

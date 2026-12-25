@@ -158,9 +158,43 @@ func roots(args []string) []string {
 	}
 	dirs := make([]string, len(args))
 	for i, a := range args {
-		dirs[i] = cmp.Or(strings.TrimSuffix(strings.TrimSuffix(a, "..."), "/"), ".")
+		dirs[i] = onDisk(cmp.Or(strings.TrimSuffix(strings.TrimSuffix(a, "..."), "/"), "."))
 	}
 	return dirs
+}
+
+func onDisk(name string) string {
+	// macOS and Windows also find a file if its name is typed in other letter case.
+	// Git and the paths in the config need the name as it is on disk.
+	dir, base := filepath.Dir(name), filepath.Base(name)
+	if dir == name || base == "." || base == ".." {
+		return name
+	}
+	entries, _ := os.ReadDir(dir)
+	exact := func(e os.DirEntry) bool { return e.Name() == base }
+	if !slices.ContainsFunc(entries, exact) {
+		if i := slices.IndexFunc(entries, func(e os.DirEntry) bool { return strings.EqualFold(e.Name(), base) }); i >= 0 {
+			// On Linux, the other name is another file, and the typed one is missing.
+			if _, err := os.Lstat(name); err == nil {
+				base = entries[i].Name()
+			}
+		}
+	}
+	if real := filepath.Join(onDisk(dir), base); real != filepath.Clean(name) {
+		return real
+	}
+	return name
+}
+
+func useWorkDirOnDisk() {
+	typed, err := os.Getwd()
+	if err != nil {
+		return
+	}
+	if dir := onDisk(typed); dir != typed && os.Chdir(dir) == nil {
+		// Getwd and git take the name of the directory from here.
+		_ = os.Setenv("PWD", dir)
+	}
 }
 
 func existing(args []string) ([]string, error) {

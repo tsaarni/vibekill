@@ -32,6 +32,7 @@ func main() {
 		usage(os.Stderr)
 		os.Exit(2)
 	}
+	useWorkDirOnDisk()
 	ok, err := commands[i].run(commands[i].flags(), args[1:])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
