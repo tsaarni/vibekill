@@ -48,9 +48,8 @@ func brokenLinks(p *vibekill.Pass, root string) {
 				p.ReportAbout(l.Span, about, "%s is outside the repository: link to a file in it, or to a web address", l.Path)
 			case !names.exists(target, root):
 				advice := "fix the link or remove it"
-				if name := names.similar(target); name != "" {
-					dir := l.Path[:strings.LastIndex(strings.TrimRight(l.Path, "/"), "/")+1]
-					advice = "did you mean " + dir + name + "?"
+				if similar := names.similar(target, root); similar != "" && similar != target {
+					advice = "did you mean " + linkTo(similar, l.Path, here, root) + "?"
 				}
 				p.ReportAbout(l.Span, about, "%s does not exist: %s", l.Path, advice)
 			case l.Anchor != "" && docs.lacks(target, l.Anchor):
@@ -108,14 +107,34 @@ func (d dirNames) exists(path, root string) bool {
 	return true
 }
 
-func (d dirNames) similar(path string) string {
-	base := filepath.Base(path)
-	for _, name := range d.in(filepath.Dir(path)) {
-		if strings.EqualFold(name, base) || strings.TrimSuffix(name, filepath.Ext(name)) == base {
-			return name
+func (d dirNames) similar(path, root string) string {
+	if path == root || !within(root, path) {
+		return path
+	}
+	dir, base := d.similar(filepath.Dir(path), root), filepath.Base(path)
+	names := d.in(dir)
+	for _, same := range []func(name string) bool{
+		func(name string) bool { return name == base },
+		func(name string) bool { return strings.EqualFold(name, base) },
+		func(name string) bool { return strings.TrimSuffix(name, filepath.Ext(name)) == base },
+	} {
+		if i := slices.IndexFunc(names, same); i >= 0 {
+			return filepath.Join(dir, names[i])
 		}
 	}
 	return ""
+}
+
+func linkTo(target, written, document, root string) string {
+	if strings.HasPrefix(written, "/") {
+		return "/" + relative(root, target)
+	}
+	return relative(filepath.Dir(document), target)
+}
+
+func relative(dir, path string) string {
+	rel, _ := filepath.Rel(dir, path)
+	return filepath.ToSlash(rel)
 }
 
 func within(root, path string) bool {

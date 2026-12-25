@@ -60,7 +60,7 @@ func TestBrokenLinks(t *testing.T) {
 		"docs/use/a.md": `# Use
 [ok](../Setup.md#set-up) [ok](../../README.md#start-here) [ok](/docs/img) [ok](#use) [ok](main.go#L1)
 [ok](../../site/page.mdx#unknown) [ok](../gen.md#api) [ok](#)
-[missing](gone.md) [case](../setup.md) [ending](../Setup#set-up) [ending](/docs/Setup/)
+[missing](gone.md) [case](../setup.md) [ending](../Setup#set-up) [ending](/docs/Setup/) [case](/Docs/IMG/a.png)
 [heading](../Setup.md#price) [heading](#price) [heading](../gen.md#price)
 [empty]() [outside](../../../other/x.md)
 `,
@@ -70,6 +70,7 @@ func TestBrokenLinks(t *testing.T) {
 		"a.md: ../setup.md does not exist: did you mean ../Setup.md?",
 		"a.md: ../Setup does not exist: did you mean ../Setup.md?",
 		"a.md: /docs/Setup/ does not exist: did you mean /docs/Setup.md?",
+		"a.md: /Docs/IMG/a.png does not exist: did you mean /docs/img/a.png?",
 		"a.md: ../Setup.md has no heading for #price: fix the link",
 		"a.md: this file has no heading for #price: fix the link",
 		"a.md: ../gen.md has no heading for #price: fix the link",
