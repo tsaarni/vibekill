@@ -50,6 +50,24 @@ func (l stubLang) Parse(path string, src []byte, ctx *vibekill.ParseContext) (*v
 	}, nil
 }
 
+func filesRead(t *testing.T, dir string, roots ...string) []string {
+	t.Helper()
+	for i, r := range roots {
+		roots[i] = filepath.Join(dir, r)
+	}
+	var got []string
+	list := vibekill.Check{Name: "list", Run: func(p *vibekill.Pass) {
+		for _, f := range p.Files {
+			rel, _ := filepath.Rel(dir, f.Path)
+			got = append(got, filepath.ToSlash(rel))
+		}
+	}}
+	if _, err := vibekill.Run(roots, []vibekill.Language{stubLang{name: "x", ext: ".x"}}, []vibekill.Check{list}, nil); err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
 func TestRunIsolatesLanguages(t *testing.T) {
 	dir := t.TempDir()
 	for name, body := range map[string]string{
@@ -195,21 +213,29 @@ func TestRunReadsFilesOnce(t *testing.T) {
 		{[]string{"in/a.x"}, []string{"in/a.x"}},
 		{[]string{".", "in"}, []string{"in/b.x", "out/c.x"}},
 	} {
-		var roots, got []string
-		for _, r := range tt.roots {
-			roots = append(roots, filepath.Join(dir, r))
+		if got := filesRead(t, dir, tt.roots...); !slices.Equal(got, tt.want) {
+			t.Errorf("files from %v = %v, want %v", tt.roots, got, tt.want)
 		}
-		list := vibekill.Check{Name: "list", Run: func(p *vibekill.Pass) {
-			for _, f := range p.Files {
-				rel, _ := filepath.Rel(dir, f.Path)
-				got = append(got, filepath.ToSlash(rel))
-			}
-		}}
-		if _, err := vibekill.Run(roots, []vibekill.Language{stubLang{name: "x", ext: ".x"}}, []vibekill.Check{list}, nil); err != nil {
+	}
+}
+
+func TestRunSkipsWorktrees(t *testing.T) {
+	dir := t.TempDir()
+	for name, src := range map[string]string{
+		"a.x": "", "copy/a.x": "", "copy/.git": "gitdir: /src/app/.git/worktrees/copy\n",
+		"sub/b.x": "", "sub/.git": "gitdir: ../.git/worktrees/main/modules/sub\n", "worktrees/c.x": "",
+	} {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if !slices.Equal(got, tt.want) {
-			t.Errorf("files from %v = %v, want %v", tt.roots, got, tt.want)
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for root, want := range map[string][]string{".": {"a.x", "sub/b.x", "worktrees/c.x"}, "copy": {"copy/a.x"}} {
+		if got := filesRead(t, dir, root); !slices.Equal(got, want) {
+			t.Errorf("files from %s = %v, want %v", root, got, want)
 		}
 	}
 }
@@ -236,17 +262,7 @@ func TestRunSkipsIgnoredFiles(t *testing.T) {
 		".":       {"a.x", "out/d.x"},
 		"b.gen.x": {"b.gen.x"},
 	} {
-		var got []string
-		list := vibekill.Check{Name: "list", Run: func(p *vibekill.Pass) {
-			for _, f := range p.Files {
-				rel, _ := filepath.Rel(dir, f.Path)
-				got = append(got, filepath.ToSlash(rel))
-			}
-		}}
-		if _, err := vibekill.Run([]string{filepath.Join(dir, root)}, []vibekill.Language{stubLang{name: "x", ext: ".x"}}, []vibekill.Check{list}, nil); err != nil {
-			t.Fatal(err)
-		}
-		if !slices.Equal(got, want) {
+		if got := filesRead(t, dir, root); !slices.Equal(got, want) {
 			t.Errorf("files from %s = %v, want %v", root, got, want)
 		}
 	}

@@ -31,7 +31,7 @@ web/app.ts:6:5: hint: caught error is ignored: handle it or rethrow it (error/em
 
 After the findings, `vibekill` prints short instructions that tell the agent what to do with them.
 
-Files that git ignores are not checked, unless you name them in the command.
+Files that git ignores and other git worktrees are not checked, unless you name them in the command.
 
 To check only the lines you have changed since the last commit, use `-diff`:
 

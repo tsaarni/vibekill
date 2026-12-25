@@ -143,7 +143,7 @@ questions:
 
 - Write "At least one sentence in the section ..." if one sentence is enough for a hint. Otherwise the model judges the section as a whole and misses it.
 - Set `paths`. Without it, every section in the repository is a request, also those of changelogs and old versions. `-dry-run` shows how many there are.
-- Directories with a name that starts with a dot are read too, such as `.github` and `.claude`, but not `vendor`, `node_modules` and `worktrees`.
+- Directories with a name that starts with a dot are read too, such as `.github` and `.claude`, but not `vendor` and `node_modules`.
 - Text before the first heading is a section. A heading without text of its own is left out.
 - A file is left out if it starts with an HTML comment that says that it was generated.
 - In MDX, a heading right after a tag such as `<Note>`, without an empty line between them, does not start a section.

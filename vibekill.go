@@ -5,7 +5,6 @@ package vibekill
 
 import (
 	"cmp"
-	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -314,19 +313,38 @@ func RunFor(roots []string, langs []Language, checks []Check, dirChecks func(Lan
 	return r, nil
 }
 
-type sourceFile struct {
-	lang string
+type link struct {
+	lang Language
 	path string
 }
 
 func findFiles(roots []string, langs []Language) (map[string]map[string][]string, error) {
-	var files, links []sourceFile
+	byLang := map[string]map[string][]string{}
+	for _, l := range langs {
+		byLang[l.Name()] = map[string][]string{}
+	}
+	seen := map[string]bool{}
+	add := func(l Language, path, real string) {
+		if !seen[real] {
+			seen[real] = true
+			dir := filepath.Dir(path)
+			byLang[l.Name()][dir] = append(byLang[l.Name()][dir], path)
+		}
+	}
+	var links []link
 	for _, root := range roots {
+		realRoot, err := filepath.EvalSymlinks(root)
+		if err != nil {
+			return nil, err
+		}
+		if realRoot, err = filepath.Abs(realRoot); err != nil {
+			return nil, err
+		}
 		// inDir holds the languages that do not skip a directory or its parents.
 		// A root is never skipped, and it can also be a single file.
 		inDir := map[string][]Language{filepath.Clean(root): langs, filepath.Dir(root): langs}
 		ignored := gitIgnored(root)
-		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
 			}
@@ -347,19 +365,22 @@ func findFiles(roots []string, langs []Language) (map[string]map[string][]string
 						inDir[path] = append(inDir[path], l)
 					}
 				}
-				if len(inDir[path]) == 0 {
+				if len(inDir[path]) == 0 || isWorktree(path) {
 					return filepath.SkipDir
 				}
 				return nil
 			}
 			for _, l := range inDir[filepath.Dir(path)] {
 				if l.MatchFile(path) {
-					f := sourceFile{l.Name(), path}
 					if d.Type()&fs.ModeSymlink != 0 {
-						links = append(links, f)
-					} else {
-						files = append(files, f)
+						links = append(links, link{l, path})
+						break
 					}
+					rel, err := filepath.Rel(root, path)
+					if err != nil {
+						return err
+					}
+					add(l, path, filepath.Join(realRoot, rel))
 					break
 				}
 			}
@@ -369,34 +390,26 @@ func findFiles(roots []string, langs []Language) (map[string]map[string][]string
 			return nil, err
 		}
 	}
-
-	byLang := map[string]map[string][]string{}
-	for _, l := range langs {
-		byLang[l.Name()] = map[string][]string{}
-	}
-	// A symbolic link is left out if the file that it points to is read too.
-	for _, f := range distinct(append(files, links...)) {
-		dir := filepath.Dir(f.path)
-		byLang[f.lang][dir] = append(byLang[f.lang][dir], f.path)
+	// A link is left out if it points to nothing, or to a file that is read under
+	// its own path. A link to a file outside the roots is read.
+	for _, l := range links {
+		real, err := filepath.EvalSymlinks(l.path)
+		if err != nil {
+			continue
+		}
+		if real, err = filepath.Abs(real); err != nil {
+			return nil, err
+		}
+		add(l.lang, l.path, real)
 	}
 	return byLang, nil
 }
 
-func distinct(files []sourceFile) []sourceFile {
-	seen := map[string]bool{}
-	return slices.DeleteFunc(files, func(f sourceFile) bool {
-		real, err := filepath.EvalSymlinks(f.path)
-		if errors.Is(err, fs.ErrNotExist) {
-			// The link points to nothing.
-			return true
-		}
-		if err != nil {
-			return false
-		}
-		again := seen[real]
-		seen[real] = true
-		return again
-	})
+func isWorktree(dir string) bool {
+	// The file has a line such as "gitdir: /src/app/.git/worktrees/fix". In a
+	// submodule, it ends with modules/NAME.
+	data, err := os.ReadFile(filepath.Join(dir, ".git"))
+	return err == nil && filepath.Base(filepath.Dir(strings.TrimSpace(string(data)))) == "worktrees"
 }
 
 func gitIgnored(root string) map[string]bool {
