@@ -91,7 +91,7 @@ With `-diff`, these checks report only code that is over the limit and grew in t
 | `pattern/param-clump` | hint | The same group of parameters in many functions. Use a struct. |
 | `pattern/empty-args` | hint | A call that passes several `nil`, `null` or `undefined` arguments. |
 | `pattern/one-impl-interface` | hint | An interface that only one type implements. |
-| `pattern/empty-type-methods` | hint | A struct or class with methods and no fields. Use plain functions. |
+| `pattern/empty-type-methods` | hint | A struct or class with methods and no fields, unless another type inherits from it or embeds it. Use plain functions. |
 | `pattern/pass-through` | hint | A function that only calls another one with the same arguments. |
 | `pattern/getter` | hint | A Go method `GetX` that only returns the field `X`. Name it `X`. |
 | `pattern/literal-constructor` | hint | A Go function `newX` that only returns a struct literal. |

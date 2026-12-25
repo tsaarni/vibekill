@@ -85,3 +85,9 @@ func useLong() int { return longHelper() }
 
 // NewT is API: exported constructors are not reported.
 func NewT(name string) *T { return &T{name: name} }
+
+type helpers struct{}
+
+func (helpers) Trim() string { return "" }
+
+type opened struct{ *helpers }

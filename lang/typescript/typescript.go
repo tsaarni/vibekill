@@ -506,16 +506,15 @@ func (p *parser) extractClass(decl, outer *gotreesitter.Node, doc *vibekill.Comm
 	name := nameNode.Text(p.src)
 	exp := isExp(name)
 
-	var methods, impls, assigned []string
+	var methods, impls, bases, assigned []string
 	var fields []vibekill.Field
 	isPublic := func(member *gotreesitter.Node, name string) bool {
 		return exp && !strings.HasPrefix(name, "#") && !p.isPrivateMember(member)
 	}
-	hasSuperclass := false
 	if heritage := treesitter.FindChild(decl, p.lang, "class_heritage"); heritage != nil {
 		treesitter.Walk(heritage, func(n *gotreesitter.Node) bool {
 			if n.Type(p.lang) == "extends_clause" {
-				hasSuperclass = true
+				bases = append(bases, treesitter.PlainName(strings.TrimPrefix(n.Text(p.src), "extends")))
 				return false
 			}
 			if n.Type(p.lang) == "implements_clause" {
@@ -575,17 +574,17 @@ func (p *parser) extractClass(decl, outer *gotreesitter.Node, doc *vibekill.Comm
 	}
 
 	typ := &vibekill.Type{
-		Name:          name,
-		Kind:          "class",
-		Span:          treesitter.Span(p.path, outer),
-		NameSpan:      treesitter.Span(p.path, nameNode),
-		Doc:           doc,
-		Exported:      exp,
-		DeclIdents:    p.collectClassHeaderIdents(decl),
-		Fields:        fields,
-		Methods:       methods,
-		Implements:    impls,
-		HasSuperclass: hasSuperclass,
+		Name:       name,
+		Kind:       "class",
+		Span:       treesitter.Span(p.path, outer),
+		NameSpan:   treesitter.Span(p.path, nameNode),
+		Doc:        doc,
+		Exported:   exp,
+		DeclIdents: p.collectClassHeaderIdents(decl),
+		Fields:     fields,
+		Methods:    methods,
+		Implements: impls,
+		Bases:      bases,
 	}
 	exName := name
 	if isDefault {

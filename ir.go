@@ -263,8 +263,10 @@ type Type struct {
 	// Implements holds the interfaces that the declaration names. A Python class
 	// implements a protocol by its special methods, so it has those, such as
 	// __enter__.
-	Implements    []string
-	HasSuperclass bool
+	Implements []string
+	// Bases holds the names of the types that this one builds on, without their
+	// package or type arguments: superclasses, and embedded types in Go.
+	Bases []string
 }
 
 // Field is a variable declared in a struct or class, with what is written

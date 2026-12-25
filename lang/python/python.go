@@ -259,7 +259,9 @@ func (p *parser) extractClass(def, outer *gotreesitter.Node, enclosing *vibekill
 		typ.Name = enclosing.Name + "." + name
 	}
 	for _, base := range grammar.Named(p.field(def, "superclasses")) {
-		typ.HasSuperclass = typ.HasSuperclass || base.Text(p.src) != "object"
+		if text := base.Text(p.src); text != "object" && base.Type(pyLang) != "keyword_argument" {
+			typ.Bases = append(typ.Bases, treesitter.PlainName(text))
+		}
 	}
 	p.f.LocalKeys = append(p.f.LocalKeys, p.f.ModulePath+"."+typ.Name)
 

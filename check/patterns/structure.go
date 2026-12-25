@@ -131,11 +131,21 @@ func emptyTypeMethods(p *vibekill.Pass) {
 			}
 		}
 	}
+	// A type that others build on has to be a type. One that only a test
+	// extends, to replace a part of it, does not.
+	extended := map[string]bool{}
+	for _, f := range files {
+		for _, t := range f.Types {
+			for _, base := range t.Bases {
+				extended[base] = true
+			}
+		}
+	}
 	for _, dir := range slices.Sorted(maps.Keys(byDir)) {
 		methods, _ := typeMethodsAndImpls(byDir[dir])
 		for _, f := range byDir[dir] {
 			for _, t := range f.Types {
-				if isNamespace(t, methods[t.Name], ifaces) {
+				if !extended[t.Name[strings.LastIndex(t.Name, ".")+1:]] && isNamespace(t, methods[t.Name], ifaces) {
 					p.Report(t.NameSpan, "%s is an empty %s with methods: plain functions may do", t.Name, t.Kind)
 				}
 			}
@@ -151,7 +161,7 @@ func isNamespace(t *vibekill.Type, methods map[string]bool, ifaces [][]string) b
 	if t.Kind != "struct" && t.Kind != "class" || len(methods) == 0 {
 		return false
 	}
-	if len(t.Fields) > 0 || t.HasSuperclass || len(t.Implements) > 0 {
+	if len(t.Fields) > 0 || len(t.Bases) > 0 || len(t.Implements) > 0 {
 		return false
 	}
 	return !slices.ContainsFunc(ifaces, func(want []string) bool { return hasAll(methods, want) })

@@ -396,7 +396,10 @@ func (p *parser) extractTypeDecl(decl *gotreesitter.Node, outerName string, oute
 		kind = "type"
 	}
 
-	hasSuperclass := decl.ChildByFieldName("superclass", p.lang) != nil
+	var bases []string
+	if super := decl.ChildByFieldName("superclass", p.lang); super != nil {
+		bases = []string{treesitter.PlainName(strings.TrimPrefix(super.Text(p.src), "extends"))}
+	}
 	impls := p.extractSuperInterfaces(decl)
 	var fields []vibekill.Field
 	if t == "record_declaration" {
@@ -411,17 +414,17 @@ func (p *parser) extractTypeDecl(decl *gotreesitter.Node, outerName string, oute
 	}
 
 	typ := &vibekill.Type{
-		Name:          fullName,
-		Kind:          kind,
-		Span:          treesitter.Span(p.path, decl),
-		NameSpan:      treesitter.Span(p.path, nameNode),
-		Doc:           doc,
-		Exported:      exported,
-		DeclIdents:    p.collectTypeHeaderIdents(decl),
-		Fields:        fields,
-		Methods:       methods,
-		Implements:    impls,
-		HasSuperclass: hasSuperclass,
+		Name:       fullName,
+		Kind:       kind,
+		Span:       treesitter.Span(p.path, decl),
+		NameSpan:   treesitter.Span(p.path, nameNode),
+		Doc:        doc,
+		Exported:   exported,
+		DeclIdents: p.collectTypeHeaderIdents(decl),
+		Fields:     fields,
+		Methods:    methods,
+		Implements: impls,
+		Bases:      bases,
 	}
 	f := p.f
 	f.Types = append(f.Types, typ)

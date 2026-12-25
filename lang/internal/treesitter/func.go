@@ -6,6 +6,7 @@ package treesitter
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/odvcencio/gotreesitter"
 
@@ -93,4 +94,13 @@ func (g *Grammar) Comments(root *gotreesitter.Node, path string, src []byte, rea
 		return true
 	})
 	return vibekill.GroupComments(src, comments)
+}
+
+// PlainName returns the name of a type without its package and type arguments,
+// such as Base for shop.Base<T>.
+func PlainName(typ string) string {
+	if i := strings.IndexAny(typ, "<[("); i >= 0 {
+		typ = typ[:i]
+	}
+	return strings.TrimSpace(typ[strings.LastIndex(typ, ".")+1:])
 }

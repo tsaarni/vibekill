@@ -144,8 +144,8 @@ func TestPatternsGo(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	if r.Funcs != 20 {
-		t.Errorf("got %d functions, want 20", r.Funcs)
+	if r.Funcs != 21 {
+		t.Errorf("got %d functions, want 21", r.Funcs)
 	}
 }
 

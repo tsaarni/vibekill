@@ -103,3 +103,11 @@ export function start(): number {
 	init();
 	return 1 + longHelper();
 }
+
+export class Greeter {
+	greet(): string {
+		return "hello";
+	}
+}
+
+export class LoudGreeter extends app.Greeter<string> {}

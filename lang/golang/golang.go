@@ -276,12 +276,12 @@ func (p *parser) extractTypes(decl *gotreesitter.Node) {
 		kind := "type"
 		exported := p.public && isExported(name)
 		var fields []vibekill.Field
-		var methods []string
+		var methods, bases []string
 		if typeNode != nil {
 			switch typeNode.Type(p.lang) {
 			case "struct_type":
 				kind = "struct"
-				fields = p.structFields(typeNode, exported)
+				fields, bases = p.structFields(typeNode, exported)
 			case "interface_type":
 				kind = "interface"
 				methods = p.interfaceMethodNames(typeNode)
@@ -297,6 +297,7 @@ func (p *parser) extractTypes(decl *gotreesitter.Node) {
 			DeclIdents: goGrammar.Idents(n, p.src),
 			Fields:     fields,
 			Methods:    methods,
+			Bases:      bases,
 		}
 		p.f.Types = append(p.f.Types, typ)
 		if typ.Exported {
@@ -309,18 +310,15 @@ func (p *parser) extractTypes(decl *gotreesitter.Node) {
 	}
 }
 
-func (p *parser) structFields(st *gotreesitter.Node, typeExported bool) []vibekill.Field {
-	var out []vibekill.Field
+func (p *parser) structFields(st *gotreesitter.Node, typeExported bool) (fields []vibekill.Field, bases []string) {
 	treesitter.Walk(st, func(n *gotreesitter.Node) bool {
 		if n.Type(p.lang) != "field_declaration" {
 			return true
 		}
 		comments := p.fieldComments(n)
 		add := func(name string) {
-			// An embedded type can have a package and type arguments.
-			base, _, _ := strings.Cut(name, "[")
-			exported := typeExported && isExported(base[strings.LastIndex(base, ".")+1:])
-			out = append(out, vibekill.Field{Name: name, Exported: exported, Comments: comments})
+			exported := typeExported && isExported(treesitter.PlainName(name))
+			fields = append(fields, vibekill.Field{Name: name, Exported: exported, Comments: comments})
 		}
 		named := false
 		for i := 0; i < n.ChildCount(); i++ {
@@ -332,11 +330,12 @@ func (p *parser) structFields(st *gotreesitter.Node, typeExported bool) []vibeki
 		if !named {
 			if typ := n.ChildByFieldName("type", p.lang); typ != nil {
 				add(typ.Text(p.src))
+				bases = append(bases, treesitter.PlainName(typ.Text(p.src)))
 			}
 		}
 		return false
 	})
-	return out
+	return fields, bases
 }
 
 func (p *parser) interfaceMethodNames(it *gotreesitter.Node) []string {
