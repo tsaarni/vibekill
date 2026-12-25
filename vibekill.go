@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/tsaarni/vibekill/internal/git"
 )
 
 // Check inspects the files of one directory or of one language across the run.
@@ -181,8 +183,10 @@ func (r *Result) filter(changed *Changed) {
 }
 
 // Run walks each root and runs checks on every directory with files matching
-// langs, skipping hidden directories and generated files. A directory that one
-// language skips is still searched for files of the others. With changed, only findings on changed lines are kept.
+// langs, skipping hidden directories, generated files and files that git
+// ignores. An ignored root is still checked. A directory that one language
+// skips is still searched for files of the others. With changed, only findings
+// on changed lines are kept.
 func Run(roots []string, langs []Language, checks []Check, changed *Changed) (*Result, error) {
 	return RunFor(roots, langs, checks, func(Language, string) []Check { return checks }, changed)
 }
@@ -205,9 +209,16 @@ func RunFor(roots []string, langs []Language, checks []Check, dirChecks func(Lan
 		// inDir holds the languages that do not skip a directory or its parents.
 		// A root is never skipped, and it can also be a single file.
 		inDir := map[string][]Language{filepath.Clean(root): langs, filepath.Dir(root): langs}
+		ignored := gitIgnored(root)
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
+			}
+			if path != root && ignored[path] {
+				if d.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
 			}
 			if d.IsDir() {
 				if path == root {
@@ -326,6 +337,22 @@ func RunFor(roots []string, langs []Language, checks []Check, dirChecks func(Lan
 		return a.Pos == b.Pos && a.Check == b.Check && a.Msg == b.Msg && a.About == b.About
 	})
 	return r, nil
+}
+
+func gitIgnored(root string) map[string]bool {
+	// This fails outside a git repository and where root is a file or is itself
+	// ignored. Everything in root is then checked.
+	out, err := git.Run("-C", root, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
+	if err != nil {
+		return nil
+	}
+	ignored := map[string]bool{}
+	for _, name := range strings.Split(string(out), "\x00") {
+		if name != "" {
+			ignored[filepath.Join(root, name)] = true
+		}
+	}
+	return ignored
 }
 
 func dropReplaced(findings []Finding, checks []Check) []Finding {

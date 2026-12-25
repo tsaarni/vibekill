@@ -370,7 +370,7 @@ func (rs Rules) outermost(dir []string, n int) string {
 }
 
 func gitDirs(root string) ([]string, bool) {
-	out, err := git.Run("-C", root, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
+	out, err := git.Run("-C", root, "ls-files", "--cached", "--others", "-z")
 	if err != nil {
 		return nil, false
 	}

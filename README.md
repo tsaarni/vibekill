@@ -18,6 +18,8 @@ Check all code in the current directory:
 vibekill check -v
 ```
 
+Files that git ignores are left out, unless you name such a file or directory in the command.
+
 It prints one line for each problem, with the name of the check at the end:
 
 ```text

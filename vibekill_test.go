@@ -3,7 +3,9 @@ package vibekill_test
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -184,5 +186,45 @@ func TestRunSkipsUnparsableFiles(t *testing.T) {
 	}
 	if r.Funcs != 1 || len(r.Skipped) != 1 || !strings.Contains(r.Skipped[0].Error(), "b.x: syntax error") {
 		t.Errorf("Funcs = %d, Skipped = %v, want 1 function and b.x skipped", r.Funcs, r.Skipped)
+	}
+}
+
+// TestRunSkipsIgnoredFiles checks that files that git ignores are left out,
+// unless they are tracked or the run starts from them.
+func TestRunSkipsIgnoredFiles(t *testing.T) {
+	dir := t.TempDir()
+	for name, src := range map[string]string{
+		".gitignore": "out/\n*.gen.x\n", "a.x": "", "b.gen.x": "", "out/c.x": "", "out/d.x": "",
+	} {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, args := range [][]string{{"init", "-q"}, {"add", "-f", "out/d.x"}} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	for root, want := range map[string][]string{
+		".":       {"a.x", "out/d.x"},
+		"b.gen.x": {"b.gen.x"},
+	} {
+		var got []string
+		list := vibekill.Check{Name: "list", Run: func(p *vibekill.Pass) {
+			for _, f := range p.Files {
+				rel, _ := filepath.Rel(dir, f.Path)
+				got = append(got, filepath.ToSlash(rel))
+			}
+		}}
+		if _, err := vibekill.Run([]string{filepath.Join(dir, root)}, []vibekill.Language{stubLang{name: "x", ext: ".x"}}, []vibekill.Check{list}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("files from %s = %v, want %v", root, got, want)
+		}
 	}
 }
