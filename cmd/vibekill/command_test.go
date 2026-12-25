@@ -90,6 +90,8 @@ func TestSelection(t *testing.T) {
 		{selection{only: "z, a/x"}, "a/y"},
 		{selection{skip: "decide/z,a/y"}, "a/y decide/z"},
 		{selection{only: "a/x,a/y", skip: "a/y"}, "a/y decide/z"},
+		{selection{only: "a"}, "decide/z"},
+		{selection{only: "a", skip: "a/y"}, "a/y decide/z"},
 		{selection{only: "x"}, "-only: x is unknown or turned off"},
 		{selection{skip: "a/q"}, "-skip: a/q is unknown or turned off"},
 	}

@@ -102,14 +102,14 @@ func (d *diffFlag) Set(s string) error {
 	return nil
 }
 
-// selection holds the flags -only and -skip, which are lists of names
-// separated by commas. The zero value selects everything.
+// selection holds the flags -only and -skip, which are lists of names and
+// groups of names separated by commas. The zero value selects everything.
 type selection struct{ only, skip string }
 
 func selectionFlags(fs *flag.FlagSet, what string) *selection {
 	var s selection
-	fs.StringVar(&s.only, "only", "", "comma-separated `"+what+"` to run, without the others")
-	fs.StringVar(&s.skip, "skip", "", "comma-separated `"+what+"` to skip")
+	fs.StringVar(&s.only, "only", "", "comma-separated "+what+" to run, without the others")
+	fs.StringVar(&s.skip, "skip", "", "comma-separated "+what+" to skip")
 	return &s
 }
 
@@ -120,11 +120,16 @@ func (s selection) off(on []string) ([]string, error) {
 			if name = strings.TrimSpace(name); name == "" {
 				continue
 			}
-			i := slices.IndexFunc(on, func(n string) bool { return n == name || n == "decide/"+name })
-			if i < 0 {
+			found := false
+			for _, n := range on {
+				if n == name || n == "decide/"+name || strings.HasPrefix(n, name+"/") {
+					found = true
+					out = append(out, n)
+				}
+			}
+			if !found {
 				return nil, fmt.Errorf("%s: %s is unknown or turned off", option, name)
 			}
-			out = append(out, on[i])
 		}
 		return out, nil
 	}

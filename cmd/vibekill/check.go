@@ -17,7 +17,7 @@ func runCheck(fs *flag.FlagSet, args []string) (bool, error) {
 	fs.Var(&diff, "diff", "check only lines changed since the mark (see -mark), or since HEAD without one; -diff=REV checks the changes since the merge base of REV and HEAD, such as -diff=main for the branch")
 	verbose := fs.Bool("v", false, "also list hints without -diff")
 	mark := fs.Bool("mark", false, "record the working tree and its findings as the session start for -diff, and exit")
-	sel := selectionFlags(fs, "checks")
+	sel := selectionFlags(fs, "`checks` or groups, such as reuse,")
 	langs, configs := langFlag(fs), configFlag(fs)
 	dirs, err := parse(fs, args)
 	if err != nil {

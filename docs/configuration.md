@@ -97,6 +97,7 @@ Run only some checks with `-only`, or leave some out with `-skip`:
 
 ```sh
 vibekill check -v -only reuse/copied,size/too-big
+vibekill check -v -only reuse    # all checks of the group reuse
 ```
 
 ## Baseline
