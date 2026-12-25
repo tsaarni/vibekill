@@ -134,7 +134,8 @@ settings:
 #
 # overrides:
 #   - paths: ["**/testdata", examples]   # relative to the repository root; includes subdirectories
-#     langs: [go]                        # optional, as is paths
+#     skip-paths: [examples/shop]        # not these, also if paths has them
+#     langs: [go]                        # an override needs one of paths, skip-paths and langs
 #     checks:
 #       comment/missing: off
 #     settings:

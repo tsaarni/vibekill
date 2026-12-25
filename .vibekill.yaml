@@ -14,10 +14,10 @@ settings:
         check/*: [.]
         check/deps: [..., internal/git]
         # The questions are independent of the checks.
-        decide: [., internal/dirs]
+        decide: [., internal/paths]
         .: [internal/git]
         internal/git: []
-        internal/dirs: []
+        internal/paths: []
 
 # What vibekill decide asks about this repository.
 questions:

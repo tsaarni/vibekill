@@ -37,6 +37,10 @@ func TestOverrides(t *testing.T) {
 overrides:
   - paths: [net]
     checks: {comment/too-long: off}`, []string{"error/empty-catch:hint"}},
+		{"off outside a path", `
+overrides:
+  - skip-paths: [web]
+    checks: {comment/too-long: off, error/empty-catch: off}`, []string{"error/empty-catch:hint"}},
 		{"doublestar", `
 overrides:
   - paths: ["**/web"]
@@ -103,7 +107,7 @@ func TestOverrideErrors(t *testing.T) {
 	tests := []struct {
 		name, yaml, want string
 	}{
-		{"no paths or langs", "overrides:\n  - checks: {comment/missing: off}", "line 2: an override needs paths or langs"},
+		{"no paths or langs", "overrides:\n  - checks: {comment/missing: off}", "line 2: an override needs paths, skip-paths or langs"},
 		{"unknown lang", "overrides:\n  - langs: [cobol]", "line 2: unknown language"},
 		{"absolute path", "overrides:\n  - paths: [/src]", "not a slash-separated pattern"},
 		{"unknown field", "overrides:\n  - paths: [a]\n    chekcs: {comment/missing: off}", "line 3: field chekcs not found"},

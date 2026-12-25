@@ -31,12 +31,26 @@ overrides:
       comment/too-long: {words: 40}
 ```
 
-- `paths` are directories relative to the root of the repository. Their subdirectories are included. `**` matches any number of directories.
+- `paths` and `skip-paths` select [directories](#paths).
 - `langs` can be `go`, `typescript`, `java` and `python`. `typescript` includes JavaScript.
-- With both `paths` and `langs`, a file must match both.
+- A file must match all of `paths`, `skip-paths` and `langs` that the override has. It needs at least one of them.
 - If several overrides change the same entry for a file, the last one is used.
 
 These checks compare files across directories, so an override cannot change their settings: `reuse/copied-block`, `pattern/param-clump`, `pattern/empty-args` and `dependency/rule`.
+
+## Paths
+
+[Overrides](#overrides) and the [questions](decide.md) of `vibekill decide` select code in the same way:
+
+```yaml
+paths: [web, "**/testdata"]
+skip-paths: [web/legacy]
+```
+
+- `paths` selects directories. Without it, everything is selected.
+- `skip-paths` leaves out directories, even if `paths` includes them.
+- A path is relative to the root of the repository. Its subdirectories are included.
+- `*` matches a part of one name, and `**` matches any number of directories. YAML needs quotes around a path that starts with `*`.
 
 ## Agent prompt
 

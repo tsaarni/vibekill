@@ -27,7 +27,7 @@ import (
 	"github.com/tsaarni/vibekill/check/reuse"
 	"github.com/tsaarni/vibekill/check/size"
 	"github.com/tsaarni/vibekill/decide"
-	"github.com/tsaarni/vibekill/internal/dirs"
+	"github.com/tsaarni/vibekill/internal/paths"
 )
 
 //go:embed default.yaml
@@ -68,10 +68,9 @@ type depsConfig struct {
 }
 
 // override is one more overlay of checks and settings over the top level, for
-// the directories that match Paths and the languages in Langs. Without Paths,
-// all directories match.
+// the directories that the filter selects and the languages in Langs.
 type override struct {
-	Paths dirs.Patterns
+	paths.Filter
 	Langs []string
 	body  []byte
 }
@@ -84,10 +83,10 @@ type overlay struct {
 
 // overrideFields are the fields of an override in the config file.
 type overrideFields struct {
-	Paths    dirs.Patterns     `yaml:"paths"`
-	Langs    []string          `yaml:"langs"`
-	Checks   map[string]string `yaml:"checks"`
-	Settings settings          `yaml:"settings"`
+	paths.Filter `yaml:",inline"`
+	Langs        []string          `yaml:"langs"`
+	Checks       map[string]string `yaml:"checks"`
+	Settings     settings          `yaml:"settings"`
 }
 
 func (o *override) UnmarshalYAML(unmarshal func(any) error) error {
@@ -95,12 +94,15 @@ func (o *override) UnmarshalYAML(unmarshal func(any) error) error {
 	if err := unmarshal(&typed); err != nil {
 		return err
 	}
-	var raw struct{ Paths, Langs, Checks, Settings yaml.Node }
+	var raw struct {
+		Langs, Checks, Settings yaml.Node
+		Rest                    map[string]yaml.Node `yaml:",inline"`
+	}
 	if err := unmarshal(&raw); err != nil {
 		return err
 	}
-	if len(typed.Paths)+len(typed.Langs) == 0 {
-		return fmt.Errorf("line %d: an override needs paths or langs; settings for all files go at the top level", max(raw.Checks.Line, raw.Settings.Line))
+	if typed.IsZero() && len(typed.Langs) == 0 {
+		return fmt.Errorf("line %d: an override needs paths, skip-paths or langs; settings for all files go at the top level", max(raw.Checks.Line, raw.Settings.Line))
 	}
 	langs, err := selectLangs(allLangs(), strings.Join(typed.Langs, ","))
 	if err != nil {
@@ -109,7 +111,7 @@ func (o *override) UnmarshalYAML(unmarshal func(any) error) error {
 	if err := checkOverlay(&raw.Checks, &raw.Settings); err != nil {
 		return err
 	}
-	o.Paths = typed.Paths
+	o.Filter = typed.Filter
 	for _, l := range langs {
 		o.Langs = append(o.Langs, l.Name())
 	}
@@ -142,7 +144,7 @@ func checkOverlay(checks, settings *yaml.Node) error {
 }
 
 func (o override) matches(lang vibekill.Language, dir string) bool {
-	return slices.Contains(o.Langs, lang.Name()) && (len(o.Paths) == 0 || o.Paths.Match(dir))
+	return slices.Contains(o.Langs, lang.Name()) && o.Selects(dir)
 }
 
 func decodeOverlay(v any, data []byte) error {

@@ -100,7 +100,7 @@ func Cases(roots []string, langs []vibekill.Language, questions []Question, inRe
 		for _, f := range p.Files {
 			dir := inRepo(filepath.Dir(f.Path))
 			for _, q := range questions {
-				if !q.asksIn(dir) {
+				if !q.Selects(dir) {
 					continue
 				}
 				for _, s := range views[q.View].subjects(f) {

@@ -96,7 +96,7 @@ questions:
 | `paths` | Asks only about code in these directories. Optional. |
 | `skip-paths` | Asks nothing about code in these directories, even if `paths` includes them. Optional. |
 
-`paths` and `skip-paths` are written like the [`paths` of an override](configuration.md#overrides). For example, this asks about all code except `lang` and the test data:
+`paths` and `skip-paths` are written [as in overrides](configuration.md#paths). For example, this asks about all code except `lang` and the test data:
 
 ```yaml
     skip-paths: [lang, "**/testdata"]
