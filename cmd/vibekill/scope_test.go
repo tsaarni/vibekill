@@ -14,6 +14,7 @@ func TestSelectLangsAliases(t *testing.T) {
 		"javascript": "typescript",
 		"TypeScript": "typescript",
 		"java":       "java",
+		"py":         "python",
 		"Java":       "java",
 	} {
 		got, err := selectLangs(allLangs(), in)

@@ -1,6 +1,6 @@
 ---
 name: vibekill
-description: "Find structural problems and suggest refactorings that fix them, and write import rules that vibekill enforces (Go, TypeScript, JavaScript, Java)."
+description: "Find structural problems and suggest refactorings that fix them, and write import rules that vibekill enforces (Go, TypeScript, JavaScript, Java, Python)."
 ---
 
 # vibekill

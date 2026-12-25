@@ -15,6 +15,10 @@ import (
 func wrongName(p *vibekill.Pass) {
 	prefix := p.Lang.Caps().DocRequiresNamePrefix
 	for _, f := range p.Files {
+		// The comment of a test often starts with the name of what it tests.
+		if f.Test {
+			continue
+		}
 		// A doc can document several functions, such as the TypeScript
 		// declaration const a = () => 1, b = () => 2. Only the first one is
 		// checked for a stray doc.

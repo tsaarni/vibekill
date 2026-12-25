@@ -15,6 +15,7 @@ import (
 	"github.com/tsaarni/vibekill/internal/git"
 	"github.com/tsaarni/vibekill/lang/golang"
 	"github.com/tsaarni/vibekill/lang/java"
+	"github.com/tsaarni/vibekill/lang/python"
 	"github.com/tsaarni/vibekill/lang/typescript"
 )
 
@@ -86,7 +87,7 @@ func warnSkipped(skipped []error) {
 }
 
 func allLangs() []vibekill.Language {
-	return []vibekill.Language{golang.New(), typescript.New(), java.New()}
+	return []vibekill.Language{golang.New(), typescript.New(), java.New(), python.New()}
 }
 
 func selectLangs(available []vibekill.Language, filter string) ([]vibekill.Language, error) {

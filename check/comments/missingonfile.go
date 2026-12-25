@@ -15,7 +15,7 @@ var license = regexp.MustCompile(`(?i)copyright|spdx-license|licensed under`)
 
 func missingOnFile(p *vibekill.Pass) {
 	for _, f := range p.Files {
-		if f.Test || hasFileDoc(f) {
+		if f.Test || f.Span.Start == f.Span.End || hasFileDoc(f) {
 			continue
 		}
 		p.Report(f.Span, "file has no comment that says what it is about: add one at the top, with a blank line below it")

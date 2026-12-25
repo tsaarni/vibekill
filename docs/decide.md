@@ -115,6 +115,7 @@ To choose a cutoff, run `vibekill decide -v`. It lists all scores. Pick the scor
 | Go | `TestX` functions, but not `TestMain` |
 | TypeScript | Calls of `it` and `test`, also with `.only` or `.each` |
 | Java | Methods with `@Test`, `@ParameterizedTest` or `@RepeatedTest` |
+| Python | Functions and methods in test files with a name that starts with `test` |
 
 Comments inside functions and comments above types cannot be selected.
 

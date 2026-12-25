@@ -2,7 +2,7 @@
 
 `vibekill` is a linter for code written by coding agents. It finds copied functions, comments that repeat the code, functions that have grown too large, and other problems.
 
-It supports Go, TypeScript, JavaScript and Java.
+It supports Go, TypeScript, JavaScript, Java and Python.
 
 ## Quick start
 

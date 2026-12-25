@@ -14,6 +14,13 @@ TypeScript and JavaScript are checked together as one language. This includes co
 - files with Flow types, which are skipped with a warning
 - scripts in HTML files, and calls of `require` with a computed name
 
+In Python:
+
+- A docstring counts as the comment of its function, class or module. Without a docstring, a `#` comment above the function or class counts.
+- A name is exported if it and its class and module have no leading underscore. If the module lists its names in `__all__`, only those are exported.
+- Test files are `test_*.py`, `*_test.py`, `tests.py` and `conftest.py`.
+- An import is looked up in the repository from the directory above the package, and then from each directory above that one and its `src`. Changes to `sys.path` are not known, and type stubs (`.pyi`) are not read.
+
 The tables show the default levels. To change a level or a limit, see [Configuration](configuration.md).
 
 With `-diff`, a finding is shown only if one of its lines was changed.
@@ -34,7 +41,7 @@ With `-diff`, a finding is shown only if one of its lines was changed.
 
 **`comment/missing-on-file`**: if the file has only one type, a comment above that type is enough. License headers do not count.
 
-**`comment/missing`**: a small exported function needs no comment. In Go, exported types need one. Well-known methods such as `String` and `Close` do not.
+**`comment/missing`**: a small exported function needs no comment. In Go, exported types need one. Well-known methods such as `String` and `Close` do not, and neither do special methods such as `__init__` in Python.
 
 **`comment/not-allowed`**: list what may have no comment if it is not exported:
 
@@ -99,7 +106,7 @@ With `-diff`, these checks report only code that is over the limit and grew in t
 | `dependency/rule` | error | An import that your [import rules](import-rules.md) do not allow. |
 | `dependency/unlisted-dir` | hint | A directory that your import rules do not mention. |
 
-**`dependency/cycle`**: the finding names the import to remove and suggests how. With `-diff`, it reports only cycles that are new or have grown. Go does not allow cycles between packages, so this check is mostly for TypeScript, JavaScript and Java.
+**`dependency/cycle`**: the finding names the import to remove and suggests how. With `-diff`, it reports only cycles that are new or have grown. Go does not allow cycles between packages, so this check is mostly for the other languages.
 
 The other two checks do nothing until you write import rules.
 
@@ -115,7 +122,7 @@ This check runs only with `-diff`.
 
 | Check | Level | Reports |
 |---|---|---|
-| `error/empty-catch` | hint | An empty `catch` in TypeScript, JavaScript or Java. |
+| `error/empty-catch` | hint | An empty `catch` in TypeScript, JavaScript or Java, or an `except Exception` in Python that only has `pass`. |
 | `error/blank-err` | hint | An error that Go code ignores with `_ = err`. |
 | `error/log-and-return` | hint | An error that is logged and also returned or thrown again. It is then logged more than once. |
 | `error/failed-to` | hint | An error message that starts with "failed to". |
@@ -123,9 +130,11 @@ This check runs only with `-diff`.
 
 **`error/failed-to`**: errors are often wrapped several times, and the message becomes "failed to load: failed to open: failed to read". Write what the code was doing, such as "open config".
 
+**`error/empty-catch`**: in Python, `except KeyError: pass` is not reported, because it names the error that is expected.
+
 ## Suppressed linters and tests
 
 | Check | Level | Reports |
 |---|---|---|
-| `bypass/nolint` | hint | A comment or annotation that turns off a linter, such as `//nolint`, `eslint-disable`, `@ts-ignore` or `@SuppressWarnings`. |
-| `bypass/skip-test` | hint | A skipped test, such as `t.Skip`, `it.skip` or `@Disabled`. |
+| `bypass/nolint` | hint | A comment or annotation that turns off a linter, such as `//nolint`, `# noqa`, `eslint-disable`, `@ts-ignore` or `@SuppressWarnings`. |
+| `bypass/skip-test` | hint | A skipped test, such as `t.Skip`, `it.skip`, `@Disabled` or `@pytest.mark.skip`. |
