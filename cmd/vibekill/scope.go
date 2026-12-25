@@ -5,7 +5,9 @@ package main
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -133,6 +135,15 @@ func roots(args []string) []string {
 		dirs[i] = cmp.Or(strings.TrimSuffix(strings.TrimSuffix(a, "..."), "/"), ".")
 	}
 	return dirs
+}
+
+func exists(name string) error {
+	if _, err := os.Stat(name); errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("path %q matches no file or directory", name)
+	} else if err != nil {
+		return err
+	}
+	return nil
 }
 
 func repoRoot(dir string) string {

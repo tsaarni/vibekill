@@ -57,6 +57,10 @@ func TestCommands(t *testing.T) {
 		{"decide -dry-run -view file -ask S", `unknown view "file": use comment, function, test`},
 		{"decide -dry-run -view function", "-view and -ask go together, such as -view function -ask \"The function has a side effect that its name does not say.\""},
 		{"decide -dry-run -view function -ask S -config q.yaml", "-ask asks one question, so it does not go with -config, -only or -skip"},
+		{"check web log/log.ts", "yes"},
+		{"check web nope", `path "nope" matches no file or directory`},
+		{"check -diff nope", `path "nope" matches no file or directory; to compare with a revision, write -diff=nope`},
+		{"deps nope", `path "nope" matches no file or directory`},
 		{"config", "yes"},
 		{"config -checks", "yes"},
 	} {

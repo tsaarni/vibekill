@@ -5,6 +5,7 @@ package vibekill
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -212,6 +213,9 @@ func RunFor(roots []string, langs []Language, checks []Check, dirChecks func(Lan
 		inDir := map[string][]Language{filepath.Clean(root): langs, filepath.Dir(root): langs}
 		ignored := gitIgnored(root)
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if path == root && errors.Is(err, fs.ErrNotExist) {
+				return fmt.Errorf("path %q matches no file or directory", root)
+			}
 			if err != nil {
 				return err
 			}

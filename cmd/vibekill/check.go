@@ -28,7 +28,7 @@ func runCheck(fs *flag.FlagSet, args []string) (bool, error) {
 		return false, err
 	}
 	for _, dir := range s.dirs {
-		if _, err := os.Stat(dir); err != nil && diff.set && diff.rev == "" {
+		if err := exists(dir); err != nil && diff.set && diff.rev == "" {
 			return false, fmt.Errorf("%w; to compare with a revision, write -diff=%s", err, dir)
 		}
 	}
