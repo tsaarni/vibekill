@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"path/filepath"
 	"slices"
 
 	"go.yaml.in/yaml/v3"
@@ -34,6 +36,7 @@ func ask(w, warnings io.Writer, m decide.Model, questions []decide.Question, cas
 	if once {
 		label = fmt.Sprintf("score %v or more", likely)
 		found = printRanked(w, cases, verbose)
+		printMap(w, cases)
 	} else {
 		found = printHints(w, cases)
 		if verbose {
@@ -95,18 +98,39 @@ func printScores(w io.Writer, questions []decide.Question, cases []decide.Case) 
 // cutoff, lists the code.
 const likely = 0.5
 
+func isLikely(c decide.Case) bool { return !c.Refused && c.Score >= likely }
+
 func printRanked(w io.Writer, cases []decide.Case, verbose bool) int {
 	found := 0
 	for _, c := range byScore(cases) {
-		is := !c.Refused && c.Score >= likely
-		if is {
+		if isLikely(c) {
 			found++
 		}
-		if is || verbose {
+		if isLikely(c) || verbose {
 			fmt.Fprintf(w, "%s  %s: %s\n", score(c), c.Pos, c.Name)
 		}
 	}
 	return found
+}
+
+func printMap(w io.Writer, cases []decide.Case) {
+	marked, asked := map[string]int{}, map[string]int{}
+	for _, c := range cases {
+		dir := filepath.ToSlash(filepath.Dir(c.Pos.File))
+		asked[dir]++
+		if isLikely(c) {
+			marked[dir]++
+		}
+	}
+	if len(asked) < 2 {
+		return
+	}
+	rows := [][]string{{"directory", "marked", "asked"}}
+	for _, dir := range slices.Sorted(maps.Keys(asked)) {
+		rows = append(rows, []string{dir, fmt.Sprint(marked[dir]), fmt.Sprint(asked[dir])})
+	}
+	fmt.Fprintln(w)
+	printRows(w, rows)
 }
 
 func byScore(cases []decide.Case) []decide.Case {
@@ -132,8 +156,12 @@ func printToKeep(w io.Writer, q decide.Question) error {
 	fmt.Fprint(w, "\nTo keep the question, add a name, a message and a cutoff:\n\n")
 	enc := yaml.NewEncoder(w)
 	enc.SetIndent(2)
-	type fields struct{ View, Statement string }
-	if err := enc.Encode(map[string]map[string]fields{"questions": {"decide/NAME": {q.View, q.Statement}}}); err != nil {
+	type fields struct {
+		View, Statement string
+		TrueWhen        string `yaml:"true-when,omitempty"`
+		FalseWhen       string `yaml:"false-when,omitempty"`
+	}
+	if err := enc.Encode(map[string]map[string]fields{"questions": {"decide/NAME": {q.View, q.Statement, q.TrueWhen, q.FalseWhen}}}); err != nil {
 		return err
 	}
 	return enc.Close()

@@ -46,7 +46,11 @@ Read the functions with the highest scores. If none fits, describe it in other w
 vibekill decide -view function -ask "The function reads or writes files, starts another program or talks to the network."
 ```
 
-Count the functions by directory. A directory that should only calculate, but is in the list, is worth a question to the user.
+The table by directory shows how many functions are marked and how many were asked about. Compare each directory with its neighbours. If one of them differs, read its functions and find the reason. The same works for any sentence, such as "The function handles money."
+
+If the model marks the wrong functions, add `-true-when` and `-false-when` with a description of the code.
+
+If the project mostly follows a rule, such as "only `src/api` talks to the network", suggest the question for `.vibekill.yaml` with `skip-paths: [src/api]`. `vibekill decide -diff` then asks it about each change.
 
 ### What are the unwritten rules?
 

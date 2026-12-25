@@ -26,6 +26,9 @@ func TestAsk(t *testing.T) {
 	about := func(q decide.Question) []decide.Case {
 		return []decide.Case{newCase(q, 1, "low"), newCase(q, 2, "at"), newCase(q, 3, "high")}
 	}
+	hinted := decide.Question{View: "function", Statement: "S", FalseWhen: "F"}
+	inDirs := about(hinted)
+	inDirs[0].Pos.File, inDirs[1].Pos.File, inDirs[2].Pos.File = "web/a.go", "web/cart/a.go", "log/a.go"
 	scores := map[string]float64{"low": 0.3, "at": 0.696, "high": 0.9}
 	model := func(_ context.Context, q decide.Question, text string) (decide.Answer, error) {
 		p := scores[text]
@@ -68,6 +71,27 @@ decide/own: 3 places, cutoff 0.7
 		{"nothing selected", model, []decide.Question{own}, nil, false, "model: gemini-decision-2\nrequests: 0\nhints: 0\ninput tokens: 0\ncost: $0.0000" + price, "", ""},
 		{"once", model, []decide.Question{once}, about(once), false,
 			"0.90  a.go:3:1: high\n0.70  a.go:2:1: at\n\nmodel: gemini-decision-2\nrequests: 3\nscore 0.5 or more: 2\ninput tokens: 1200\ncost: $0.0001" + price + keep, "", ""},
+		{"once in several directories", model, []decide.Question{hinted}, inDirs, false, `0.90  log/a.go:3:1: high
+0.70  web/cart/a.go:2:1: at
+
+directory  marked  asked
+log             1      1
+web             0      1
+web/cart        1      1
+
+model: gemini-decision-2
+requests: 3
+score 0.5 or more: 2
+input tokens: 1200
+cost: $0.0001` + price + `
+To keep the question, add a name, a message and a cutoff:
+
+questions:
+  decide/NAME:
+    view: function
+    statement: S
+    false-when: F
+`, "", ""},
 		{"refused", fails(decide.ErrRefused), []decide.Question{other, own}, append(about(own), newCase(other, 2, "at")), true, `a.go:3:1: hint: fix it (decide/own)
 
 decide/other: 1 place, cutoff 0.7

@@ -60,13 +60,10 @@ func Questions(file map[string]Question) ([]Question, error) {
 	return out, nil
 }
 
-// Once returns a question that the user tries out from the command line,
-// without saving it in the config file. It returns an error if the statement
-// is empty or the kind of code to ask about, given by view, does not exist.
-func Once(view, statement string) (Question, error) {
-	q := Question{View: view, Statement: statement}
-	return q, q.validateStatement()
-}
+// ValidateOnce checks a question that the user tries out from the command line,
+// which has no name and no message. It returns an error if the statement is
+// empty or the view does not exist.
+func (q Question) ValidateOnce() error { return q.validateStatement() }
 
 func (q Question) validate() error {
 	rule, ok := strings.CutPrefix(q.Name, "decide/")

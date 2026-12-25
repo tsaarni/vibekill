@@ -73,7 +73,24 @@ vibekill decide -view function -ask "The function changes a value that its name 
 
 The model gives each function a score from 0 to 1. A high score means that the statement is probably true. `vibekill` lists the functions with a score of at least 0.5, with the highest first.
 
-It then prints the question as YAML. If the question was useful, copy it to `.vibekill.yaml` and add a name, a message and a cutoff.
+Then it counts them by directory. This shows where something happens in the project, and which directory differs from its neighbours:
+
+```text
+directory       marked  asked
+src/cart             0     41
+src/orders           6     52
+src/orders/pdf       5      9
+```
+
+If the model misunderstands the statement, describe the code that it should and should not mark:
+
+```sh
+vibekill decide -view function -ask "The function talks to the network." \
+  -true-when "It opens a connection or calls a client that does." \
+  -false-when "It only builds a URL or parses a response."
+```
+
+At the end, it prints the question as YAML. If the question was useful, copy it to `.vibekill.yaml` and add a name, a message and a cutoff.
 
 ## Question format
 
