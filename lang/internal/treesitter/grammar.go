@@ -11,6 +11,9 @@ import (
 type Grammar struct {
 	Lang         *gotreesitter.Language
 	CommentTypes map[string]bool
+	// IsStringComment, if set, tells the strings that are comments, such as
+	// Python docstrings.
+	IsStringComment func(n *gotreesitter.Node, lang *gotreesitter.Language) bool
 	// LabelTypes are the named block children that are not statements, such as
 	// case labels.
 	LabelTypes map[string]bool
@@ -21,6 +24,8 @@ type Grammar struct {
 	BlockTypes map[string]bool
 	// BranchTypes are the nodes that add a path to cyclomatic complexity.
 	BranchTypes map[string]bool
+	// BoolType is the node of a binary operator.
+	BoolType string
 	// BoolOps are the binary operators that add a path.
 	BoolOps map[string]bool
 	// IdentTypes are the nodes collected as identifiers.
@@ -33,6 +38,12 @@ type Grammar struct {
 	NestedTypes map[string]bool
 	// CaseTypes are the switch cases among BranchTypes.
 	CaseTypes map[string]bool
+	// ReturnTypes are the nodes that return the expression in them, such as a
+	// return statement or an arrow function.
+	ReturnTypes map[string]bool
+	// FlowTokens are the keywords and operators that branch, loop, return or
+	// join conditions.
+	FlowTokens map[string]bool
 	// StmtTypes are the statements described for repeats-code.
 	StmtTypes map[string]bool
 	// EmptyTypes are the literals for no value, such as nil or null.
@@ -54,9 +65,9 @@ func (g Grammar) WithLang(lang *gotreesitter.Language) *Grammar {
 	return &g
 }
 
-// IsComment reports whether t is a comment node type.
-func (g *Grammar) IsComment(t string) bool {
-	return g.CommentTypes[t]
+// IsComment reports whether n is a comment and not code.
+func (g *Grammar) IsComment(n *gotreesitter.Node) bool {
+	return g.CommentTypes[n.Type(g.Lang)] || g.IsStringComment != nil && g.IsStringComment(n, g.Lang)
 }
 
 // BlockStmts returns the statements of block without comments and labels.
@@ -67,7 +78,7 @@ func (g *Grammar) BlockStmts(block *gotreesitter.Node) []*gotreesitter.Node {
 		t := c.Type(g.Lang)
 		if g.FlattenType != "" && t == g.FlattenType {
 			out = append(out, g.BlockStmts(c)...)
-		} else if c.IsNamed() && !g.CommentTypes[t] && !g.LabelTypes[t] {
+		} else if c.IsNamed() && !g.IsComment(c) && !g.LabelTypes[t] {
 			out = append(out, c)
 		}
 	}
@@ -101,10 +112,8 @@ func (g *Grammar) complexity(body *gotreesitter.Node, src []byte, own bool) int 
 		}
 		if g.BranchTypes[t] && (g.SkipBranch == nil || !g.SkipBranch(n, g.Lang, src)) {
 			c++
-		} else if t == "binary_expression" {
-			if op := n.ChildByFieldName("operator", g.Lang); op != nil && g.BoolOps[op.Text(src)] {
-				c++
-			}
+		} else if g.isBool(n, src) {
+			c++
 		}
 		return true
 	})
@@ -112,7 +121,7 @@ func (g *Grammar) complexity(body *gotreesitter.Node, src []byte, own bool) int 
 }
 
 // Conditions returns the boolean expressions under body that join at least
-// three terms with && or ||, counting terms through parentheses. Returned
+// three terms with BoolOps, counting terms through parentheses. Returned
 // expressions are left out: the function already names them.
 func (g *Grammar) Conditions(body *gotreesitter.Node, path string, src []byte) []vibekill.Condition {
 	var out []vibekill.Condition
@@ -130,19 +139,15 @@ func (g *Grammar) Conditions(body *gotreesitter.Node, path string, src []byte) [
 
 func (g *Grammar) returned(n *gotreesitter.Node) bool {
 	for p := n.Parent(); p != nil; p = p.Parent() {
-		switch p.Type(g.Lang) {
-		case "parenthesized_expression", "expression_list":
-		case "return_statement", "arrow_function":
-			return true
-		default:
-			return false
+		if t := p.Type(g.Lang); t != "parenthesized_expression" && t != "expression_list" {
+			return g.ReturnTypes[t]
 		}
 	}
 	return false
 }
 
 func (g *Grammar) isBool(n *gotreesitter.Node, src []byte) bool {
-	if n.Type(g.Lang) != "binary_expression" {
+	if n.Type(g.Lang) != g.BoolType {
 		return false
 	}
 	op := n.ChildByFieldName("operator", g.Lang)
@@ -271,7 +276,7 @@ func (g *Grammar) Named(n *gotreesitter.Node) []*gotreesitter.Node {
 	}
 	var out []*gotreesitter.Node
 	for i := 0; i < n.ChildCount(); i++ {
-		if c := n.Child(i); c.IsNamed() && !g.CommentTypes[c.Type(g.Lang)] {
+		if c := n.Child(i); c.IsNamed() && !g.IsComment(c) {
 			out = append(out, c)
 		}
 	}

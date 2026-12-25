@@ -38,12 +38,34 @@ func (s Span) Contains(other Span) bool {
 	return other.Start.Offset >= s.Start.Offset && other.Start.Offset < s.End.Offset
 }
 
+// Cover returns the smallest span that holds both s and other, which are in the
+// same file.
+func (s Span) Cover(other Span) Span {
+	if other.Start.Offset < s.Start.Offset {
+		s.Start = other.Start
+	}
+	if other.End.Offset > s.End.Offset {
+		s.End = other.End
+	}
+	return s
+}
+
 // Comment is a single source comment token.
 type Comment struct {
-	Span        Span
-	Raw         string
-	Text        string
-	IsLine      bool
+	Span Span
+	// Text is the comment without its delimiters.
+	Text string
+	// Tags is the end of Text from the first tag on, such as @param in Java. It
+	// is empty for a comment without tags.
+	Tags string
+	// IsLine tells that the comment ends with its line, so that adjacent ones
+	// belong together.
+	IsLine bool
+	// IsDoc tells that the syntax marks the comment as documentation, as
+	// /** does in Java. Its text can have markup, such as headings. The Doc of
+	// a declaration can be any comment, also one without this syntax.
+	IsDoc bool
+	// IsDirective tells that the comment is for a tool and not for people.
 	IsDirective bool
 }
 
@@ -154,21 +176,30 @@ type Idiom struct {
 // Func is a normalized function or method declaration with precomputed facts.
 type Func struct {
 	Name string
+	// Unnamed tells that the code gives the function no name, as in the
+	// TypeScript export default () => 1. Name is then a word of the language.
+	Unnamed bool
+	// Entry tells that the language calls the function by its name, such as
+	// main in Go.
+	Entry bool
 	// DeclName is the declaration name, such as Dial or T.Get.
-	DeclName        string
-	Receiver        string
-	Span            Span
-	NameSpan        Span
-	SigSpan         Span
-	Doc             *CommentGroup
-	Exported        bool
-	Private         bool
-	SkipExportedDoc bool
-	HasBody         bool
-	IsMethod        bool
-	IsStatic        bool
-	Lines           int
-	Complexity      int
+	DeclName string
+	Receiver string
+	Span     Span
+	NameSpan Span
+	SigSpan  Span
+	Doc      *CommentGroup
+	Exported bool
+	Private  bool
+	// Required tells that something else decides the name and the parameters,
+	// such as the method that this one overrides, or the language for __eq__
+	// in Python.
+	Required   bool
+	HasBody    bool
+	IsMethod   bool
+	IsStatic   bool
+	Lines      int
+	Complexity int
 	// OwnComplexity is the complexity without nested functions and classes.
 	OwnComplexity int
 	StmtCount     int
@@ -196,19 +227,22 @@ type Func struct {
 	Conditions []Condition
 }
 
-// Condition is a boolean expression of at least three terms joined by && or ||.
+// Condition is a boolean expression of at least three terms joined by
+// logical operators.
 type Condition struct {
 	Span  Span
 	Terms int
 }
 
 // Token is a token of a function body. Ident marks names, which copies tend
-// to rename; string literals are all "$str".
+// to rename; string literals are all "$str". Flow marks the tokens that branch,
+// loop, return or join conditions.
 type Token struct {
 	Text   string
 	Line   int
 	Offset int
 	Ident  bool
+	Flow   bool
 }
 
 // Type is a normalized type, struct, interface, class or enum declaration.
@@ -224,8 +258,11 @@ type Type struct {
 	// comment/repeats-code.
 	DeclIdents []string
 	// Fields holds the fields of a struct or class.
-	Fields        []Field
-	Methods       []string
+	Fields  []Field
+	Methods []string
+	// Implements holds the interfaces that the declaration names. A Python class
+	// implements a protocol by its special methods, so it has those, such as
+	// __enter__.
 	Implements    []string
 	HasSuperclass bool
 }

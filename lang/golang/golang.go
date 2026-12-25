@@ -23,7 +23,7 @@ import (
 )
 
 // Language implements vibekill.Language for Go source files.
-type Language struct{}
+type Language struct{ treesitter.SlashComments }
 
 // New returns a Go language adapter.
 func New() Language { return Language{} }
@@ -125,7 +125,7 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 		Idents:     map[string]int{},
 	}
 	p := &parser{lang: goLang, path: filePath, src: src, f: f, imports: map[string]string{}}
-	p.f.Comments = goGrammar.Comments(root, p.path, p.src, isGoDirective, p.f.Idents)
+	p.f.Comments = goGrammar.Comments(root, p.path, p.src, readComment, p.f.Idents)
 	p.docFor = treesitter.DocIndex(src, f.Comments)
 	p.fieldComments = treesitter.FieldComments(src, f.Comments)
 
@@ -197,10 +197,12 @@ func (p *parser) collectFieldKeys(root *gotreesitter.Node) {
 
 // goDirective matches the standard form //tool:name, the older forms that have no
 // colon, markers such as // +optional for Kubernetes tools, and // #nosec.
-var goDirective = regexp.MustCompile(`^//([a-z0-9]+:[a-z0-9]|line |export |extern |nolint|lint:|\s*\+[a-zA-Z]|\s*#nosec\b)`)
+var goDirective = regexp.MustCompile(`^//([a-z0-9]+:[a-z0-9]|line |export |extern |\s*nolint\b|lint:|\s*\+[a-zA-Z]|\s*#nosec\b)`)
 
-func isGoDirective(raw string) bool {
-	return goDirective.MatchString(raw)
+func readComment(raw string) vibekill.Comment {
+	c := treesitter.SlashComment(raw)
+	c.IsDirective = goDirective.MatchString(raw)
+	return c
 }
 
 func isTest(fn *vibekill.Func) bool {

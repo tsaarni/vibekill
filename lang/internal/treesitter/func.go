@@ -5,6 +5,8 @@
 package treesitter
 
 import (
+	"slices"
+
 	"github.com/odvcencio/gotreesitter"
 
 	"github.com/tsaarni/vibekill"
@@ -60,10 +62,10 @@ func (g *Grammar) FillBody(fn *vibekill.Func, b Body) []*gotreesitter.Node {
 	fn.StmtCount = len(stmts)
 	fn.Complexity = g.Complexity(b.Node, b.Src)
 	fn.OwnComplexity = g.OwnComplexity(b.Node, b.Src)
-	fn.Tokens = tokens(b.Params, b.Node, g.Lang, b.Src, fn.Params)
-	fn.Code = code(b.Node, g.Lang, b.Src)
-	fn.Comments = BodyComments(b.Comments, Span(b.Path, b.Node))
-	MarkCodeLines(stmts, g.Lang, g.IsComment, fn.CodeLines)
+	fn.Tokens = g.tokens(b.Params, b.Node, b.Src, fn.Params)
+	fn.Code = g.code(b.Node, b.Src)
+	fn.Comments = slices.DeleteFunc(BodyComments(b.Comments, Span(b.Path, b.Node)), func(cg *vibekill.CommentGroup) bool { return cg == fn.Doc })
+	g.MarkCodeLines(stmts, fn.CodeLines)
 	fn.Calls = g.Calls(b.Node, b.Path, b.Src, b.Scope, b.Key)
 	fn.Conditions = g.Conditions(b.Node, b.Path, b.Src)
 	if block {
@@ -74,19 +76,18 @@ func (g *Grammar) FillBody(fn *vibekill.Func, b Body) []*gotreesitter.Node {
 }
 
 // Comments returns the comments under root, grouped, and counts the
-// identifiers outside them in idents. isDirective tells tool directives, such
-// as //go:build, from comments for people.
-func (g *Grammar) Comments(root *gotreesitter.Node, path string, src []byte, isDirective func(string) bool, idents map[string]int) []*vibekill.CommentGroup {
+// identifiers outside them in idents. read turns the source text of a comment
+// into its record, without the span.
+func (g *Grammar) Comments(root *gotreesitter.Node, path string, src []byte, read func(raw string) vibekill.Comment, idents map[string]int) []*vibekill.CommentGroup {
 	var comments []vibekill.Comment
 	Walk(root, func(n *gotreesitter.Node) bool {
-		t := n.Type(g.Lang)
-		if g.CommentTypes[t] {
-			raw := n.Text(src)
-			text, isLine := vibekill.StripCommentText(raw)
-			comments = append(comments, vibekill.Comment{Span: Span(path, n), Raw: raw, Text: text, IsLine: isLine, IsDirective: isDirective(raw)})
+		if g.IsComment(n) {
+			c := read(n.Text(src))
+			c.Span = Span(path, n)
+			comments = append(comments, c)
 			return false
 		}
-		if g.IdentTypes[t] {
+		if g.IdentTypes[n.Type(g.Lang)] {
 			idents[n.Text(src)]++
 		}
 		return true

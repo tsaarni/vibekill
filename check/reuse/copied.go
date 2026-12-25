@@ -23,7 +23,7 @@ func copied(p *vibekill.Pass) {
 			continue
 		}
 		for _, fn := range f.Funcs {
-			if fn.HasBody && len(fn.Tokens) >= minCopyTokens {
+			if fn.HasBody && !fn.Required && len(fn.Tokens) >= minCopyTokens {
 				fns = append(fns, fn)
 			}
 		}

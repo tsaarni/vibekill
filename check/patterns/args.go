@@ -27,7 +27,7 @@ func (c EmptyArgsConfig) emptyArgs(p *vibekill.Pass) {
 					continue
 				}
 				seen[call.Span] = true
-				p.ReportAbout(call.Span, vibekill.Ref{Name: calleeName(call.CalleeKey)}, "%s gets %d of %d arguments empty: give it an options struct, or split it",
+				p.ReportAbout(call.Span, vibekill.Ref{Name: calleeName(call.CalleeKey)}, "%s gets %d of %d arguments empty: put the optional ones in one parameter, or split it",
 					calleeName(call.CalleeKey), call.EmptyArgs, call.Args)
 			}
 		}

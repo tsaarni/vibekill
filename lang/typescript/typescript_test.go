@@ -265,7 +265,7 @@ func TestCommentsBadTS(t *testing.T) {
 		got = append(got, strings.TrimPrefix(f.String(), "testdata/comments/bad/"))
 	}
 	want := []string{
-		`bad.ts:1:1: file has no comment at the top that says what it is about: add one at the top of the file (comment/missing-on-file)`,
+		`bad.ts:1:1: file has no comment that says what it is about: add one at the top, with a blank line below it (comment/missing-on-file)`,
 		`bad.ts:6:1: dial has 7 comment lines for 8 code lines, max 2: comment only what the code cannot say (comment/too-many)`,
 		`bad.ts:7:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
 		`bad.ts:9:2: comment repeats the code on the next line: delete it (comment/repeats-code)`,
@@ -282,6 +282,7 @@ func TestCommentsBadTS(t *testing.T) {
 		`bad.ts:92:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
 		`bad.ts:94:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
 		`bad.ts:109:1: comment draws a separator line: let the code structure show the sections (comment/divider)`,
+		`config.ts:1:1: file has no comment that says what it is about: add one at the top, with a blank line below it (comment/missing-on-file)`,
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -324,6 +325,7 @@ func TestPatternsTS(t *testing.T) {
 		`app/app.ts:76:14: MathHelpers is an empty class with methods: plain functions may do (pattern/empty-type-methods)`,
 		`app/app.ts:93:2: caught error is ignored: handle it or rethrow it (error/empty-catch)`,
 		`app/app.ts:94:2: caught error is ignored: handle it or rethrow it (error/empty-catch)`,
+		`app/app.ts:98:10: init is short and called from one place only: inline it (pattern/single-use-func)`,
 		`utils.ts:1:1: module name utils says nothing about its contents: move each part to the module it belongs to (pattern/util-package)`,
 	}
 	if !slices.Equal(got, want) {

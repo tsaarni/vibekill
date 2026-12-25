@@ -86,7 +86,7 @@ func tests(f *vibekill.File) []Subject {
 
 func withDoc(doc *vibekill.CommentGroup, s vibekill.Span) vibekill.Span {
 	if hasText(doc) {
-		s.Start = doc.Span.Start
+		return s.Cover(doc.Span)
 	}
 	return s
 }

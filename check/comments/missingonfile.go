@@ -10,22 +10,15 @@ import (
 	"github.com/tsaarni/vibekill"
 )
 
-// notAbout matches header comments that do not say what a file is about:
-// licenses and tool directives.
-var notAbout = regexp.MustCompile(`(?i)copyright|spdx-license|licensed under|^\s*(go:|\+build|@ts-|eslint|prettier|nolint|<reference|@jsx|jshint)`)
+// license matches header comments that say nothing about the file.
+var license = regexp.MustCompile(`(?i)copyright|spdx-license|licensed under`)
 
 func missingOnFile(p *vibekill.Pass) {
 	for _, f := range p.Files {
 		if f.Test || hasFileDoc(f) {
 			continue
 		}
-		msg := "file has no comment at the top that says what it is about"
-		if p.Lang.Caps().HasPackageDoc && f.Doc == nil {
-			msg += ": add one above the package clause, with a blank line between them"
-		} else {
-			msg += ": add one at the top of the file"
-		}
-		p.Report(f.Span, "%s", msg)
+		p.Report(f.Span, "file has no comment that says what it is about: add one at the top, with a blank line below it")
 	}
 }
 
@@ -49,7 +42,7 @@ func hasFileDoc(f *vibekill.File) bool {
 }
 
 func about(cg *vibekill.CommentGroup) bool {
-	return !notAbout.MatchString(cg.Text) && len(strings.Fields(cg.Text)) >= 3
+	return !license.MatchString(cg.Text) && len(strings.Fields(cg.Text)) >= 3
 }
 
 func docOfDecl(f *vibekill.File, cg *vibekill.CommentGroup) bool {

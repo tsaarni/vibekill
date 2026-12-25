@@ -20,6 +20,7 @@ func (l synthLang) Name() string                   { return "synth" }
 func (l synthLang) Aliases() []string              { return nil }
 func (l synthLang) MatchFile(path string) bool     { return strings.HasSuffix(path, ".syn") }
 func (l synthLang) Compiled(string, []string) bool { return false }
+func (l synthLang) Generated([]byte) bool          { return false }
 func (l synthLang) SkipDir(string) bool            { return false }
 func (l synthLang) Caps() vibekill.Capabilities {
 	return l.caps
@@ -79,9 +80,9 @@ func TestParamClump(t *testing.T) {
 	}
 	got := run(patterns.Config{Clump: patterns.ClumpConfig{Params: 4, Funcs: 3}})
 	want := []string{
-		"a takes *File, *Lang, *Node, []byte like b and c: pass them as one struct",
-		"b takes *File, *Lang, *Node, []byte like a and c: pass them as one struct",
-		"c takes *File, *Lang, *Node, []byte like a and b: pass them as one struct",
+		"a takes *File, *Lang, *Node, []byte like b and c: pass them as one value",
+		"b takes *File, *Lang, *Node, []byte like a and c: pass them as one value",
+		"c takes *File, *Lang, *Node, []byte like a and b: pass them as one value",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -119,7 +120,7 @@ func TestEmptyArgs(t *testing.T) {
 			got = append(got, f.Msg)
 		}
 	}
-	want := []string{"record gets 2 of 6 arguments empty: give it an options struct, or split it"}
+	want := []string{"record gets 2 of 6 arguments empty: put the optional ones in one parameter, or split it"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}

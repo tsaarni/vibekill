@@ -25,7 +25,7 @@ func wrongName(p *vibekill.Pass) {
 			}
 			if fn.Exported && prefix {
 				docName(p, fn.Doc, fn.Name)
-			} else if !seen[fn.Doc] {
+			} else if !seen[fn.Doc] && !fn.Unnamed {
 				strayDoc(p, fn.Doc, fn.Name, fn.DeclIdents)
 			}
 			seen[fn.Doc] = true
@@ -58,7 +58,7 @@ var codeName = regexp.MustCompile(`^[a-z](\w*_\w+|[a-z0-9]+[A-Z]\w*[a-z]\w*)$`)
 
 func strayDoc(p *vibekill.Pass, doc *vibekill.CommentGroup, name string, declIdents []string) {
 	w := strings.Trim(firstWord(doc), "`.,;()")
-	if name == "default" || !codeName.MatchString(w) || slices.Contains(declIdents, w) || strings.HasSuffix(name, "_"+w) {
+	if !codeName.MatchString(w) || slices.Contains(declIdents, w) || strings.HasSuffix(name, "_"+w) {
 		return
 	}
 	p.Report(doc.Span, "doc comment of %s starts with %s: move it to %s, or rewrite it for %s", name, w, w, name)

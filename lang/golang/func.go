@@ -19,11 +19,14 @@ var goGrammar = &treesitter.Grammar{
 	BlockTypes:   treesitter.Set("block", "expression_case", "default_case", "type_case", "communication_case"),
 	BranchTypes:  treesitter.Set("if_statement", "for_statement", "expression_case", "type_case", "communication_case"),
 	CaseTypes:    treesitter.Set("expression_case", "type_case", "communication_case"),
+	BoolType:     "binary_expression",
 	BoolOps:      treesitter.Set("&&", "||"),
 	IdentTypes:   treesitter.Set("identifier", "type_identifier", "field_identifier", "package_identifier"),
 	OpaqueTypes:  treesitter.Set("func_literal"),
 	CallTypes:    treesitter.Set("call_expression"),
 	EmptyTypes:   treesitter.Set("nil"),
+	ReturnTypes:  treesitter.Set("return_statement"),
+	FlowTokens:   treesitter.Set("if", "else", "for", "switch", "case", "return", "&&", "||"),
 	StmtTypes: treesitter.Set("if_statement", "for_statement", "expression_switch_statement", "type_switch_statement",
 		"select_statement", "return_statement", "defer_statement", "go_statement",
 		"assignment_statement", "short_var_declaration", "inc_statement", "dec_statement",
@@ -57,6 +60,7 @@ func (p *parser) extractFunc(d *gotreesitter.Node) *vibekill.Func {
 	fn.Doc = p.docFor(d)
 	fn.Exported = p.public && isExported(name) && (!isMethod || isExported(recv))
 	fn.IsMethod = isMethod
+	fn.Entry = !isMethod && (name == "main" || name == "init")
 	fn.DeclIdents = p.funcSigIdents(d)
 	params := d.ChildByFieldName("parameters", p.lang)
 	fn.Params, fn.ParamTypes = p.paramsOf(params)
@@ -289,7 +293,7 @@ func (p *parser) stmtKinds(n *gotreesitter.Node) []string {
 	case "defer_statement":
 		return []string{"defer", "call"}
 	case "go_statement":
-		return []string{"go", "call"}
+		return []string{"start", "call"}
 	case "for_statement":
 		return []string{"loop"}
 	case "if_statement":

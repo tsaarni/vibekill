@@ -49,7 +49,7 @@ func singleUseFunc(p *vibekill.Pass) {
 			idents = f.Idents
 		}
 		for _, fn := range f.Funcs {
-			if fn.Exported || fn.Name == "main" || fn.Name == "init" || !fn.HasBody {
+			if fn.Exported || fn.Entry || !fn.HasBody {
 				continue
 			}
 			if fn.IsMethod && !(caps.SingleUsePrivateMethods && fn.Private) {
@@ -161,7 +161,7 @@ func literalConstructor(p *vibekill.Pass) {
 	for _, f := range code(p.Files) {
 		for _, fn := range f.Funcs {
 			if fn.ReturnsLiteral {
-				p.Report(fn.NameSpan, "%s only returns a struct literal: write the literal where it is used", fn.Name)
+				p.Report(fn.NameSpan, "%s only returns a literal: write the literal where it is used", fn.Name)
 			}
 		}
 	}

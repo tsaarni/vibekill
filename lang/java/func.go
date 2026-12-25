@@ -20,6 +20,7 @@ var javaGrammar = &treesitter.Grammar{
 	BranchTypes: treesitter.Set("if_statement", "for_statement", "enhanced_for_statement", "while_statement",
 		"do_statement", "catch_clause", "ternary_expression", "switch_block_statement_group", "switch_rule"),
 	CaseTypes: treesitter.Set("switch_block_statement_group", "switch_rule"),
+	BoolType:  "binary_expression",
 	BoolOps:   treesitter.Set("&&", "||"),
 	SkipBranch: func(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte) bool {
 		return (&parser{lang: lang, src: src}).isDefaultSwitchBranch(n)
@@ -28,6 +29,8 @@ var javaGrammar = &treesitter.Grammar{
 	OpaqueTypes: treesitter.Set("lambda_expression", "class_body"),
 	CallTypes:   treesitter.Set("method_invocation", "object_creation_expression", "method_reference"),
 	EmptyTypes:  treesitter.Set("null_literal"),
+	ReturnTypes: treesitter.Set("return_statement"),
+	FlowTokens:  treesitter.Set("if", "else", "for", "while", "switch", "case", "return", "catch", "&&", "||", "?"),
 	StmtTypes: treesitter.Set("if_statement", "for_statement", "enhanced_for_statement", "while_statement",
 		"do_statement", "switch_expression", "return_statement", "throw_statement",
 		"local_variable_declaration", "expression_statement"),
@@ -51,7 +54,7 @@ func (p *parser) extractMethod(d *gotreesitter.Node, typeName string, typeExport
 	fn.Doc = p.docFor(d)
 	fn.Exported = exported
 	fn.Private = isPrivate && !p.f.Test
-	fn.SkipExportedDoc = p.hasAnnotation(d, "Override")
+	fn.Required = p.hasAnnotation(d, "Override")
 	fn.IsMethod = true
 	fn.IsStatic = p.hasModifier(d, "static")
 	fn.DeclIdents = p.methodSigIdents(d, name, typeName)

@@ -25,15 +25,15 @@ func divider(p *vibekill.Pass) {
 func commentLines(cg *vibekill.CommentGroup) []string {
 	var lines []string
 	for _, c := range cg.List {
-		if text, ok := strings.CutPrefix(c.Raw, "//"); ok {
-			if !strings.HasPrefix(text, "\t") && !strings.HasPrefix(text, "  ") {
-				lines = append(lines, text)
-			}
+		// In documentation, a line of symbols underlines a heading.
+		if c.IsDoc {
 			continue
 		}
-		if len(c.Raw) >= 4 && strings.HasPrefix(c.Raw, "/*") && strings.HasSuffix(c.Raw, "*/") {
-			text := c.Raw[2 : len(c.Raw)-2]
-			lines = append(lines, strings.Split(text, "\n")...)
+		for _, line := range strings.Split(c.Text, "\n") {
+			// Indented text is an example, such as a table.
+			if !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "\t") {
+				lines = append(lines, line)
+			}
 		}
 	}
 	return lines

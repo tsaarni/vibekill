@@ -130,9 +130,8 @@ func (g *graph) addImports(dir string, f *vibekill.File) {
 			continue
 		}
 		if external {
-			key := slashPath(f, im.ModulePath)
-			targets, deps = []string{key}, g.externalImports
-			g.libraryOf[key] = cmp.Or(im.Library, im.ModulePath)
+			targets, deps = []string{im.ModulePath}, g.externalImports
+			g.libraryOf[im.ModulePath] = im.Library
 		}
 		for _, to := range targets {
 			if to == dir || seen[to] {
@@ -167,18 +166,8 @@ func (g *graph) resolve(f *vibekill.File, module, name string) []string {
 	return out
 }
 
-func slashPath(f *vibekill.File, module string) string {
-	if f.Lang == "java" {
-		return strings.ReplaceAll(module, ".", "/")
-	}
-	return module
-}
-
 func (g *graph) sites(from, to string) []site {
-	if sites, ok := g.internalImports[from][to]; ok {
-		return sites
-	}
-	return g.externalImports[from][to]
+	return g.internalImports[from][to]
 }
 
 func (g *graph) targets(dir string) []string {
@@ -284,7 +273,7 @@ func (g *graph) uses(from, to string) []use {
 	for _, s := range g.sites(from, to) {
 		inFile := map[string]bool{}
 		for _, ref := range s.file.UsedExports {
-			if ref.Name == "*" || inFile[ref.Name] || !g.in(s.file, ref, to) {
+			if ref.Name == "*" || inFile[ref.Name] || !slices.Contains(g.resolve(s.file, ref.ModulePath, ref.Name), to) {
 				continue
 			}
 			inFile[ref.Name] = true
@@ -298,11 +287,4 @@ func (g *graph) uses(from, to string) []use {
 		return cmp.Or(cmp.Compare(files[b.name], files[a.name]), strings.Compare(a.name, b.name))
 	})
 	return out
-}
-
-func (g *graph) in(f *vibekill.File, ref vibekill.ExportRef, to string) bool {
-	if len(g.dirsOf[ref.ModulePath]) == 0 {
-		return slashPath(f, ref.ModulePath) == to
-	}
-	return slices.Contains(g.resolve(f, ref.ModulePath, ref.Name), to)
 }

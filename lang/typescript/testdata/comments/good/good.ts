@@ -56,3 +56,6 @@ export interface Config {
 
 // See file:///etc/hosts for local names, SYS___SYSCTL and "=== RUN" lines.
 export const hosts = "/etc/hosts";
+
+//#-----
+export const marker = 1;

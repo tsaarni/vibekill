@@ -282,7 +282,7 @@ func RunFor(roots []string, langs []Language, checks []Check, dirChecks func(Lan
 				if err != nil {
 					return nil, err
 				}
-				if IsGenerated(src) {
+				if lang.Generated(src) {
 					continue
 				}
 				file, err := lang.Parse(path, src, ctx)
@@ -388,7 +388,7 @@ func loadBaseFiles(lang Language, ctx *ParseContext, changed *Changed, dir strin
 	var base []*File
 	for _, name := range slices.Sorted(maps.Keys(srcs)) {
 		src := srcs[name]
-		if IsGenerated(src) {
+		if lang.Generated(src) {
 			continue
 		}
 		path := filepath.Join(dir, name)

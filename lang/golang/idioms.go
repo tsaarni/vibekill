@@ -15,7 +15,8 @@ import (
 
 func (p *parser) collectIdioms(root *gotreesitter.Node) {
 	treesitter.Silenced(p.f, func(c vibekill.Comment) bool {
-		return strings.HasPrefix(c.Raw, "//nolint") || strings.HasPrefix(c.Raw, "//lint:ignore")
+		raw := string(p.src[c.Span.Start.Offset:c.Span.End.Offset])
+		return strings.HasPrefix(raw, "//nolint") || strings.HasPrefix(raw, "//lint:ignore")
 	})
 
 	treesitter.Walk(root, func(n *gotreesitter.Node) bool {

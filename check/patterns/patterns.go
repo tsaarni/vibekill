@@ -14,7 +14,8 @@ type Config struct {
 	Condition ConditionConfig `yaml:"pattern/long-condition"`
 }
 
-// ConditionConfig holds the max terms joined by && or || in one expression.
+// ConditionConfig holds the max terms joined by logical operators in one
+// expression.
 type ConditionConfig struct {
 	Terms int `yaml:"terms"`
 }
@@ -48,9 +49,9 @@ func Checks(cfg Config) []vibekill.Check {
 		{Name: "pattern/single-use-func", Doc: "short unexported function called from one place only, which could be inlined", Run: singleUseFunc},
 		{Name: "pattern/one-impl-interface", Doc: "interface with one implementation", Repo: true, Run: oneImplInterface},
 		{Name: "pattern/empty-type-methods", Doc: "empty struct or class with methods, used as a namespace", Repo: true, Run: emptyTypeMethods},
-		{Name: "pattern/long-condition", Doc: "boolean expression joining many terms with && or ||, which a named function would explain", Run: cfg.Condition.longCondition},
-		{Name: "pattern/literal-constructor", Doc: "unexported newX function that only returns a struct literal", Run: literalConstructor},
-		{Name: "pattern/param-clump", Doc: "functions that share a group of parameter types, which belong in one struct", Repo: true, Run: cfg.Clump.paramClump},
+		{Name: "pattern/long-condition", Doc: "boolean expression joining many terms, which a named function would explain", Run: cfg.Condition.longCondition},
+		{Name: "pattern/literal-constructor", Doc: "unexported newX function that only returns a literal", Run: literalConstructor},
+		{Name: "pattern/param-clump", Doc: "functions that share a group of parameter types, which belong in one type", Repo: true, Run: cfg.Clump.paramClump},
 		{Name: "pattern/empty-args", Doc: "call passes several nil, null or undefined arguments to a long parameter list", Repo: true, Run: cfg.EmptyArgs.emptyArgs},
 		{Name: "pattern/util-package", Doc: "package or module named util, helper, common, misc or similar", Run: utilPackage},
 		{Name: "error/log-and-return", Doc: "error is logged and also returned or rethrown, so it gets reported twice", Run: idiom(vibekill.LoggedAndPassedOn, "error is both logged and passed on: pass it on, and log it only where it is handled")},

@@ -46,7 +46,7 @@ var docStopWords = map[string]bool{
 var stmtWords = map[string][]string{
 	"return": {"return", "returns"},
 	"defer":  {"defer", "defers"},
-	"go":     {"start", "starts", "goroutine", "spawn", "launch"},
+	"start":  {"start", "starts", "goroutine", "spawn", "launch"},
 	"loop":   {"loop", "loops", "iterate", "iterates", "each", "over", "every", "all"},
 	"if":     {"check", "checks", "if", "whether"},
 	"assign": {"set", "sets", "assign", "store", "save"},

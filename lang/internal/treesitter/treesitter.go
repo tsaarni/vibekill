@@ -160,10 +160,10 @@ func BodyComments(all []*vibekill.CommentGroup, bodySpan vibekill.Span) []*vibek
 // MarkCodeLines adds to lines the numbers of the lines that have code and not
 // only comments. The checks use them to compare the amount of comments with
 // the amount of code.
-func MarkCodeLines(nodes []*gotreesitter.Node, lang *gotreesitter.Language, isComment func(string) bool, lines map[int]bool) {
+func (g *Grammar) MarkCodeLines(nodes []*gotreesitter.Node, lines map[int]bool) {
 	for _, root := range nodes {
 		Walk(root, func(n *gotreesitter.Node) bool {
-			if isComment(n.Type(lang)) {
+			if g.IsComment(n) {
 				return false
 			}
 			lines[int(n.StartPoint().Row)+1] = true
@@ -206,14 +206,14 @@ func (s *Scope) Has(name string) bool {
 	return false
 }
 
-func tokens(params, body *gotreesitter.Node, lang *gotreesitter.Language, src []byte, paramNames []string) []string {
+func (g *Grammar) tokens(params, body *gotreesitter.Node, src []byte, paramNames []string) []string {
 	pos := map[string]string{}
 	for i, name := range paramNames {
 		pos[name] = fmt.Sprintf("$%d", i)
 	}
 	var out []string
 	visit := func(n *gotreesitter.Node) bool {
-		if strings.Contains(n.Type(lang), "comment") {
+		if g.IsComment(n) {
 			return false
 		}
 		if n.ChildCount() > 0 {
@@ -233,12 +233,12 @@ func tokens(params, body *gotreesitter.Node, lang *gotreesitter.Language, src []
 	return out
 }
 
-func code(body *gotreesitter.Node, lang *gotreesitter.Language, src []byte) []vibekill.Token {
+func (g *Grammar) code(body *gotreesitter.Node, src []byte) []vibekill.Token {
 	var out []vibekill.Token
 	Walk(body, func(n *gotreesitter.Node) bool {
-		typ := n.Type(lang)
+		typ := n.Type(g.Lang)
 		switch {
-		case strings.Contains(typ, "comment"):
+		case g.IsComment(n):
 			return false
 		case strings.Contains(typ, "string") && n.IsNamed():
 			out = append(out, vibekill.Token{Text: "$str", Line: int(n.StartPoint().Row) + 1, Offset: int(n.StartByte())})
@@ -247,7 +247,7 @@ func code(body *gotreesitter.Node, lang *gotreesitter.Language, src []byte) []vi
 			return true
 		}
 		if text := n.Text(src); text != "" {
-			out = append(out, vibekill.Token{Text: text, Line: int(n.StartPoint().Row) + 1, Offset: int(n.StartByte()), Ident: strings.Contains(typ, "identifier")})
+			out = append(out, vibekill.Token{Text: text, Line: int(n.StartPoint().Row) + 1, Offset: int(n.StartByte()), Ident: strings.Contains(typ, "identifier"), Flow: g.FlowTokens[text]})
 		}
 		return false
 	})

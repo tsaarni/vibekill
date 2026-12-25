@@ -118,3 +118,7 @@ func diagram() {
 	//  | a  |
 	//  +----+
 }
+
+//###
+
+var hashes = 0

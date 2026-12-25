@@ -88,7 +88,7 @@ func (c ClumpConfig) paramClump(p *vibekill.Pass) {
 		if len(others) > 2 {
 			like = fmt.Sprintf("%s, %s and %d more", others[0], others[1], len(others)-2)
 		}
-		p.ReportAbout(fns[i].fn.NameSpan, vibekill.Ref{Name: strings.Join(cl.types, ", ")}, "%s takes %s like %s: pass them as one struct",
+		p.ReportAbout(fns[i].fn.NameSpan, vibekill.Ref{Name: strings.Join(cl.types, ", ")}, "%s takes %s like %s: pass them as one value",
 			fns[i].fn.DeclName, strings.Join(cl.types, ", "), like)
 	}
 }

@@ -20,6 +20,7 @@ func (l synthLang) Name() string                   { return "synth" }
 func (l synthLang) Aliases() []string              { return nil }
 func (l synthLang) MatchFile(path string) bool     { return strings.HasSuffix(path, ".syn") }
 func (l synthLang) Compiled(string, []string) bool { return false }
+func (l synthLang) Generated([]byte) bool          { return false }
 func (l synthLang) SkipDir(string) bool            { return false }
 func (l synthLang) Caps() vibekill.Capabilities {
 	return l.caps
@@ -61,11 +62,12 @@ func TestCommentLengthRecurs(t *testing.T) {
 	file := func(longs, shorts int) *vibekill.File {
 		fn := &vibekill.Func{Name: "f"}
 		for i := range longs + shorts {
-			text := "short"
+			// The words after the first tag do not count.
+			text := "short @tag"
 			if i < longs {
-				text = long
+				text = long + "@tag"
 			}
-			fn.Comments = append(fn.Comments, &vibekill.CommentGroup{Span: span("x", 10*i+1, 10*i+1), Text: text})
+			fn.Comments = append(fn.Comments, &vibekill.CommentGroup{Span: span("x", 10*i+1, 10*i+1), Text: text, List: []vibekill.Comment{{Text: text, Tags: "@tag"}}})
 		}
 		return &vibekill.File{Funcs: []*vibekill.Func{fn}, Comments: fn.Comments}
 	}
@@ -109,6 +111,8 @@ func TestStrayDoc(t *testing.T) {
 			fn(2, "addFunc", "addFunc adds fn to the file."),
 			fn(3, "send", "maxRetries is how often send tries again.", "req", "maxRetries"),
 			fn(7, "dial", "iOS and gRPC clients dial here."),
+			fn(8, "default", "maxRetries is how often it tries."),
+			{Name: "default", Unnamed: true, Complexity: 1, Doc: doc(9, "maxRetries is how often it tries.")},
 		},
 		Types: []*vibekill.Type{
 			{Name: "importIndex", DeclIdents: []string{"importIndex"}, Doc: doc(20, "The collectComments method collects all comments.")},
@@ -127,6 +131,7 @@ func TestStrayDoc(t *testing.T) {
 	}
 	want := []string{
 		"comment/wrong-name:doc comment of addFunc starts with collectComments: move it to collectComments, or rewrite it for addFunc",
+		"comment/wrong-name:doc comment of default starts with maxRetries: move it to maxRetries, or rewrite it for default",
 		"comment/wrong-name:doc comment of importIndex starts with collectComments: move it to collectComments, or rewrite it for importIndex",
 	}
 	if !slices.Equal(got, want) {

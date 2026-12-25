@@ -94,3 +94,12 @@ export function fetchQuietly(p: Promise<string>): void {
 	p.catch(() => null);
 	p.catch(() => "fallback");
 }
+
+function init(): void {
+	console.log("ready");
+}
+
+export function start(): number {
+	init();
+	return 1 + longHelper();
+}

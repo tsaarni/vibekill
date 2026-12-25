@@ -103,14 +103,10 @@ func report(p *vibekill.Pass, fn *vibekill.Func, fns []*vibekill.Func, rs []*reg
 		other.Name, shortPath(other.Span.Start.File), more)
 }
 
-// flow holds the tokens that branch, loop or return in the languages.
-var flow = map[string]bool{"if": true, "else": true, "for": true, "while": true, "switch": true,
-	"case": true, "return": true, "catch": true, "=>": true, "&&": true, "||": true, "?": true}
-
 func logic(code []vibekill.Token) bool {
 	n := 0
 	for _, t := range code {
-		if flow[t.Text] {
+		if t.Flow {
 			n++
 		}
 	}

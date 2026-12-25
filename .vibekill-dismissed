@@ -6,3 +6,5 @@ reuse/similar-func	cmd/vibekill/dismiss.go	loadDismissals	cmd/vibekill/config.go
 bypass/skip-test	check/reuse/recall_test.go	BenchmarkRecall		opt-in measurement on an external corpus; it runs when VIBEKILL_CORPUS names the corpus directories
 reuse/similar-func	lang/golang/golang.go	Language.Parse	lang/typescript/typescript.go:Language.Parse	the steps are the same, but each looks for the declarations of its own language
 reuse/similar-func	lang/typescript/typescript.go	Language.Parse	lang/golang/golang.go:Language.Parse	the steps are the same, but each looks for the declarations of its own language
+reuse/copied-func	lang/golang/golang.go	readComment	lang/java/java.go:readComment	same steps, but each language has its own directives
+reuse/copied-func	lang/java/java.go	readComment	lang/golang/golang.go:readComment	same steps, but each language has its own directives

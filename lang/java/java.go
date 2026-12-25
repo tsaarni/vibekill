@@ -19,7 +19,7 @@ import (
 var javaLang = javagrammar.Language()
 
 // Language implements vibekill.Language for Java source files.
-type Language struct{}
+type Language struct{ treesitter.SlashComments }
 
 // New returns a Java language adapter.
 func New() Language { return Language{} }
@@ -118,7 +118,7 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 	p.f = f
 	p.public = !f.Test
 
-	p.f.Comments = javaGrammar.Comments(root, p.path, p.src, isJavaDirective, p.f.Idents)
+	p.f.Comments = javaGrammar.Comments(root, p.path, p.src, readComment, p.f.Idents)
 	p.docFor = treesitter.DocIndex(src, f.Comments)
 	p.fieldComments = treesitter.FieldComments(src, f.Comments)
 
@@ -177,8 +177,13 @@ func isTestFile(p string) bool {
 	return false
 }
 
-func isJavaDirective(raw string) bool {
-	text, _ := vibekill.StripCommentText(raw)
+func readComment(raw string) vibekill.Comment {
+	c := treesitter.SlashComment(raw)
+	c.IsDirective = isDirective(c.Text)
+	return c
+}
+
+func isDirective(text string) bool {
 	lower := strings.ToLower(strings.TrimSpace(text))
 	for _, prefix := range []string{
 		"checkstyle:", "nopmd", "nosonar", "noinspection", "@formatter:", "formatter:",

@@ -26,7 +26,7 @@ var (
 
 // Language implements vibekill.Language for TypeScript and JavaScript files.
 // They are one language here, because they import each other.
-type Language struct{}
+type Language struct{ treesitter.SlashComments }
 
 // New returns a TypeScript language adapter.
 func New() Language { return Language{} }
@@ -128,7 +128,7 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 		},
 		exportedNames: map[string]vibekill.Span{},
 	}
-	p.f.Comments = p.g.Comments(root, p.path, p.src, p.isDirective, p.f.Idents)
+	p.f.Comments = p.g.Comments(root, p.path, p.src, p.readComment, p.f.Idents)
 	p.docFor = treesitter.DocIndex(src, f.Comments)
 	p.fieldComments = treesitter.FieldComments(src, f.Comments)
 
@@ -228,21 +228,35 @@ func moduleStem(p string) string {
 // such as @param {string} name.
 var typesOnly = regexp.MustCompile(`^(@\w+\s*\{.*\}[ \t]*\S*\s*)+$`)
 
-func (p *parser) isDirective(raw string) bool {
-	text, _ := vibekill.StripCommentText(raw)
+// eslintConfig matches a comment that sets rules or globals of a linter for its
+// file, such as eslint eqeqeq: "error".
+var eslintConfig = regexp.MustCompile(`^((eslint|globals?|exported) [\w@/-]+\s*[:,]|eslint-env )`)
+
+func (p *parser) readComment(raw string) vibekill.Comment {
+	c := treesitter.SlashComment(raw)
+	c.IsDirective = isDirective(c.Text, isJS(p.path))
+	return c
+}
+
+func isDirective(text string, js bool) bool {
 	trimmed := strings.TrimSpace(text)
+	if eslintConfig.MatchString(trimmed) {
+		return true
+	}
 	if trimmed == "@internal" {
 		return true
 	}
 	// These comments are the type declarations of JavaScript. In TypeScript
 	// they only repeat the types in the code.
-	if isJS(p.path) && typesOnly.MatchString(trimmed) {
+	if js && typesOnly.MatchString(trimmed) {
 		return true
 	}
 	for _, prefix := range []string{
 		"eslint-disable", "eslint-enable",
 		"@ts-ignore", "@ts-expect-error", "@ts-nocheck", "@ts-check",
 		"biome-ignore", "prettier-ignore",
+		// The compiler reads /// <reference path="..." />.
+		"/ <reference ", "@jsx", "jshint ",
 		"istanbul ignore", "c8 ignore", "v8 ignore",
 	} {
 		if strings.HasPrefix(trimmed, prefix) {
@@ -375,6 +389,7 @@ func (p *parser) extractFuncValue(val, stmt *gotreesitter.Node, name string, doc
 	switch val.Type(p.lang) {
 	case "arrow_function", "function_expression":
 		fn := p.extractFuncNode(val, stmt, name, "", treesitter.Span(p.path, stmt), doc, !p.f.Test)
+		fn.Unnamed = name == "default"
 		p.f.Funcs = append(p.f.Funcs, fn)
 		p.f.Decls = append(p.f.Decls, vibekill.DeclSpan{Name: name, Span: fn.Span})
 	}

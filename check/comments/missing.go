@@ -26,7 +26,7 @@ func (c Config) missing(p *vibekill.Pass) {
 }
 
 func (c Config) needsExportedDoc(fn *vibekill.Func, caps vibekill.Capabilities) bool {
-	if !fn.Exported || fn.SkipExportedDoc || fn.IsMethod && caps.InterfaceMethods[fn.Name] {
+	if !fn.Exported || fn.Required || fn.IsMethod && caps.InterfaceMethods[fn.Name] {
 		return false
 	}
 	return !fn.HasBody || fn.Lines >= c.Missing.ExportedLines

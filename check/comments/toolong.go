@@ -26,7 +26,7 @@ func (c Config) tooLong(p *vibekill.Pass) {
 				continue
 			}
 			reviewed++
-			if n := proseWords(cg.Text); n > c.TooLong.Words {
+			if n := proseWords(cg); n > c.TooLong.Words {
 				longs = append(longs, long{cg, n})
 			}
 		}
@@ -65,22 +65,12 @@ func bodyComments(f *vibekill.File) []*vibekill.CommentGroup {
 	return out
 }
 
-func proseWords(text string) int {
+func proseWords(cg *vibekill.CommentGroup) int {
 	n := 0
-	for _, line := range strings.Split(text, "\n") {
-		t := strings.TrimSpace(line)
-		if isBlockTag(t) {
-			break
+	for _, c := range cg.List {
+		if !c.IsDirective {
+			n += len(strings.Fields(strings.TrimSuffix(c.Text, c.Tags)))
 		}
-		n += len(strings.Fields(t))
 	}
 	return n
-}
-
-func isBlockTag(line string) bool {
-	return len(line) > 1 && line[0] == '@' && isLetter(line[1])
-}
-
-func isLetter(b byte) bool {
-	return 'a' <= b && b <= 'z' || 'A' <= b && b <= 'Z'
 }
