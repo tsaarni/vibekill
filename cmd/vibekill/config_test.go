@@ -20,7 +20,7 @@ func loadYAML(t *testing.T, text string) (*config, error) {
 	if err := os.WriteFile(name, []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return load([]string{name}, ".")
+	return load([]string{name}, "testdata/example")
 }
 
 // TestOverrides checks the findings of testdata/example, with net/flow.go
@@ -145,6 +145,8 @@ func TestOverrideErrors(t *testing.T) {
 		{"absolute path", "overrides:\n  - paths: [/src]", "not a slash-separated pattern"},
 		{"parent directory", "overrides:\n  - paths:\n      - web\n      - ../lib", `line 4: path "../lib" is not a slash-separated pattern`},
 		{"root", "overrides:\n  - paths: [./]", `line 2: path "./" is not clear: leave out paths to select everything`},
+		{"misspelled path", "overrides:\n  - paths: [net]\n    skip-paths: [net/adr.go]", `line 3: path "net/adr.go" matches no file or directory`},
+		{"no quotes", "overrides:\n  - paths: [**/web]", "line 2: did not find expected alphabetic or numeric character: put a path that starts with * in quotes"},
 		{"unknown field", "overrides:\n  - paths: [a]\n    chekcs: {comment/missing: off}", "line 3: field chekcs not found"},
 		{"unknown check", "overrides:\n  - paths: [a]\n    checks: {dock: off}", `line 3: unknown check "dock"`},
 		{"bad level", "overrides:\n  - paths: [a]\n    checks: {comment/missing: warn}", "line 3: check comment/missing: \"warn\" is not error, hint or off"},
@@ -189,6 +191,9 @@ func TestSkipOverrides(t *testing.T) {
 func TestLoadFromRoot(t *testing.T) {
 	root := t.TempDir()
 	text := "overrides:\n  - paths: [svc/api]\n    checks: {comment/missing: off}\n"
+	if err := os.MkdirAll(filepath.Join(root, "svc/api"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(root, ".vibekill.yaml"), []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -261,6 +266,7 @@ func TestQuestions(t *testing.T) {
 		{"unknown view", "questions:" + strings.Replace(own, "comment", "file", 1), `decide/own: unknown view "file": use comment, function, test`},
 		{"exported in a view without it", "questions:" + strings.Replace(own, "comment", "test", 1) + "    exported: true", "decide/own: the view test does not support the field exported"},
 		{"unknown field", "questions:" + own + "    langs: [go]", "line 6: field langs not found in type decide.Question"},
+		{"misspelled path", "questions:" + own + "    skip-paths: [\"**/no\", nett]", `line 6: path "nett" matches no file or directory`},
 		{"no statement", "questions:" + strings.Replace(own, "S", `""`, 1), "decide/own: a question needs a statement"},
 		{"no message", "questions:" + strings.Replace(own, "M", `""`, 1), "decide/own: a question needs a message"},
 		{"cutoff over 1", "questions:" + own + "    cutoff: 70", "decide/own: cutoff 70 is not from 0 to 1"},

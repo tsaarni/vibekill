@@ -59,6 +59,7 @@ skip-paths: [web/legacy, web/cart/data.ts]
 - `skip-paths` leaves out files and directories, even if `paths` includes them.
 - A path is relative to the root of the repository, so `*.go` selects only files directly in the root, and `**/*.go` selects them everywhere.
 - `*` matches a part of one name, and `**` matches any number of directories. All other characters are plain, as in `app/[id]`. YAML needs quotes around a path that starts with `*` or has brackets.
+- A path without `*` has to exist, so that a misspelled one is found.
 
 [Import rules](import-rules.md#rule-syntax) are written in the same way, but without `**`, as each directory that matches has a rule of its own.
 

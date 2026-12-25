@@ -4,7 +4,9 @@ package paths
 
 import (
 	"fmt"
+	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -34,9 +36,28 @@ func (f Filter) Selects(file string) bool {
 	return (len(f.Paths) == 0 || match(f.Paths, file)) && !match(f.SkipPaths, file)
 }
 
+// Exist returns an error for the first path of the filter that is not in the
+// repository at root, as it is probably misspelled. Paths with * are not
+// checked.
+func (f Filter) Exist(root string) error {
+	for _, p := range slices.Concat(f.Paths, f.SkipPaths) {
+		if strings.Contains(p.Text, "*") {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(root, p.Text)); err != nil {
+			return fmt.Errorf("line %d: path %q matches no file or directory", p.Line, p.Text)
+		}
+	}
+	return nil
+}
+
 // Pattern is a file, or a directory with everything below it, such as web or
-// **/testdata. It is written as Match describes.
-type Pattern string
+// **/testdata. Its text is written as Match describes, and Line is its line in
+// the config file.
+type Pattern struct {
+	Text string
+	Line int
+}
 
 // UnmarshalYAML returns an error for a pattern that is not relative to the
 // repository root, and for ".", which could mean the root with or without its
@@ -49,7 +70,7 @@ func (p *Pattern) UnmarshalYAML(n *yaml.Node) error {
 	if slices.ContainsFunc(strings.Split(text, "/"), func(name string) bool { return name == "" || name == "." || name == ".." }) {
 		return fmt.Errorf("line %d: path %q is not a slash-separated pattern relative to the repository root", n.Line, n.Value)
 	}
-	*p = Pattern(text)
+	*p = Pattern{text, n.Line}
 	return nil
 }
 
@@ -75,7 +96,7 @@ func match(ps []Pattern, file string) bool {
 		return false
 	}
 	for p := file; p != "." && p != "/"; p = path.Dir(p) {
-		if slices.ContainsFunc(ps, func(pattern Pattern) bool { return Match(string(pattern), p) }) {
+		if slices.ContainsFunc(ps, func(pattern Pattern) bool { return Match(pattern.Text, p) }) {
 			return true
 		}
 	}

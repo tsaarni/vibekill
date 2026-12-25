@@ -154,10 +154,15 @@ func (o override) matches(lang vibekill.Language, file string) bool {
 func decodeOverlay(v any, data []byte) error {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
-	if err := dec.Decode(v); err != nil && !errors.Is(err, io.EOF) {
-		return err
+	err := dec.Decode(v)
+	if errors.Is(err, io.EOF) {
+		return nil
 	}
-	return nil
+	if err != nil && strings.Contains(err.Error(), "did not find expected alphabetic or numeric character") {
+		// YAML reads * at the start of a value as a reference.
+		return fmt.Errorf("%w: put a path that starts with * in quotes", err)
+	}
+	return err
 }
 
 func load(paths []string, root string) (*config, error) {
@@ -183,8 +188,12 @@ func load(paths []string, root string) (*config, error) {
 			return nil, fmt.Errorf("%s: %w", o.name, err)
 		}
 		for i := range cfg.Overrides {
-			if at := &cfg.Overrides[i].file; *at == "" {
-				*at = o.name
+			over := &cfg.Overrides[i]
+			if over.file == "" {
+				over.file = o.name
+			}
+			if err := over.Exist(root); err != nil {
+				return nil, fmt.Errorf("%s: %w", over.file, err)
 			}
 		}
 		rules := cfg.Settings.Deps.Imports
@@ -212,6 +221,11 @@ func (c *config) questions() ([]decide.Question, error) {
 		err := decodeOverlay(&file, o.data)
 		if err == nil {
 			_, err = decide.Questions(file.Questions)
+		}
+		for _, name := range slices.Sorted(maps.Keys(file.Questions)) {
+			if err == nil {
+				err = file.Questions[name].Exist(c.root)
+			}
 		}
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", o.name, err)
