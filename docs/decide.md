@@ -68,7 +68,7 @@ vibekill decide -only unneeded-comment
 Write a statement that is true when the code has the problem:
 
 ```sh
-vibekill decide -view function -ask "The function changes a value that its name says it only reads."
+vibekill decide -view function -statement "The function changes a value that its name says it only reads."
 ```
 
 The model gives each function a score from 0 to 1. A high score means that the statement is probably true. `vibekill` lists the functions with a score of at least 0.5, with the highest first.
@@ -85,7 +85,7 @@ src/orders/pdf       5      9
 If the model misunderstands the statement, describe the code that it should and should not mark:
 
 ```sh
-vibekill decide -view function -ask "The function talks to the network." \
+vibekill decide -view function -statement "The function talks to the network." \
   -true-when "It opens a connection or calls a client that does." \
   -false-when "It only builds a URL or parses a response."
 ```

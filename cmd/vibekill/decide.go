@@ -80,27 +80,30 @@ type source struct {
 }
 
 // once holds the flags of a question that is asked once. It is empty without them.
-type once struct{ view, ask, trueWhen, falseWhen string }
+type once struct{ view, statement, trueWhen, falseWhen string }
 
 func sourceFlags(fs *flag.FlagSet) *source {
 	s := source{sel: selectionFlags(fs, "`questions`")}
 	fs.Var(&s.config, "config", "YAML `file` with the questions to ask, such as one of the library; can be repeated (default .vibekill.yaml at the repository root)")
-	fs.StringVar(&s.once.view, "view", "", "the `view` of the question of -ask: comment, function, test or section")
-	fs.StringVar(&s.once.ask, "ask", "", "ask once whether this `text` is true, in place of the questions of the project, list the code by score and count it by directory")
-	fs.StringVar(&s.once.trueWhen, "true-when", "", "with -ask, `text` that tells the model for what code the statement is true")
-	fs.StringVar(&s.once.falseWhen, "false-when", "", "with -ask, `text` that tells the model for what code the statement is false")
+	fs.StringVar(&s.once.view, "view", "", "the `view` of the question of -statement: comment, function, test or section")
+	fs.StringVar(&s.once.statement, "statement", "", "ask once whether this `text` is true, in place of the questions of the project, list the code by score and count it by directory")
+	fs.StringVar(&s.once.trueWhen, "true-when", "", "with -statement, `text` that tells the model for what code the statement is true")
+	fs.StringVar(&s.once.falseWhen, "false-when", "", "with -statement, `text` that tells the model for what code the statement is false")
 	return &s
 }
 
 func (s *source) questions(root string) ([]decide.Question, error) {
 	if s.once != (once{}) {
 		if len(s.config) > 0 || *s.sel != (selection{}) {
-			return nil, errors.New("-ask asks one question, so it does not go with -config, -only or -skip")
+			return nil, errors.New("-statement asks one question, so it does not go with -config, -only or -skip")
 		}
-		if s.once.view == "" || s.once.ask == "" {
-			return nil, errors.New("-view and -ask go together, and -true-when and -false-when need both, such as -view function -ask \"The function has a side effect that its name does not say.\"")
+		if s.once.view == "" || s.once.statement == "" {
+			return nil, errors.New("-view and -statement go together, and -true-when and -false-when need both, such as -view function -statement \"The function has a side effect that its name does not say.\"")
 		}
-		q := decide.Question{View: s.once.view, Statement: s.once.ask, TrueWhen: s.once.trueWhen, FalseWhen: s.once.falseWhen}
+		if strings.HasSuffix(strings.TrimSpace(s.once.statement), "?") {
+			return nil, errors.New("-statement needs a statement that can be true or false and not a question, such as \"The function writes a file.\"")
+		}
+		q := decide.Question{View: s.once.view, Statement: s.once.statement, TrueWhen: s.once.trueWhen, FalseWhen: s.once.falseWhen}
 		return []decide.Question{q}, q.ValidateOnce()
 	}
 	cfg, err := load(s.config, root)

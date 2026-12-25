@@ -34,8 +34,8 @@ vibekill deps src/cart
 Describe what the code does, when you do not know what it is called:
 
 ```sh
-vibekill decide -dry-run -view function -ask "The function decides whether a customer gets a discount."
-vibekill decide -view function -ask "The function decides whether a customer gets a discount."
+vibekill decide -dry-run -view function -statement "The function decides whether a customer gets a discount."
+vibekill decide -view function -statement "The function decides whether a customer gets a discount."
 ```
 
 Read the functions with the highest scores. If none fits, describe it in other words.
@@ -43,7 +43,7 @@ Read the functions with the highest scores. If none fits, describe it in other w
 ### Where does the program touch the outside world?
 
 ```sh
-vibekill decide -view function -ask "The function reads or writes files, starts another program or talks to the network."
+vibekill decide -view function -statement "The function reads or writes files, starts another program or talks to the network."
 ```
 
 The table by directory shows how many functions are marked and how many were asked about. Compare each directory with its neighbours. If one of them differs, read its functions and find the reason. The same works for any sentence, such as "The function handles money."
@@ -116,7 +116,7 @@ Write the import rules of the design that you want, and run the same command. Ea
 ### Where is a problem that no check knows?
 
 ```sh
-vibekill decide -view function -ask "The function has a boolean parameter that switches it between two different behaviours."
+vibekill decide -view function -statement "The function has a boolean parameter that switches it between two different behaviours."
 ```
 
 Read the functions with the highest scores. If most are right, suggest the question for `.vibekill.yaml`. The command prints it as YAML.
@@ -126,7 +126,7 @@ Read the functions with the highest scores. If most are right, suggest the quest
 The model reads one section at a time and does not see the code. Use it to find the sections to compare:
 
 ```sh
-vibekill decide -view section -ask "At least one sentence in the section names a command-line flag that starts with a dash." README.md docs
+vibekill decide -view section -statement "At least one sentence in the section names a command-line flag that starts with a dash." README.md docs
 ```
 
 Compare those sections with the program yourself. Start a question about sections with "At least one sentence in the section".
