@@ -93,6 +93,16 @@ questions:
 | `true-when` | Describes code that has the problem. Optional. |
 | `false-when` | Describes code that does not have the problem. Optional. |
 | `exported` | `true` asks only about exported functions, `false` only about the others. Optional, for `comment` and `function`. |
+| `paths` | Asks only about code in these directories. Optional. |
+| `skip-paths` | Asks nothing about code in these directories, even if `paths` includes them. Optional. |
+
+`paths` and `skip-paths` are written like the [`paths` of an override](configuration.md#overrides). For example, this asks about all code except `lang` and the test data:
+
+```yaml
+    skip-paths: [lang, "**/testdata"]
+```
+
+If you also give directories on the command line, `vibekill decide` asks only about code that is in both. To see how many places each question asks about, use `-dry-run`.
 
 To choose a cutoff, run `vibekill decide -v`. It lists all scores. Pick the score below which most of the code is fine.
 

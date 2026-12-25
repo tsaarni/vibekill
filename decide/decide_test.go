@@ -9,6 +9,7 @@ import (
 
 	"github.com/tsaarni/vibekill"
 	"github.com/tsaarni/vibekill/decide"
+	"github.com/tsaarni/vibekill/internal/dirs"
 	"github.com/tsaarni/vibekill/lang/golang"
 	"github.com/tsaarni/vibekill/lang/java"
 	"github.com/tsaarni/vibekill/lang/python"
@@ -58,8 +59,10 @@ func Testify() {}
 	beforeEach(() => {});
 });
 `,
-		"d.py":      "def ring():\n    \"\"\"Rings the bell.\"\"\"\n    bell()\n",
-		"test_d.py": "def test_ring(): ...\ndef helper(): ...\n",
+		"d.py":       "def ring():\n    \"\"\"Rings the bell.\"\"\"\n    bell()\n",
+		"test_d.py":  "def test_ring(): ...\ndef helper(): ...\n",
+		"lib/x/e.go": "package x\n\nfunc deep() {}\n",
+		"lib/f.go":   "package lib\n\nfunc top() {}\n",
 		"CTest.java": `class CTest {
 	@Test
 	void adds() {}
@@ -68,9 +71,19 @@ func Testify() {}
 }
 `,
 	} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
+	}
+	inRepo := func(sub string) string {
+		rel, err := filepath.Rel(dir, sub)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return filepath.ToSlash(rel)
 	}
 	yes, no := true, false
 	for _, tt := range []struct {
@@ -80,11 +93,13 @@ func Testify() {}
 	}{
 		{"comments", decide.Question{View: "comment"}, []string{"a.go:3 Open", "a.go:6 shut", "b.ts:1 one", "d.py:2 ring"}},
 		{"exported", decide.Question{View: "comment", Exported: &yes}, []string{"a.go:3 Open", "d.py:2 ring"}},
-		{"not exported", decide.Question{View: "function", Exported: &no}, []string{"a.go:7 shut", "a.go:11 plain", "b.ts:2 one", "b.ts:2 two"}},
+		{"not exported", decide.Question{View: "function", Exported: &no, SkipPaths: dirs.Patterns{"lib"}}, []string{"a.go:7 shut", "a.go:11 plain", "b.ts:2 one", "b.ts:2 two"}},
+		{"paths", decide.Question{View: "function", Paths: dirs.Patterns{"lib"}}, []string{"f.go:3 top", "e.go:3 deep"}},
+		{"skipped paths", decide.Question{View: "function", Paths: dirs.Patterns{"lib"}, SkipPaths: dirs.Patterns{"**/x"}}, []string{"f.go:3 top"}},
 		{"tests", decide.Question{View: "test"}, []string{"CTest.java:2 CTest.adds", "a_test.go:7 TestOpen", "a_test.go:10 TestShut", "b.test.ts:3 adds", "b.test.ts:4 each %d", "test_d.py:1 test_ring"}},
 	} {
 		langs := []vibekill.Language{golang.New(), java.New(), python.New(), typescript.New()}
-		cases, _, err := decide.Cases([]string{dir}, langs, []decide.Question{tt.q}, nil)
+		cases, _, err := decide.Cases([]string{dir}, langs, []decide.Question{tt.q}, inRepo, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -5,7 +5,7 @@ settings:
   dependency/rule:
     imports:
       .:
-        cmd/vibekill: [., check, decide, lang, internal/git]
+        cmd/vibekill: [., check, decide, lang, internal]
         # Each language can be added or removed alone. What they share is in
         # lang/internal/treesitter.
         lang/*: [., lang/internal/treesitter]
@@ -14,9 +14,10 @@ settings:
         check/*: [.]
         check/deps: [..., internal/git]
         # The questions are independent of the checks.
-        decide: [.]
+        decide: [., internal/dirs]
         .: [internal/git]
         internal/git: []
+        internal/dirs: []
 
 # What vibekill decide asks about this repository.
 questions:

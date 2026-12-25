@@ -8,6 +8,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/tsaarni/vibekill/internal/dirs"
 )
 
 // defaultCutoff is the cutoff of a question that has none.
@@ -24,6 +26,12 @@ type Question struct {
 	// Exported limits the view to exported functions, or to the others. nil
 	// selects both.
 	Exported *bool `yaml:"exported"`
+	// Paths limits the question to the code in these directories. Empty selects
+	// all directories.
+	Paths dirs.Patterns `yaml:"paths"`
+	// SkipPaths leaves out the code in these directories, also if Paths selects
+	// it.
+	SkipPaths dirs.Patterns `yaml:"skip-paths"`
 	// Statement is true if the code has the problem.
 	Statement string `yaml:"statement"`
 	// TrueWhen and FalseWhen describe code for which Statement is true and
@@ -91,6 +99,10 @@ func (q Question) validateStatement() error {
 		return errors.New("a question needs a statement")
 	}
 	return nil
+}
+
+func (q Question) asksIn(dir string) bool {
+	return (len(q.Paths) == 0 || q.Paths.Match(dir)) && !q.SkipPaths.Match(dir)
 }
 
 func (q Question) asksAbout(s Subject) bool {

@@ -148,6 +148,8 @@ settings:
 #   decide/full-sentences:
 #     view: comment                      # each comment above a function; or function, test
 #     exported: false                    # optional: only functions that are not exported
+#     paths: [web]                       # optional: only these directories, as in overrides
+#     skip-paths: ["**/generated"]       # optional: not these, also if paths has them
 #     statement: The comment has a sentence without a verb.   # true if there is a problem
 #     true-when: ...                     # optional: describes code with the problem
 #     false-when: ...                    # optional: describes code without it

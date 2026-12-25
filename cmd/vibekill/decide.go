@@ -32,7 +32,8 @@ func runDecide(fs *flag.FlagSet, args []string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	questions, err := src.questions()
+	root := repoRoot(".")
+	questions, err := src.questions(root)
 	if err != nil {
 		return false, err
 	}
@@ -54,7 +55,8 @@ func runDecide(fs *flag.FlagSet, args []string) (bool, error) {
 			return false, err
 		}
 	}
-	cases, skipped, err := decide.Cases(roots(dirs), selected, questions, changed)
+	inRepo := func(dir string) string { return relPath(dir, root) }
+	cases, skipped, err := decide.Cases(roots(dirs), selected, questions, inRepo, changed)
 	if err != nil {
 		return false, err
 	}
@@ -81,7 +83,7 @@ func sourceFlags(fs *flag.FlagSet) *source {
 	return &s
 }
 
-func (s *source) questions() ([]decide.Question, error) {
+func (s *source) questions(root string) ([]decide.Question, error) {
 	if s.view != "" || s.ask != "" {
 		if len(s.config) > 0 || *s.sel != (selection{}) {
 			return nil, errors.New("-ask asks one question, so it does not go with -config, -only or -skip")
@@ -92,7 +94,7 @@ func (s *source) questions() ([]decide.Question, error) {
 		q, err := decide.Once(s.view, s.ask)
 		return []decide.Question{q}, err
 	}
-	cfg, err := load(s.config, repoRoot("."))
+	cfg, err := load(s.config, root)
 	if err != nil {
 		return nil, err
 	}

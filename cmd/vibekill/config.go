@@ -13,12 +13,10 @@ import (
 	"io/fs"
 	"maps"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 
-	"github.com/bmatcuk/doublestar/v4"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/tsaarni/vibekill"
@@ -29,6 +27,7 @@ import (
 	"github.com/tsaarni/vibekill/check/reuse"
 	"github.com/tsaarni/vibekill/check/size"
 	"github.com/tsaarni/vibekill/decide"
+	"github.com/tsaarni/vibekill/internal/dirs"
 )
 
 //go:embed default.yaml
@@ -69,11 +68,10 @@ type depsConfig struct {
 }
 
 // override is one more overlay of checks and settings over the top level, for
-// the directories that match Paths and the languages in Langs. A directory
-// matches if it or a parent matches a pattern. Without Paths, all directories
-// match.
+// the directories that match Paths and the languages in Langs. Without Paths,
+// all directories match.
 type override struct {
-	Paths []string
+	Paths dirs.Patterns
 	Langs []string
 	body  []byte
 }
@@ -86,7 +84,7 @@ type overlay struct {
 
 // overrideFields are the fields of an override in the config file.
 type overrideFields struct {
-	Paths    []string          `yaml:"paths"`
+	Paths    dirs.Patterns     `yaml:"paths"`
 	Langs    []string          `yaml:"langs"`
 	Checks   map[string]string `yaml:"checks"`
 	Settings settings          `yaml:"settings"`
@@ -103,11 +101,6 @@ func (o *override) UnmarshalYAML(unmarshal func(any) error) error {
 	}
 	if len(typed.Paths)+len(typed.Langs) == 0 {
 		return fmt.Errorf("line %d: an override needs paths or langs; settings for all files go at the top level", max(raw.Checks.Line, raw.Settings.Line))
-	}
-	for _, p := range typed.Paths {
-		if p == "" || path.IsAbs(p) || !doublestar.ValidatePattern(p) {
-			return fmt.Errorf("line %d: path %q is not a slash-separated pattern relative to the repository root", raw.Paths.Line, p)
-		}
 	}
 	langs, err := selectLangs(allLangs(), strings.Join(typed.Langs, ","))
 	if err != nil {
@@ -149,26 +142,7 @@ func checkOverlay(checks, settings *yaml.Node) error {
 }
 
 func (o override) matches(lang vibekill.Language, dir string) bool {
-	if !slices.Contains(o.Langs, lang.Name()) {
-		return false
-	}
-	if len(o.Paths) == 0 {
-		return true
-	}
-	if dir == ".." || strings.HasPrefix(dir, "../") {
-		return false
-	}
-	for d := dir; ; d = path.Dir(d) {
-		for _, p := range o.Paths {
-			// Match fails only for a malformed pattern, which UnmarshalYAML rejects.
-			if ok, _ := doublestar.Match(p, d); ok {
-				return true
-			}
-		}
-		if d == "." || d == "/" {
-			return false
-		}
-	}
+	return slices.Contains(o.Langs, lang.Name()) && (len(o.Paths) == 0 || o.Paths.Match(dir))
 }
 
 func decodeOverlay(v any, data []byte) error {
