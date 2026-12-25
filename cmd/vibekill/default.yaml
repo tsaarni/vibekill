@@ -1,22 +1,18 @@
-# vibekill configuration. Put changes in .vibekill.yaml at the repository
-# root, or a file given with -config; it overrides these defaults entry by
-# entry.
+# These are the defaults of vibekill. To change them, create .vibekill.yaml at the
+# root of your repository and write only what should be different. For example:
 #
-# Each check has a level:
-#   error   any finding fails
-#   hint    findings are shown with -diff or -v, never fail
-#   off     does not run
+#   checks:
+#     pattern/getter: off                         # only the level
+#     size/file: {lines: 1000}                    # only a setting
+#     size/func: {level: error, complexity: 20}   # both
 #
-# A check with settings has them next to its level. To change only some of them,
-# leave out the rest:
-#   size/func: off
-#   size/func: {complexity: 20}
-#   size/func: {level: error, complexity: 20}
-#
-# With -diff after -mark, findings the code had at the mark are not shown.
+# The levels are:
+#   error   a finding fails the build
+#   hint    a finding is shown with -v or -diff, and does not fail the build
+#   off     the check does not run
 
-# Printed after the findings, for the coding agent that reads the build
-# output. An empty prompt prints nothing.
+# The text after the findings, for the coding agent that reads them. An empty
+# prompt prints nothing.
 prompt: |
   How to act on these findings:
   - Errors: fix them.
@@ -31,29 +27,28 @@ checks:
   # Comments that are missing, wrong, too long or add nothing.
   comment/missing-on-package: error
   comment/missing-on-file: hint
-  comment/missing:               # a function needs a comment above it if it has at least
+  comment/missing:               # a function needs a comment if it reaches one of these:
     level: hint
-    complexity: 20               #   this cyclomatic complexity,
-    lines: 80                    #   this many lines,
-    exported-lines: 8            #   or this many lines and is exported
+    complexity: 20               #   cyclomatic complexity
+    lines: 80                    #   lines
+    exported-lines: 8            #   lines, if it is exported
   comment/not-allowed:
     level: error
-    unexported: []               # allow no comments on these if they are not exported: func, field
+    unexported: []               # [func, field] bans comments on functions and fields that are not exported
   comment/wrong-name: hint
-  comment/too-long:              # comments inside function bodies
+  comment/too-long:              # comments inside functions, if a file has several long ones
     level: error
-    words: 25                    # long above this; reported when long ones recur
+    words: 25                    # a comment with more words is long
   comment/too-many:              # comment lines inside functions
     level: hint
-    func: 0.25                   # max per code line in a function,
-    free-lines: 2                #   but it may have this many regardless; 0 for both allows none
-    file: 0.10                   # max per code line in all functions of a file,
-    file-min-lines: 40           #   if they have this many code lines
+    func: 0.25                   # a function may have 1 for every 4 code lines,
+    free-lines: 2                #   and always 2; set both to 0 to allow none
+    file: 0.10                   # all functions of a file may have 1 for every 10 code lines,
+    file-min-lines: 40           #   which is checked from 40 code lines
   comment/repeats-code: error
   comment/divider: error
 
-  # Code patterns that make code harder to read. With -diff, declarations are reported
-  # when the line with their name changes.
+  # Patterns that make code harder to read.
   pattern/getter: hint
   pattern/pass-through: hint
   pattern/single-use-func: off   # a named helper usually reads better than its body inlined
@@ -61,17 +56,17 @@ checks:
   pattern/empty-type-methods: hint
   pattern/literal-constructor: hint
   pattern/util-package: hint
-  pattern/param-clump:           # free functions sharing at least
+  pattern/param-clump:           # functions that take the same parameter types
     level: hint
-    params: 4                    #   this many parameter types
-    funcs: 5                     #   among this many functions
-  pattern/empty-args:            # a call passes at least
+    params: 4                    # at least 4 types in common
+    funcs: 5                     # in at least 5 functions
+  pattern/empty-args:            # calls with many nil, null or undefined arguments
     level: hint
-    empty: 2                     #   this many nil, null or undefined arguments
-    args: 5                      #   among this many
-  pattern/long-condition:        # an if, loop or case condition, not a returned one
+    empty: 2                     # at least 2 of them
+    args: 5                      # among at least 5 arguments
+  pattern/long-condition:        # conditions of if, loops and case
     level: hint
-    terms: 4                     #   may join this many terms with && or ||
+    terms: 4                     # more terms than this, joined with && or ||
 
   # Errors that are hidden, or reported badly.
   error/log-and-return: hint
@@ -84,77 +79,77 @@ checks:
   bypass/nolint: hint
   bypass/skip-test: hint
 
-  # Repeated code, compared across the whole run.
+  # Repeated code, compared across all files that are checked.
   reuse/copied-func: hint
-  reuse/copied-block:            # a run that repeats in another function, names
+  reuse/copied-block:            # lines that also appear in another function, even with other names
     level: hint
-    tokens: 60                   #   renamed or not, of at least this many tokens
-    lines: 5                     #   over this many lines
+    tokens: 60                   # at least 60 tokens
+    lines: 5                     # in at least 5 lines
   reuse/similar-func: hint
   reuse/wrapper-bypass: hint
 
-  # Dependencies between directories, from the imports of non-test files.
-  # With -diff, only cycles that are new or grow.
-  dependency/cycle: hint
+  # Imports between directories. Imports in test files do not count.
+  dependency/cycle: hint         # with -diff, only cycles that are new or have grown
   dependency/unlisted-dir: hint  # directories that the import rules do not mention
   dependency/rule: error         # imports that the import rules do not allow
   #
-  # The import rules are the setting imports of dependency/rule. A directory may
-  # import only what its line lists, and [] is nothing. Without import rules,
-  # dependency/rule and dependency/unlisted-dir do nothing.
+  # The last two do nothing until you write import rules. A directory may import
+  # only what its line lists:
   #
   # dependency/rule:
   #   imports:
-  #     src:                        # a section: the lines below are inside src
+  #     src:                        # the directories below are in src
   #       pages: [cart, tools]
   #       cart: [tools]
-  #       tools: []
+  #       tools: []                 # may import nothing
   #     src/cart:
-  #       view: [..., prices]       # ... is what the line of src/cart allows
+  #       view: [..., prices]       # what cart may import, and prices
   #       prices: []
   #
-  #   *          any directory name, each on its own: features/*: [ui]
-  #   /src/log   a path from the repository root, to import from outside the section
-  #   .          the files directly in the section, without its subdirectories;
-  #              /. is the files directly in the repository root
+  #   features/*: [ui]   each directory in features may import ui, but not another feature
+  #   /src/log           a path from the root of the repository, and not from the section
+  #   .                  the files directly in the section, without its subdirectories
+  #   /.                 the files directly in the root of the repository
 
-  # Size. With -diff, only files and types that grow in the change.
+  # Size. With -diff, only what grew in the change.
   size/file:
     level: hint
     lines: 800
-  size/type:                     # methods of a struct or class
+  size/type:                     # structs and classes
     level: hint
     methods: 40
-  size/func:                     # cyclomatic complexity, not counting nested
+  size/func:
     level: hint
-    complexity: 40               #   functions and counting a switch once
+    complexity: 40               # cyclomatic, without nested functions; a switch counts once
 
-  # Exported API, compared with the code before the change. Only with -diff.
+  # New exported names that no other package uses. Only with -diff.
   api/new: hint
 
-# The same for some files or languages. An override changes the checks above, and
-# later overrides change earlier ones:
+# Overrides change the checks for some files. If several match a file, the last
+# one wins.
 #
 # overrides:
-#   - paths: ["**/testdata", examples]   # files or directories, relative to the repository root
-#     skip-paths: [examples/shop]        # not these, also if paths has them
-#     langs: [go]                        # an override needs one of paths, skip-paths and langs
+#   - paths: ["**/testdata", examples]   # files or directories, from the root of the repository
+#     skip-paths: [examples/shop]        # except these
+#     langs: [go]                        # and only Go; one of the three is enough
 #     checks:
 #       comment/missing: off
 #       comment/too-long: {words: 40}
 
-# Questions that vibekill decide asks a decision model. The checks do not use
-# them. There are none by default. The directory decide/questions of the
-# vibekill repository has some to copy.
+# Questions for vibekill decide, which asks a decision model about the code. There
+# are none by default. You can copy some from
+# https://github.com/tsaarni/vibekill/tree/main/decide/questions
 #
 # questions:
 #   decide/full-sentences:
-#     view: comment                      # each comment above a function; or function, test
-#     exported: false                    # optional: only functions that are not exported
-#     paths: [web]                       # optional: only these files or directories, as in overrides
-#     skip-paths: ["**/generated"]       # optional: not these, also if paths has them
-#     statement: The comment has a sentence without a verb.   # true if there is a problem
-#     true-when: ...                     # optional: describes code with the problem
-#     false-when: ...                    # optional: describes code without it
-#     cutoff: 0.8                        # optional: the lowest probability for a hint
-#     message: write the comment as a full sentence
+#     view: comment                      # what to ask about: comment, function or test
+#     statement: The comment has a sentence without a verb.   # true if the code has the problem
+#     message: write the comment as a full sentence           # the text of the hint
+#
+#     # These are optional:
+#     cutoff: 0.8                        # the lowest probability that gives a hint
+#     true-when: ...                     # what code with the problem looks like
+#     false-when: ...                    # what code without the problem looks like
+#     exported: false                    # only functions that are not exported
+#     paths: [web]                       # only these files or directories
+#     skip-paths: ["**/generated"]       # except these

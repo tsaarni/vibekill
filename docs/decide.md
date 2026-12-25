@@ -1,8 +1,8 @@
 # Decision models
 
-Some problems depend on what the code means, which a deterministic algorithm cannot determine. One example is whether a comment tells the reader anything that the code does not.
+A check can count the words of a comment, but it cannot tell whether the comment is useful. A model can.
 
-`vibekill decide` uses a decision model to find such problems. The model gets a statement about the code and returns the probability that it is true.
+`vibekill decide` sends a statement about a piece of code to a decision model, such as "The comment says nothing that the code does not." The model returns the probability that it is true, and `vibekill` prints a hint if the probability is high.
 
 `vibekill check` never uses a model.
 
@@ -47,7 +47,9 @@ input tokens: 700
 cost: under $0.0001 ($0.10 per 1M input tokens, paid tier)
 ```
 
-To ask several files of questions, repeat `-config`.
+To ask the questions of several files, repeat `-config`.
+
+These hints cannot be hidden with `vibekill dismiss`. If a question gives wrong hints, change its wording or its cutoff.
 
 ## Project configuration
 
@@ -90,21 +92,15 @@ questions:
 | `statement` | A statement that is true when the code has the problem. |
 | `message` | The text of the hint. |
 | `cutoff` | The lowest score that gives a hint. Optional, 0.8 by default. |
-| `true-when` | Describes code that has the problem. Optional. |
-| `false-when` | Describes code that does not have the problem. Optional. |
+| `true-when` | Tells the model what code with the problem looks like. Optional. |
+| `false-when` | Tells the model what code without the problem looks like. Optional. |
 | `exported` | `true` asks only about exported functions, `false` only about the others. Optional, for `comment` and `function`. |
 | `paths` | Asks only about code in these files and directories. Optional. |
 | `skip-paths` | Asks nothing about code in these files and directories, even if `paths` includes them. Optional. |
 
-`paths` and `skip-paths` are written [as in overrides](configuration.md#paths). For example, this asks about all code except `lang` and the test data:
+`paths` and `skip-paths` are written [as in overrides](configuration.md#paths). For example, `skip-paths: [lang, "**/testdata"]` asks about all code except `lang` and the test data. Directories on the command line narrow this further. `-dry-run` shows how many places each question asks about.
 
-```yaml
-    skip-paths: [lang, "**/testdata"]
-```
-
-If you also give directories on the command line, `vibekill decide` asks only about code that is in both. To see how many places each question asks about, use `-dry-run`.
-
-To choose a cutoff, run `vibekill decide -v`. It lists all scores. Pick the score below which most of the code is fine.
+To choose a cutoff, run `vibekill decide -v`, which lists the scores of all code. If the hints are right down to a score of 0.7 and mostly wrong below it, use 0.7.
 
 ### Views
 
@@ -145,7 +141,7 @@ The other fields are used only by `vibekill` and are not sent.
 
 ## Cost
 
-Each question about each function, comment or test is one request. More questions therefore cost more.
+Each question is asked once for each function, comment or test. Two questions about 100 functions are 200 requests.
 
 `-dry-run` estimates the cost, and `-dry-run -v` also prints the code that would be sent. After a run, the summary shows the tokens that Google counted. The free tier costs nothing.
 
@@ -155,5 +151,3 @@ Each question about each function, comment or test is one request. More question
 - 2: the key is missing or a request failed. No hints are printed.
 
 If the model refuses to answer about some code, `vibekill` prints a warning and continues.
-
-These hints cannot be hidden with `vibekill dismiss`.

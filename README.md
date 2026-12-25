@@ -18,8 +18,6 @@ Check all code in the current directory:
 vibekill check -v
 ```
 
-Files that git ignores are left out, unless you name such a file or directory in the command.
-
 It prints one line for each problem, with the name of the check at the end:
 
 ```text
@@ -28,10 +26,12 @@ net/addr.go:6:1: hint: addrPort looks like Flow at net/flow.go:8 (1.00, both cal
 web/app.ts:6:5: hint: caught error is ignored: handle it or rethrow it (error/empty-catch)
 ```
 
-- An **error** fails the build.
+- An **error** fails the build: the exit code is 1.
 - A **hint** can be wrong, so it does not fail the build. Hints are shown with `-v` or `-diff`.
 
 After the findings, `vibekill` prints short instructions that tell the agent what to do with them.
+
+Files that git ignores are not checked, unless you name them in the command.
 
 To check only the lines you have changed since the last commit, use `-diff`:
 
@@ -55,8 +55,8 @@ To change the level or the settings of a check, create `.vibekill.yaml` at the r
 
 ```yaml
 checks:
-  comment/missing: error    # error, hint or off
-  size/file: {lines: 1000}
+  comment/missing: error      # the level: error, hint or off
+  size/file: {lines: 1000}    # a setting
 ```
 
 ## Commands
@@ -75,9 +75,9 @@ Run `vibekill <command> -h` to see the flags of a command.
 ## Documentation
 
 - [Checks](docs/checks.md): all checks and what they report.
-- [Configuration](docs/configuration.md): levels, limits, overrides and false positives.
-- [Import rules](docs/import-rules.md): control which directories may import each other.
-- [Decision models](docs/decide.md): find problems that deterministic checks cannot detect.
+- [Configuration](docs/configuration.md): levels, settings, overrides and false positives.
+- [Import rules](docs/import-rules.md): say which directories may import each other.
+- [Decision models](docs/decide.md): ask a model what the checks cannot tell, such as whether a comment is useful.
 
 ## Architecture
 

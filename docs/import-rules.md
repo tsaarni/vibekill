@@ -82,7 +82,7 @@ The rules can cover only a part of the project. The imports of a directory witho
 | `cart: []` | `cart` may import nothing. |
 | `...` | Everything that the less specific rule allows. |
 | `features/*: [ui]` | Each directory in `features` may import `ui`. They may not import each other. |
-| `/src/log` | A path from the root of the repository. Other paths start from the section. |
+| `/src/log` | A path from the root of the repository. Without the `/`, a path starts from the section. |
 | `.` in a section | The files directly in the section, without its subdirectories. |
 | `.` as a section | The root of the repository. |
 | `/.` | The files directly in the root of the repository. |
@@ -100,7 +100,7 @@ src/cart/back.ts:1:10: error: src/cart may not import src/pages (dependency/rule
 	fix: move page from src/pages to a directory that src/cart may import, or let the caller pass it in
 ```
 
-For an exception, write a rule for that directory only, such as `cart/legacy: [..., db]`.
+To allow an exception, write a rule for that directory only. For example, `cart/legacy: [..., db]` lets `cart/legacy` import what `cart` may import, and also `db`.
 
 ## Rule lookup
 
