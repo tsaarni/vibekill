@@ -75,7 +75,7 @@ func (p *parser) extractFuncNode(d, outer *gotreesitter.Node, name, receiver str
 	sc := &treesitter.Scope{}
 	p.addParamsToScope(d, sc)
 	stmts := p.g.FillBody(fn, treesitter.Body{
-		Node: body, Params: params, Path: p.path, Src: p.src, Comments: p.f.Comments, Scope: sc,
+		Node: body, Params: params, Path: p.path, Src: p.src, Comments: treesitter.BodyComments(p.f.Comments, treesitter.Span(p.path, body)), Scope: sc,
 		Key: p.calleeKey,
 		Info: func(n *gotreesitter.Node) vibekill.StmtInfo {
 			return vibekill.StmtInfo{HeadIdents: p.tsStmtHeadIdents(n), KindWords: p.tsStmtKinds(n)}

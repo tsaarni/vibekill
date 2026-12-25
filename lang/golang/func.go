@@ -71,7 +71,7 @@ func (p *parser) extractFunc(d *gotreesitter.Node) *vibekill.Func {
 	sc := &treesitter.Scope{}
 	p.addParamsToScope(d, sc)
 	stmts := goGrammar.FillBody(fn, treesitter.Body{
-		Node: body, Params: params, Path: p.path, Src: p.src, Comments: p.f.Comments, Scope: sc,
+		Node: body, Params: params, Path: p.path, Src: p.src, Comments: treesitter.BodyComments(p.f.Comments, treesitter.Span(p.path, body)), Scope: sc,
 		Key: p.calleeKey,
 		Info: func(n *gotreesitter.Node) vibekill.StmtInfo {
 			return vibekill.StmtInfo{HeadIdents: p.stmtHeadIdents(n), KindWords: p.stmtKinds(n)}

@@ -130,6 +130,34 @@ func TestDocstring(t *testing.T) {
 	}
 }
 
+// TestBodyComments checks that the comments before the first statement and after
+// the last one belong to the function, and that docstrings do not.
+func TestBodyComments(t *testing.T) {
+	f := parse(t, "/r/a.py", `
+class C:
+    # Above f.
+    def f(self, a):  # After the colon.
+
+        # First.
+        def g():
+            """Doc of g."""
+        return g  # After return.
+
+        # Last.
+
+    # In the class.
+    def h(self): return 1
+    # At the end of the class.
+`)
+	var got []string
+	for _, fn := range f.Funcs {
+		for _, cg := range fn.Comments {
+			got = append(got, fn.Name+": "+cg.Text)
+		}
+	}
+	check(t, got, []string{"f: After the colon.", "f: First.", "f: After return.", "f: Last."})
+}
+
 func TestImports(t *testing.T) {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {

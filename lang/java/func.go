@@ -69,7 +69,7 @@ func (p *parser) extractMethod(d *gotreesitter.Node, typeName string, typeExport
 		sc.Add(param)
 	}
 	stmts := javaGrammar.FillBody(fn, treesitter.Body{
-		Node: body, Params: params, Path: p.path, Src: p.src, Comments: p.f.Comments, Scope: sc,
+		Node: body, Params: params, Path: p.path, Src: p.src, Comments: treesitter.BodyComments(p.f.Comments, treesitter.Span(p.path, body)), Scope: sc,
 		Key: func(n *gotreesitter.Node, sc *treesitter.Scope) string {
 			return p.callNodeKey(n, typeName, sc)
 		},

@@ -4,6 +4,7 @@
 package python
 
 import (
+	"bytes"
 	"slices"
 	"strings"
 
@@ -92,7 +93,7 @@ func (p *parser) extractFunc(def, outer *gotreesitter.Node, class *vibekill.Type
 	sc := &treesitter.Scope{}
 	addParams(params, p.src, sc)
 	stmts := grammar.FillBody(fn, treesitter.Body{
-		Node: body, Params: params, Path: p.path, Src: p.src, Comments: p.f.Comments, Scope: sc,
+		Node: body, Params: params, Path: p.path, Src: p.src, Comments: p.bodyComments(def, params, body), Scope: sc,
 		Key: p.calleeKey,
 		Info: func(n *gotreesitter.Node) vibekill.StmtInfo {
 			return vibekill.StmtInfo{HeadIdents: p.headIdents(n), KindWords: kindWords(n, p.src)}
@@ -110,6 +111,30 @@ func (p *parser) extractFunc(def, outer *gotreesitter.Node, class *vibekill.Type
 	if class == nil && fn.Exported {
 		p.f.Exports = append(p.f.Exports, vibekill.Export{Name: name, Kind: "func", Span: fn.NameSpan})
 	}
+}
+
+func (p *parser) bodyComments(def, params, body *gotreesitter.Node) []*vibekill.CommentGroup {
+	// The syntax tree leaves the first and last comments out of the body. A
+	// comment below the body belongs to it if it is indented more than def.
+	indent := treesitter.Span(p.path, def).Start.Column
+	start, end := treesitter.Span(p.path, params).End, treesitter.Span(p.path, body).End
+	var out []*vibekill.CommentGroup
+	for _, cg := range p.f.Comments {
+		at := cg.Span.Start
+		if at.Offset < start.Offset {
+			continue
+		}
+		if at.Offset >= end.Offset {
+			if at.Line > end.Line && at.Column <= indent || len(bytes.TrimSpace(p.src[end.Offset:at.Offset])) > 0 {
+				break
+			}
+			end = cg.Span.End
+		}
+		if !cg.List[0].IsDoc {
+			out = append(out, cg)
+		}
+	}
+	return out
 }
 
 func (p *parser) paramsOf(params *gotreesitter.Node) (names, types []string, plain bool) {

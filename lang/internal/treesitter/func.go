@@ -5,7 +5,6 @@
 package treesitter
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/odvcencio/gotreesitter"
@@ -40,7 +39,7 @@ type Body struct {
 	Params *gotreesitter.Node
 	Path   string
 	Src    []byte
-	// Comments holds all comments of the file.
+	// Comments holds the comments inside the body.
 	Comments []*vibekill.CommentGroup
 	// Scope holds the names that the parameters bind.
 	Scope *Scope
@@ -65,7 +64,7 @@ func (g *Grammar) FillBody(fn *vibekill.Func, b Body) []*gotreesitter.Node {
 	fn.OwnComplexity = g.OwnComplexity(b.Node, b.Src)
 	fn.Tokens = g.tokens(b.Params, b.Node, b.Src, fn.Params)
 	fn.Code = g.code(b.Node, b.Src)
-	fn.Comments = slices.DeleteFunc(BodyComments(b.Comments, Span(b.Path, b.Node)), func(cg *vibekill.CommentGroup) bool { return cg == fn.Doc })
+	fn.Comments = b.Comments
 	g.MarkCodeLines(stmts, fn.CodeLines)
 	fn.Calls = g.Calls(b.Node, b.Path, b.Src, b.Scope, b.Key)
 	fn.Conditions = g.Conditions(b.Node, b.Path, b.Src)
