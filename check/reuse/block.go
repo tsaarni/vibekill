@@ -41,7 +41,6 @@ func (c BlockConfig) copiedBlock(p *vibekill.Pass) {
 			fns = append(fns, slices.DeleteFunc(slices.Clone(f.Funcs), func(fn *vibekill.Func) bool { return len(fn.Code) < c.Tokens })...)
 		}
 	}
-	// regions holds the regions by function and by the function they repeat in.
 	regions := map[int]map[int]*region{}
 	for _, at := range c.windows(fns) {
 		for _, x := range at {

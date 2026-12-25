@@ -122,7 +122,6 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 	p.docFor = treesitter.DocIndex(src, f.Comments)
 	p.fieldComments = treesitter.FieldComments(src, f.Comments)
 
-	// The first pass collects the imports.
 	p.imports = importIndex{
 		types:         map[string]string{},
 		staticMembers: map[string]string{},
@@ -134,13 +133,10 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 		}
 	}
 
-	// The second pass extracts the top-level type declarations and their nested
-	// members.
 	for i := 0; i < root.ChildCount(); i++ {
 		p.extractTypeDecl(root.Child(i), "", true, true)
 	}
 
-	// The last pass collects the idiom findings of Java.
 	p.collectIdioms(root)
 
 	for i, im := range f.Imports {
@@ -507,7 +503,6 @@ func (p *parser) extractSuperInterfaces(decl *gotreesitter.Node) []string {
 			out = append(out, n.Text(p.src))
 			return false
 		case "scoped_type_identifier":
-			// The simple interface name is the last type_identifier.
 			for i := n.ChildCount() - 1; i >= 0; i-- {
 				if c := n.Child(i); c.Type(p.lang) == "type_identifier" {
 					out = append(out, c.Text(p.src))

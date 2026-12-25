@@ -108,7 +108,6 @@ func (p *parser) checkCallIdioms(call *gotreesitter.Node) {
 	}
 	args := goGrammar.Named(argsNode)
 
-	// A call of recover() recovers a panic.
 	if fn.Type(p.lang) == "identifier" && fn.Text(p.src) == "recover" && len(args) == 0 {
 		p.f.AddIdiom(vibekill.RecoveredPanic, treesitter.Span(p.path, call))
 		return
@@ -123,7 +122,6 @@ func (p *parser) checkCallIdioms(call *gotreesitter.Node) {
 	}
 	selName := field.Text(p.src)
 
-	// Skipped tests are recorded in test files.
 	if p.f.Test {
 		switch selName {
 		case "Skip", "Skipf", "SkipNow":
@@ -132,7 +130,6 @@ func (p *parser) checkCallIdioms(call *gotreesitter.Node) {
 		return
 	}
 
-	// Messages are recorded in files other than tests.
 	if (selName == "Errorf" || selName == "New") && len(args) > 0 {
 		if t := args[0].Type(p.lang); t == "interpreted_string_literal" || t == "raw_string_literal" {
 			if s, err := strconv.Unquote(args[0].Text(p.src)); err == nil && strings.HasPrefix(s, "failed to") {

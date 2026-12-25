@@ -13,7 +13,6 @@ import (
 
 func report(w io.Writer, r *vibekill.Result, checks []vibekill.Check, level levels, hints bool, since string, notes []string, prompt string) bool {
 	counts := map[string]int{}
-	// set holds the settings of the findings of each check.
 	set := map[string][]string{}
 	var errs, hinted []vibekill.Finding
 	for _, f := range r.Findings {

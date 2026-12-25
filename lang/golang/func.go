@@ -78,7 +78,6 @@ func (p *parser) extractFunc(d *gotreesitter.Node) *vibekill.Func {
 		},
 	})
 
-	// The patterns checks use these facts about what the body does.
 	if isMethod && len(name) >= 4 && strings.HasPrefix(name, "Get") && isExported(name[3:]) {
 		if p.isSingleReturnSelector(stmts) {
 			fn.GetterField = name[3:]

@@ -132,7 +132,6 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 	p.docFor = treesitter.DocIndex(src, f.Comments)
 	p.fieldComments = treesitter.FieldComments(src, f.Comments)
 
-	// The first pass collects the imports and the export clauses.
 	for i := 0; i < root.ChildCount(); i++ {
 		child := root.Child(i)
 		switch child.Type(lang) {
@@ -149,8 +148,6 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 		}
 	}
 
-	// The second pass extracts the top-level functions, classes, interfaces,
-	// types, enums and values.
 	for i := 0; i < root.ChildCount(); i++ {
 		child := root.Child(i)
 		t := child.Type(lang)
@@ -171,11 +168,8 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 		}
 	}
 
-	// The third pass collects references through namespace imports, such as
-	// ns.foo, with lexical scope tracking.
 	p.collectNamespaceRefs(root)
 
-	// The last pass collects the idiom findings of TypeScript.
 	p.collectIdioms(root)
 
 	for i, im := range f.Imports {
