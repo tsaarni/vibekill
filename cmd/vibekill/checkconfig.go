@@ -103,6 +103,22 @@ func (c *checkConfig) setLevel(check, level *yaml.Node) error {
 	return nil
 }
 
+func (c checkConfig) validateLangs(langs []vibekill.Language, section *yaml.Node) error {
+	for _, check := range allChecks(&config{}) {
+		i := slices.IndexFunc(section.Content, func(n *yaml.Node) bool { return n.Value == check.Name })
+		provides := func(l vibekill.Language) bool { return vibekill.Provides(l, check.Needs) }
+		if i < 0 || c.levels[check.Name] == "off" || slices.ContainsFunc(langs, provides) {
+			continue
+		}
+		var names []string
+		for _, l := range langs {
+			names = append(names, l.Name())
+		}
+		return fmt.Errorf("line %d: %s does not check %s, only %s", section.Content[i].Line, check.Name, list(names, "or"), strings.TrimPrefix(reads(check), "all "))
+	}
+	return nil
+}
+
 func settingNames(check string) []string {
 	// The settings are structs without optional fields, so YAML writes all names.
 	var all map[string]map[string]any

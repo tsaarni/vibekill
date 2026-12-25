@@ -169,6 +169,7 @@ func TestOverrideErrors(t *testing.T) {
 		{"old settings", "settings:\n  size/func: {complexity: 9}", "line 2: settings is no longer used: write the settings of a check under checks"},
 		{"old settings in an override", "overrides:\n  - langs: [go]\n    settings: {size/func: {complexity: 9}}", "line 3: settings is no longer used"},
 		{"repo setting", "overrides:\n  - paths: [a]\n    checks: {reuse/copied-block: {lines: 9}}", "line 3: reuse/copied-block compares files across directories"},
+		{"check of another language", "overrides:\n  - langs: [ts, python]\n    checks:\n      error/failed-to: error\n      error/recover: error", "line 5: error/recover does not check TypeScript or Python, only Go"},
 		{"bad value", "checks:\n  comment/not-allowed:\n    unexported: [fnc]", "line 3: \"fnc\" is not one of [func field]"},
 		{"import rule without list", "checks:\n  dependency/rule:\n    imports:\n      src:\n        web:", "line 5: web needs a list of directories, such as [ui], or []"},
 		{"imports without section", "checks:\n  dependency/rule:\n    imports:\n      src/web: [ui]", "line 4: section src/web needs a line for each directory in it, such as web: [ui]"},

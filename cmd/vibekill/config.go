@@ -102,6 +102,9 @@ func (o *override) UnmarshalYAML(unmarshal func(any) error) error {
 			return fmt.Errorf("line %d: %s compares files across directories, so its settings go at the top level", checks.tuned[i].line, c.Name)
 		}
 	}
+	if err := checks.validateLangs(langs, target(&fields.Checks)); err != nil {
+		return err
+	}
 	o.Filter, o.checks, o.tuned = fields.Filter, fields.Checks, checks.tuned
 	return nil
 }
