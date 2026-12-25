@@ -32,7 +32,7 @@ overrides:
 ```
 
 - `paths` are directories relative to the root of the repository. Their subdirectories are included. `**` matches any number of directories.
-- `langs` can be `go`, `typescript` and `java`.
+- `langs` can be `go`, `typescript` and `java`. `typescript` includes JavaScript.
 - With both `paths` and `langs`, a file must match both.
 - If several overrides change the same entry for a file, the last one is used.
 

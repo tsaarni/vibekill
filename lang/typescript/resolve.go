@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/tsaarni/vibekill"
@@ -179,7 +180,7 @@ func resolveImport(fromFile, spec string, ctx *vibekill.ParseContext) string {
 		}
 		if cfg.baseURL != "" {
 			cand := filepath.Join(base, spec)
-			if fileExistsTS(cand) {
+			if moduleExists(cand) {
 				return normalizeModulePath(cand)
 			}
 		}
@@ -187,11 +188,12 @@ func resolveImport(fromFile, spec string, ctx *vibekill.ParseContext) string {
 	return spec
 }
 
-func fileExistsTS(base string) bool {
-	for _, suffix := range []string{"", ".ts", ".tsx", "/index.ts", "/index.tsx"} {
-		if info, err := os.Stat(base + suffix); err == nil && !info.IsDir() {
-			return true
-		}
+func moduleExists(base string) bool {
+	isFile := func(name string) bool {
+		info, err := os.Stat(name)
+		return err == nil && !info.IsDir()
 	}
-	return false
+	return isFile(base) || slices.ContainsFunc(slices.Concat(tsExts, jsExts), func(ext string) bool {
+		return isFile(base+ext) || isFile(filepath.Join(base, "index"+ext))
+	})
 }

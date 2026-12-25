@@ -30,6 +30,29 @@ func writeFiles(t *testing.T, dir string, files map[string]string) {
 	}
 }
 
+func gitIn(t *testing.T, dir string) func(args ...string) {
+	return func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@t"}, args...)...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+		}
+	}
+}
+
+func chdir(t *testing.T, dir string) {
+	t.Helper()
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chdir(wd) })
+}
+
 func TestReuseTS(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("import * as ext from 'ext-lib';\nimport * as http from 'http-lib';\n\n")
@@ -152,13 +175,7 @@ export class B {
 
 func TestAPINewTS(t *testing.T) {
 	dir := t.TempDir()
-	git := func(args ...string) {
-		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@t"}, args...)...)
-		cmd.Dir = dir
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
-		}
-	}
+	git := gitIn(t, dir)
 	writeFiles(t, dir, map[string]string{
 		"tsconfig.json": `{
 			// JSONC with comments and trailing commas
@@ -195,11 +212,7 @@ mainHandler();
 `,
 	})
 
-	wd, _ := os.Getwd()
-	if err := os.Chdir(dir); err != nil {
-		t.Fatal(err)
-	}
-	defer os.Chdir(wd)
+	chdir(t, dir)
 
 	changed, err := vibekill.ChangedSince("HEAD")
 	if err != nil {
@@ -386,5 +399,110 @@ func TestFieldComments(t *testing.T) {
 	want := []string{"addr true above after", "a false private", "#b false", "d true ", "c false parameter its end"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// TestJavaScript checks what the parser adds for JavaScript files: JSX in .js,
+// CommonJS, types in comments, and fields that the constructor assigns.
+func TestJavaScript(t *testing.T) {
+	src := `#!/usr/bin/env node
+const fs = require("fs");
+const { open, close: shut } = require("./door");
+const lock = require("./lock").lock;
+require("./setup");
+const { some = 1, ...rest } = require("./parts");
+
+/** @type {Handler} */
+function helper() { const late = require("./late"); return <b>{late}</b>; }
+
+/** @returns {void} Shows the door. */
+function show() { fs.read(); open(); shut(); lock(); }
+
+class Door {
+	size = 1;
+	constructor() { this.size = 2; this.name = "x"; }
+}
+
+module.exports = { show, Door, other: 1 };
+exports.run = exports.start = function () { return 1; };
+`
+	f, err := typescript.New().Parse("/r/a.js", []byte(src), &vibekill.ParseContext{Data: map[string]any{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, im := range f.Imports {
+		got = append(got, "import "+im.ModulePath)
+	}
+	for _, ref := range f.UsedExports {
+		got = append(got, "use "+ref.ModulePath+"."+ref.Name)
+	}
+	for _, ex := range f.Exports {
+		got = append(got, "export "+ex.Name)
+	}
+	for _, fn := range f.Funcs {
+		line := fmt.Sprint("func ", fn.Name, " ", fn.Exported)
+		if fn.Doc != nil {
+			line += " " + fn.Doc.Text
+		}
+		for _, c := range fn.Calls {
+			line += " " + c.CalleeKey
+		}
+		got = append(got, strings.TrimSpace(line))
+	}
+	for _, typ := range f.Types {
+		for _, field := range typ.Fields {
+			got = append(got, "field "+field.Name)
+		}
+	}
+	want := []string{
+		"import fs", "import /r/door", "import /r/lock", "import /r/setup", "import /r/parts", "import /r/late",
+		"use fs.*", "use /r/door.open", "use /r/door.close", "use /r/lock.lock", "use /r/setup.*", "use /r/parts.*", "use /r/late.*", "use fs.read",
+		"export show", "export Door", "export other", "export run", "export start",
+		"func helper false", "func show true @returns {void} Shows the door. fs.read /r/door.open /r/door.close /r/lock.lock", "func run true",
+		"field size", "field name",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// TestCompiled checks that JavaScript compiled next to its source is left out,
+// and that a file renamed from .js to .ts is still compared with the old one.
+func TestCompiled(t *testing.T) {
+	dir := t.TempDir()
+	git := gitIn(t, dir)
+	writeFiles(t, dir, map[string]string{
+		"net.js":     "export function oldFn() {}\n",
+		"app.ts":     "import { oldFn } from './net';\noldFn();\n",
+		"app.js":     "export function compiled() {}\n",
+		"lib.min.js": "export function minified() {}\n",
+	})
+	git("init", "-q")
+	git("add", "-A")
+	git("commit", "-qm", "base")
+	git("mv", "net.js", "net.ts")
+	writeFiles(t, dir, map[string]string{"net.ts": "export function oldFn() {}\nexport function newFn() {}\n"})
+	chdir(t, dir)
+
+	changed, err := vibekill.ChangedSince("HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var files []string
+	list := vibekill.Check{Name: "list", Run: func(p *vibekill.Pass) {
+		for _, f := range p.Files {
+			files = append(files, f.Path)
+		}
+	}}
+	r, err := vibekill.Run([]string{"."}, []vibekill.Language{typescript.New()}, append(api.Checks(), list), changed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"app.ts", "net.ts"}; !slices.Equal(files, want) {
+		t.Errorf("files = %v, want %v", files, want)
+	}
+	if len(r.Findings) != 1 || !strings.HasPrefix(r.Findings[0].Msg, "newFn is new API") {
+		t.Errorf("findings = %v, want only newFn", r.Findings)
 	}
 }

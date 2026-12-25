@@ -1,9 +1,11 @@
-// Package typescript adapts TypeScript and TSX source files to vibekill's
-// normalized IR using pure-Go Tree-sitter.
+// Package typescript adapts TypeScript and JavaScript source files to
+// vibekill's normalized IR using pure-Go Tree-sitter.
 package typescript
 
 import (
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/odvcencio/gotreesitter"
@@ -17,9 +19,13 @@ import (
 var (
 	tsLang  = tsgrammar.Language()
 	tsxLang = tsxgrammar.Language()
+
+	tsExts = []string{".ts", ".tsx"}
+	jsExts = []string{".js", ".jsx", ".mjs", ".cjs"}
 )
 
-// Language implements vibekill.Language for TypeScript and TSX source files.
+// Language implements vibekill.Language for TypeScript and JavaScript files.
+// They are one language here, because they import each other.
 type Language struct{}
 
 // New returns a TypeScript language adapter.
@@ -28,16 +34,27 @@ func New() Language { return Language{} }
 // Name returns "typescript".
 func (Language) Name() string { return "typescript" }
 
-// Aliases returns alternate CLI names for TypeScript.
-func (Language) Aliases() []string { return []string{"ts", "tsx"} }
+// Aliases returns the other names that -lang accepts.
+func (Language) Aliases() []string { return []string{"ts", "tsx", "js", "javascript"} }
 
-// MatchFile reports whether path is a TypeScript or TSX source file (excluding .d.ts).
+// MatchFile reports whether path is a TypeScript or JavaScript source file.
+// Type declarations (.d.ts) and minified files (.min.js) are not.
 func (Language) MatchFile(path string) bool {
-	if strings.HasSuffix(path, ".d.ts") || strings.HasSuffix(path, ".d.tsx") {
-		return false
+	if isJS(path) {
+		return !strings.HasSuffix(stem(path), ".min")
 	}
-	return strings.HasSuffix(path, ".ts") || strings.HasSuffix(path, ".tsx")
+	return slices.Contains(tsExts, filepath.Ext(path)) && !strings.HasSuffix(stem(path), ".d")
 }
+
+// Compiled reports whether path is a JavaScript file with a TypeScript file of
+// the same name in siblings.
+func (Language) Compiled(path string, siblings []string) bool {
+	return isJS(path) && slices.ContainsFunc(tsExts, func(ext string) bool { return slices.Contains(siblings, stem(path)+ext) })
+}
+
+func isJS(path string) bool { return slices.Contains(jsExts, filepath.Ext(path)) }
+
+func stem(path string) string { return strings.TrimSuffix(path, filepath.Ext(path)) }
 
 // SkipDir reports whether directory name should be skipped for TypeScript trees.
 func (Language) SkipDir(name string) bool {
@@ -58,7 +75,7 @@ func (Language) Caps() vibekill.Capabilities {
 	}
 }
 
-// parser holds one TypeScript or TSX file while it is parsed.
+// parser holds one file while it is parsed.
 type parser struct {
 	lang          *gotreesitter.Language
 	g             *treesitter.Grammar
@@ -72,11 +89,13 @@ type parser struct {
 	exportedNames map[string]vibekill.Span
 }
 
-// Parse reads a TypeScript or TSX file into the common form that the checks
-// use for all languages. It returns an error if the syntax is not valid.
+// Parse reads a TypeScript or JavaScript file into the common form that the
+// checks use for all languages. It returns an error if the syntax is not valid.
 func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (*vibekill.File, error) {
 	lang, key := tsLang, "ts.parser"
-	if strings.HasSuffix(filePath, ".tsx") {
+	// JSX is also common in .js files, which cannot have the <T>x casts that
+	// this grammar rejects.
+	if strings.HasSuffix(filePath, ".tsx") || isJS(filePath) {
 		lang, key = tsxLang, "tsx.parser"
 	}
 	tree, err := treesitter.Parse(filePath, src, ctx, key, lang)
@@ -109,7 +128,7 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 		},
 		exportedNames: map[string]vibekill.Span{},
 	}
-	p.f.Comments = p.g.Comments(root, p.path, p.src, isTSDirective, p.f.Idents)
+	p.f.Comments = p.g.Comments(root, p.path, p.src, p.isDirective, p.f.Idents)
 	p.docFor = treesitter.DocIndex(src, f.Comments)
 	p.fieldComments = treesitter.FieldComments(src, f.Comments)
 
@@ -121,6 +140,12 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 			p.extractImport(child)
 		case "export_statement":
 			p.extractExportClause(child)
+		}
+	}
+	if isJS(filePath) {
+		p.collectRequires(root)
+		for _, child := range p.g.Named(root) {
+			p.addModuleExports(child)
 		}
 	}
 
@@ -141,6 +166,9 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 			continue
 		}
 		p.extractTopDecl(child, child, p.docFor(child), false, false)
+		if isJS(filePath) {
+			p.extractModuleExports(child)
+		}
 	}
 
 	// The third pass collects references through namespace imports, such as
@@ -185,33 +213,30 @@ func isTestFile(p string) bool {
 	if strings.Contains(slashed, "/__tests__/") {
 		return true
 	}
-	base := filepath.Base(p)
-	for _, suffix := range []string{".test.ts", ".test.tsx", ".spec.ts", ".spec.tsx"} {
-		if strings.HasSuffix(base, suffix) {
-			return true
-		}
-	}
-	return false
+	return strings.HasSuffix(stem(p), ".test") || strings.HasSuffix(stem(p), ".spec")
 }
 
 func moduleStem(p string) string {
-	base := filepath.Base(p)
-	for _, ext := range []string{".tsx", ".ts"} {
-		if strings.HasSuffix(base, ext) {
-			base = strings.TrimSuffix(base, ext)
-			break
-		}
-	}
+	base := stem(filepath.Base(p))
 	if base == "index" {
 		return filepath.Base(filepath.Dir(p))
 	}
 	return base
 }
 
-func isTSDirective(raw string) bool {
+// typesOnly matches a JSDoc comment that gives types without a description,
+// such as @param {string} name.
+var typesOnly = regexp.MustCompile(`^(@\w+\s*\{.*\}[ \t]*\S*\s*)+$`)
+
+func (p *parser) isDirective(raw string) bool {
 	text, _ := vibekill.StripCommentText(raw)
 	trimmed := strings.TrimSpace(text)
 	if trimmed == "@internal" {
+		return true
+	}
+	// These comments are the type declarations of JavaScript. In TypeScript
+	// they only repeat the types in the code.
+	if isJS(p.path) && typesOnly.MatchString(trimmed) {
 		return true
 	}
 	for _, prefix := range []string{
@@ -343,11 +368,15 @@ func (p *parser) extractDefaultExport(stmt *gotreesitter.Node, doc *vibekill.Com
 	if val == nil {
 		return
 	}
+	p.extractFuncValue(val, stmt, "default", doc)
+}
+
+func (p *parser) extractFuncValue(val, stmt *gotreesitter.Node, name string, doc *vibekill.CommentGroup) {
 	switch val.Type(p.lang) {
 	case "arrow_function", "function_expression":
-		fn := p.extractFuncNode(val, stmt, "default", "", treesitter.Span(p.path, stmt), doc, !p.f.Test)
+		fn := p.extractFuncNode(val, stmt, name, "", treesitter.Span(p.path, stmt), doc, !p.f.Test)
 		p.f.Funcs = append(p.f.Funcs, fn)
-		p.f.Decls = append(p.f.Decls, vibekill.DeclSpan{Name: "default", Span: fn.Span})
+		p.f.Decls = append(p.f.Decls, vibekill.DeclSpan{Name: name, Span: fn.Span})
 	}
 }
 
@@ -462,7 +491,7 @@ func (p *parser) extractClass(decl, outer *gotreesitter.Node, doc *vibekill.Comm
 	name := nameNode.Text(p.src)
 	exp := isExp(name)
 
-	var methods, impls []string
+	var methods, impls, assigned []string
 	var fields []vibekill.Field
 	isPublic := func(member *gotreesitter.Node, name string) bool {
 		return exp && !strings.HasPrefix(name, "#") && !p.isPrivateMember(member)
@@ -510,6 +539,7 @@ func (p *parser) extractClass(decl, outer *gotreesitter.Node, doc *vibekill.Comm
 				mName := mNameNode.Text(p.src)
 				if mName == "constructor" {
 					fields = append(fields, p.constructorParamProps(member, exp)...)
+					assigned = p.assignedFields(member)
 					continue
 				}
 				methods = append(methods, mName)
@@ -520,6 +550,12 @@ func (p *parser) extractClass(decl, outer *gotreesitter.Node, doc *vibekill.Comm
 				p.f.Funcs = append(p.f.Funcs, fn)
 				p.f.Decls = append(p.f.Decls, vibekill.DeclSpan{Name: fn.DeclName, Span: fn.Span})
 			}
+		}
+	}
+
+	for _, name := range assigned {
+		if !slices.ContainsFunc(fields, func(f vibekill.Field) bool { return f.Name == name }) {
+			fields = append(fields, vibekill.Field{Name: name, Exported: exp && !strings.HasPrefix(name, "#")})
 		}
 	}
 
@@ -566,6 +602,20 @@ func (p *parser) constructorParamProps(ctor *gotreesitter.Node, classExported bo
 		return false
 	})
 	return out
+}
+
+func (p *parser) assignedFields(ctor *gotreesitter.Node) []string {
+	var names []string
+	treesitter.Walk(ctor.ChildByFieldName("body", p.lang), func(n *gotreesitter.Node) bool {
+		if n.Type(p.lang) == "assignment_expression" {
+			left := n.ChildByFieldName("left", p.lang)
+			if left.Type(p.lang) == "member_expression" && left.ChildByFieldName("object", p.lang).Text(p.src) == "this" {
+				names = append(names, left.ChildByFieldName("property", p.lang).Text(p.src))
+			}
+		}
+		return !p.g.NestedTypes[n.Type(p.lang)] && n.Type(p.lang) != "function_expression"
+	})
+	return names
 }
 
 func (p *parser) isPrivateMember(member *gotreesitter.Node) bool {
@@ -625,7 +675,7 @@ func (p *parser) collectNamespaceRefs(root *gotreesitter.Node) {
 	if len(p.imports.namespace) == 0 {
 		return
 	}
-	p.walkScoped(root, &treesitter.Scope{}, func(n *gotreesitter.Node, sc *treesitter.Scope) {
+	visit := func(n *gotreesitter.Node, sc *treesitter.Scope) {
 		if n.Type(p.lang) != "member_expression" {
 			return
 		}
@@ -643,7 +693,12 @@ func (p *parser) collectNamespaceRefs(root *gotreesitter.Node) {
 				}
 			}
 		}
-	})
+	}
+	// With one scope for all statements, const fs = require("fs") would hide
+	// the import that it declares.
+	for i := 0; i < root.ChildCount(); i++ {
+		p.walkScoped(root.Child(i), &treesitter.Scope{}, visit)
+	}
 }
 
 func unquoteString(s string) string {

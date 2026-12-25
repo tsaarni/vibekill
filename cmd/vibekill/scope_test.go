@@ -10,6 +10,8 @@ func TestSelectLangsAliases(t *testing.T) {
 		"golang":     "go",
 		"ts":         "typescript",
 		"tsx":        "typescript",
+		"js":         "typescript",
+		"javascript": "typescript",
 		"TypeScript": "typescript",
 		"java":       "java",
 		"Java":       "java",

@@ -8,6 +8,12 @@ A check has one of these levels:
 - `hint`: a finding does not fail the build. It is shown with `-v` or `-diff`.
 - `off`: the check does not run.
 
+TypeScript and JavaScript are checked together as one language. This includes config files and scripts, such as `eslint.config.js`. These are not read:
+
+- minified files (`*.min.js`), and JavaScript files next to a TypeScript file of the same name
+- files with Flow types, which are skipped with a warning
+- scripts in HTML files, and calls of `require` with a computed name
+
 The tables show the default levels. To change a level or a limit, see [Configuration](configuration.md).
 
 With `-diff`, a finding is shown only if one of its lines was changed.
@@ -93,7 +99,7 @@ With `-diff`, these checks report only code that is over the limit and grew in t
 | `dependency/rule` | error | An import that your [import rules](import-rules.md) do not allow. |
 | `dependency/unlisted-dir` | hint | A directory that your import rules do not mention. |
 
-**`dependency/cycle`**: the finding names the import to remove and suggests how. With `-diff`, it reports only cycles that are new or have grown. Go does not allow cycles between packages, so this check is mostly for TypeScript and Java.
+**`dependency/cycle`**: the finding names the import to remove and suggests how. With `-diff`, it reports only cycles that are new or have grown. Go does not allow cycles between packages, so this check is mostly for TypeScript, JavaScript and Java.
 
 The other two checks do nothing until you write import rules.
 
@@ -109,7 +115,7 @@ This check runs only with `-diff`.
 
 | Check | Level | Reports |
 |---|---|---|
-| `error/empty-catch` | hint | An empty `catch` in TypeScript or Java. |
+| `error/empty-catch` | hint | An empty `catch` in TypeScript, JavaScript or Java. |
 | `error/blank-err` | hint | An error that Go code ignores with `_ = err`. |
 | `error/log-and-return` | hint | An error that is logged and also returned or thrown again. It is then logged more than once. |
 | `error/failed-to` | hint | An error message that starts with "failed to". |

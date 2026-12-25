@@ -5,6 +5,7 @@ package vibekill
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 )
 
@@ -33,9 +34,16 @@ type Language interface {
 	Name() string
 	Aliases() []string
 	MatchFile(path string) bool
+	// Compiled reports whether path is the compiled form of another file in
+	// siblings, the files of its directory that match. It is then not checked.
+	Compiled(path string, siblings []string) bool
 	SkipDir(name string) bool
 	Parse(path string, src []byte, ctx *ParseContext) (*File, error)
 	Caps() Capabilities
+}
+
+func dropCompiled(l Language, paths []string) []string {
+	return slices.DeleteFunc(slices.Clone(paths), func(path string) bool { return l.Compiled(path, paths) })
 }
 
 // IsGenerated reports whether src begins with a standard generated-file header

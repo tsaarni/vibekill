@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -141,7 +142,7 @@ func (c *Changed) abs(path string) string {
 	return abs
 }
 
-func (c *Changed) baseFiles(dir string, match func(string) bool) (map[string][]byte, bool, error) {
+func (c *Changed) baseFiles(dir string, lang Language) (map[string][]byte, bool, error) {
 	abs := c.abs(dir)
 	if !c.dirs[abs] {
 		return nil, false, nil
@@ -154,11 +155,9 @@ func (c *Changed) baseFiles(dir string, match func(string) bool) (map[string][]b
 	if err != nil {
 		return nil, false, err
 	}
+	names := slices.DeleteFunc(strings.Split(string(out), "\x00"), func(name string) bool { return !lang.MatchFile(name) })
 	srcs := map[string][]byte{}
-	for _, name := range strings.Split(string(out), "\x00") {
-		if name == "" || !match(name) {
-			continue
-		}
+	for _, name := range dropCompiled(lang, names) {
 		src, err := git.Run("-C", c.root, "show", c.base+":"+name)
 		if err != nil {
 			return nil, false, err

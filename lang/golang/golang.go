@@ -37,6 +37,9 @@ func (Language) Aliases() []string { return []string{"golang"} }
 // MatchFile reports whether path is a Go source file.
 func (Language) MatchFile(path string) bool { return strings.HasSuffix(path, ".go") }
 
+// Compiled returns false, because compiled Go is not source code.
+func (Language) Compiled(string, []string) bool { return false }
+
 // SkipDir reports whether directory name should be skipped for Go trees.
 func (Language) SkipDir(name string) bool {
 	switch name {

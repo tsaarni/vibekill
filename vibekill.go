@@ -274,7 +274,7 @@ func RunFor(roots []string, langs []Language, checks []Check, dirChecks func(Lan
 		}
 		repo := &Pass{Lang: lang, Idents: map[string]int{}, Changed: changed, base: base}
 		for _, dir := range slices.Sorted(maps.Keys(dirs)) {
-			paths := dirs[dir]
+			paths := dropCompiled(lang, dirs[dir])
 			slices.Sort(paths)
 			p := &Pass{Lang: lang, Idents: map[string]int{}, Changed: changed, base: base}
 			for _, path := range paths {
@@ -381,7 +381,7 @@ func dropReplaced(findings []Finding, checks []Check) []Finding {
 }
 
 func loadBaseFiles(lang Language, ctx *ParseContext, changed *Changed, dir string, files []*File) ([]*File, error) {
-	srcs, ok, err := changed.baseFiles(dir, lang.MatchFile)
+	srcs, ok, err := changed.baseFiles(dir, lang)
 	if !ok || err != nil {
 		return files, err
 	}

@@ -16,10 +16,11 @@ type synthLang struct {
 	files map[string]*vibekill.File
 }
 
-func (l synthLang) Name() string               { return "synth" }
-func (l synthLang) Aliases() []string          { return nil }
-func (l synthLang) MatchFile(path string) bool { return strings.HasSuffix(path, ".syn") }
-func (l synthLang) SkipDir(string) bool        { return false }
+func (l synthLang) Name() string                   { return "synth" }
+func (l synthLang) Aliases() []string              { return nil }
+func (l synthLang) MatchFile(path string) bool     { return strings.HasSuffix(path, ".syn") }
+func (l synthLang) Compiled(string, []string) bool { return false }
+func (l synthLang) SkipDir(string) bool            { return false }
 func (l synthLang) Caps() vibekill.Capabilities {
 	return l.caps
 }

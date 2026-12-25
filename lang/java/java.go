@@ -33,6 +33,9 @@ func (Language) Aliases() []string { return nil }
 // MatchFile reports whether path is a Java source file.
 func (Language) MatchFile(path string) bool { return strings.HasSuffix(path, ".java") }
 
+// Compiled returns false, because compiled Java is not source code.
+func (Language) Compiled(string, []string) bool { return false }
+
 // SkipDir reports whether directory name should be skipped for Java trees.
 func (Language) SkipDir(name string) bool {
 	switch name {

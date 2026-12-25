@@ -18,10 +18,11 @@ type stubLang struct {
 	skip string
 }
 
-func (l stubLang) Name() string               { return l.name }
-func (l stubLang) Aliases() []string          { return nil }
-func (l stubLang) MatchFile(path string) bool { return strings.HasSuffix(path, l.ext) }
-func (l stubLang) SkipDir(name string) bool   { return name == l.skip }
+func (l stubLang) Name() string                   { return l.name }
+func (l stubLang) Aliases() []string              { return nil }
+func (l stubLang) MatchFile(path string) bool     { return strings.HasSuffix(path, l.ext) }
+func (l stubLang) Compiled(string, []string) bool { return false }
+func (l stubLang) SkipDir(name string) bool       { return name == l.skip }
 func (l stubLang) Caps() vibekill.Capabilities {
 	return vibekill.Capabilities{}
 }
