@@ -126,7 +126,7 @@ func printRates(w io.Writer, counts []checkCount, tallies []tally) {
 		fmt.Fprintln(w, "No findings.")
 		return
 	}
-	rows := [][]string{{"check", "setting", "findings", "per 1000 lines"}}
+	rows := [][]string{{"check", "findings", "per 1000 lines", "setting"}}
 	for _, c := range counts {
 		lines := 0
 		for _, n := range tallies {
@@ -135,7 +135,7 @@ func printRates(w io.Writer, counts []checkCount, tallies []tally) {
 			}
 		}
 		rate := 1000 * float64(c.findings) / float64(max(lines, 1))
-		rows = append(rows, []string{c.check.Name, c.setting, fmt.Sprint(c.findings), fmt.Sprintf("%.2f", rate)})
+		rows = append(rows, []string{c.check.Name, fmt.Sprint(c.findings), fmt.Sprintf("%.2f", rate), c.setting})
 	}
 	printRows(w, rows)
 }

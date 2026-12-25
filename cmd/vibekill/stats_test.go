@@ -53,8 +53,8 @@ func g() { _ = err }
 Go            2      5       60%    29%          2
 Markdown      1      3                                     2
 
-check          setting  findings  per 1000 lines
-error/ignored     hint         1          200.00
+check          findings  per 1000 lines  setting
+error/ignored         1          200.00     hint
 `
 	if out.String() != want {
 		t.Errorf("got:\n%s\nwant:\n%s", out.String(), want)
