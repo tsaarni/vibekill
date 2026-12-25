@@ -7,9 +7,15 @@ description: "Explore how a codebase works, find what to refactor and suggest ho
 
 Run the commands at the root of the repository. Give the settings for one run on standard input with `-config -`. With `-config`, `.vibekill.yaml` is not read. To keep the project's settings too, use `-config .vibekill.yaml -config -`.
 
-`vibekill decide` sends the code to Google, costs money and needs `GEMINI_API_KEY`. Ask the user before the first run in a repository. `-dry-run` sends nothing and shows the cost.
+## Ask a model
 
-The model's scores are guesses. Read the code before you say that something is true.
+`vibekill decide` asks a model about the code. It sends the code to Google and costs money, so ask the user before the first run in a repository.
+
+Read [decide.md](decide.md) before you use it. It answers these questions:
+
+- Where does this happen, if you do not know what it is called?
+- Where does the program touch the outside world?
+- Where is a problem that no check knows?
 
 ## Understand the code
 
@@ -29,29 +35,6 @@ vibekill deps src/cart
 
 `imported by` lists the directories and the names that they use. With many users, plan the change in steps that each keep the old names working.
 
-### Where does this happen?
-
-Describe what the code does, when you do not know what it is called:
-
-```sh
-vibekill decide -dry-run -view function -statement "The function decides whether a customer gets a discount."
-vibekill decide -view function -statement "The function decides whether a customer gets a discount."
-```
-
-Read the functions with the highest scores. If none fits, describe it in other words.
-
-### Where does the program touch the outside world?
-
-```sh
-vibekill decide -view function -statement "The function reads or writes files, starts another program or talks to the network."
-```
-
-The table by directory shows how many functions are marked and how many were asked about. Compare each directory with its neighbours. If one of them differs, read its functions and find the reason. The same works for any sentence, such as "The function handles money."
-
-If the model marks the wrong functions, add `-true-when` and `-false-when` with a description of the code.
-
-If the project mostly follows a rule, such as "only `src/api` talks to the network", suggest the question for `.vibekill.yaml` with `skip-paths: [src/api]`. `vibekill decide -diff` then asks it about each change.
-
 ### What are the unwritten rules?
 
 ```sh
@@ -61,6 +44,16 @@ vibekill deps                                   # directories that never import 
 ```
 
 Suggest a line for `AGENTS.md` or an import rule for each rule that you find. Let the user decide which are intended.
+
+### Which documentation may be out of date?
+
+List the command-line flags that the documentation names:
+
+```sh
+grep -rnE --include='*.md' --include='*.mdx' -e '(^|[^[:alnum:]-])--?[a-z]' README.md docs
+```
+
+Compare each flag with the help text of the program.
 
 ## Find what to refactor
 
@@ -108,24 +101,6 @@ EOF
 ### How much work is a new design?
 
 Write the import rules of the design that you want, and run the same command. Each finding is an import that has to go. The findings are the plan, and the work is done when there are none.
-
-### Where is a problem that no check knows?
-
-```sh
-vibekill decide -view function -statement "The function has a boolean parameter that switches it between two different behaviours."
-```
-
-Read the functions with the highest scores. If most are right, suggest the question for `.vibekill.yaml`. The command prints it as YAML.
-
-### Which documentation may be out of date?
-
-The model reads one section at a time and does not see the code. Use it to find the sections to compare:
-
-```sh
-vibekill decide -view section -statement "At least one sentence in the section names a command-line flag that starts with a dash." README.md docs
-```
-
-Compare those sections with the program yourself. Start a question about sections with "At least one sentence in the section".
 
 ## Suggest how to break a cycle
 

@@ -11,7 +11,7 @@ These are questions for `vibekill decide`. None of them is asked until you choos
 To try a question, download its file and give it to `-config`:
 
 ```sh
-curl -O https://raw.githubusercontent.com/tsaarni/vibekill/main/decide/questions/hidden-error.yaml
+curl -O https://raw.githubusercontent.com/tsaarni/vibekill/main/skill/questions/hidden-error.yaml
 vibekill decide -config hidden-error.yaml
 ```
 

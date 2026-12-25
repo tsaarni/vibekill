@@ -19,7 +19,7 @@ import (
 var provider = decide.Gemini
 
 // library is where questions are that a project can copy.
-const library = "https://github.com/tsaarni/vibekill/tree/main/decide/questions"
+const library = "https://github.com/tsaarni/vibekill/tree/main/skill/questions"
 
 func runDecide(fs *flag.FlagSet, args []string) (bool, error) {
 	var diff diffFlag

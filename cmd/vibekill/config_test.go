@@ -309,11 +309,11 @@ func TestQuestions(t *testing.T) {
 // TestLibrary checks that each file of the question library can be asked, says
 // what it reports, and is in the table of its README.
 func TestLibrary(t *testing.T) {
-	files, err := filepath.Glob("../../decide/questions/*.yaml")
+	files, err := filepath.Glob("../../skill/questions/*.yaml")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("got %d files, error %v", len(files), err)
 	}
-	readme, err := os.ReadFile("../../decide/questions/README.md")
+	readme, err := os.ReadFile("../../skill/questions/README.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,7 +336,7 @@ func TestLibrary(t *testing.T) {
 			t.Errorf("%s: the first line is not a comment that says what the question reports", base)
 		}
 		if !strings.Contains(string(readme), "]("+base+")") {
-			t.Errorf("%s is not in decide/questions/README.md", base)
+			t.Errorf("%s is not in skill/questions/README.md", base)
 		}
 	}
 }

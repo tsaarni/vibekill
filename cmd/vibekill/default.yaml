@@ -136,7 +136,7 @@ checks:
 
 # Questions for vibekill decide, which asks a decision model about the code. There
 # are none by default. You can copy some from
-# https://github.com/tsaarni/vibekill/tree/main/decide/questions
+# https://github.com/tsaarni/vibekill/tree/main/skill/questions
 #
 # questions:
 #   decide/full-sentences:
