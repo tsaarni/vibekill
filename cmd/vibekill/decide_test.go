@@ -15,7 +15,7 @@ import (
 // newCase returns the case of q about the code text at line n of a.go.
 func newCase(q decide.Question, n int, text string) decide.Case {
 	at := vibekill.Pos{File: "a.go", Line: n, Column: 1}
-	return decide.Case{Question: q, Subject: decide.Subject{Pos: at, Name: text, Text: text}}
+	return decide.Case{Question: q, Subject: decide.Subject{Pos: at, Span: vibekill.Span{Start: at}, Name: text, Text: text}}
 }
 
 // TestAsk checks what decide prints for the scores of a model.
@@ -41,24 +41,30 @@ func TestAsk(t *testing.T) {
 	}
 	inDirs := func(q decide.Question) []decide.Case {
 		cases := about(q)
-		cases[0].Pos.File, cases[1].Pos.File, cases[2].Pos.File = "web/a.go", "web/cart/a.go", "log/a.go"
+		for i, file := range []string{"web/a.go", "web/cart/a.go", "log/a.go"} {
+			cases[i].Pos.File, cases[i].Span.Start.File = file, file
+		}
 		return cases
 	}
 	described := adHoc(once{view: "function", statement: "S", falseWhen: "F"})
 	scores := map[string]float64{"low": 0.3, "at": 0.696, "high": 0.9}
-	model := func(_ context.Context, q decide.Question, text string) (decide.Answer, error) {
-		p := scores[text]
-		if q.Name == "decide/other" {
-			p = 1 - p
+	model := func(_ context.Context, questions []decide.Question, text string) (decide.Answer, error) {
+		a := decide.Answer{Tokens: 400}
+		for _, q := range questions {
+			p := scores[text]
+			if q.Name == "decide/other" {
+				p = 1 - p
+			}
+			a.Probabilities = append(a.Probabilities, p)
 		}
-		return decide.Answer{Probability: p, Tokens: 400}, nil
+		return a, nil
 	}
 	fails := func(err error) decide.Model {
-		return func(ctx context.Context, q decide.Question, text string) (decide.Answer, error) {
+		return func(ctx context.Context, questions []decide.Question, text string) (decide.Answer, error) {
 			if text == "at" {
 				return decide.Answer{Tokens: 100}, err
 			}
-			return model(ctx, q, text)
+			return model(ctx, questions, text)
 		}
 	}
 	const price = " ($0.10 per 1M input tokens, paid tier)\n"
@@ -116,12 +122,12 @@ web              0      1
 web/cart         0      1
 
 model: gemini-decision-2
-requests: 9
+requests: 3
 hints: 3
-input tokens: 3600
-cost: $0.0004` + price, "", ""},
+input tokens: 1200
+cost: $0.0001` + price, "", ""},
 		{"two questions", model, []decide.Question{other, own}, []decide.Case{newCase(own, 1, "low"), newCase(other, 1, "low")}, false,
-			"a.go:1:1: hint: look (decide/other)\n\nmodel: gemini-decision-2\nrequests: 2\nhints: 1\ninput tokens: 800\ncost: under $0.0001" + price, "", ""},
+			"a.go:1:1: hint: look (decide/other)\n\nmodel: gemini-decision-2\nrequests: 1\nhints: 1\ninput tokens: 400\ncost: under $0.0001" + price, "", ""},
 		{"nothing selected", model, []decide.Question{own}, nil, false, "model: gemini-decision-2\nrequests: 0\nhints: 0\ninput tokens: 0\ncost: $0.0000" + price, "", ""},
 		{"once", model, []decide.Question{plain}, about(plain), false,
 			"0.90  a.go:3:1: high\n0.70  a.go:2:1: at\n\nmodel: gemini-decision-2\nrequests: 3\nscore 0.5 or more: 2\ninput tokens: 1200\ncost: $0.0001" + price + keep, "", ""},
@@ -157,12 +163,12 @@ decide/own: 3 places, threshold 0.7
   none  a.go:2:1: at
 
 model: gemini-decision-2
-requests: 4
-requests refused: 2
+requests: 3
+requests refused: 1
 hints: 1
-input tokens: 1000
-cost: $0.0001` + price,
-			"warning: a.go:2:1: the model refused to answer about at (decide/own)\nwarning: a.go:2:1: the model refused to answer about at (decide/other)\n", ""},
+input tokens: 900
+cost: under $0.0001` + price,
+			"warning: a.go:2:1: the model refused to answer about at\n", ""},
 		{"failure", fails(errors.New("broken")), []decide.Question{own}, about(own), true, "", "", "broken"},
 		{"rate limit", fails(decide.ErrRateLimit), []decide.Question{own}, about(own), false, "", "", "ask about less code with -diff"},
 	}
@@ -181,14 +187,15 @@ cost: $0.0001` + price,
 	}
 }
 
-// TestPrintRequests checks that the code is printed only with -v.
+// TestPrintRequests checks that the code is printed only with -v, and once
+// for all questions about it.
 func TestPrintRequests(t *testing.T) {
 	a, b := decide.Question{Name: "decide/a", Statement: "S", FalseWhen: "F"}, decide.Question{Name: "decide/b", Statement: "T"}
 	cases := []decide.Case{newCase(a, 1, "f()"), newCase(b, 1, "f()")}
-	const total = "\nmodel: gemini-decision-2\nrequests: 2 (not sent)\ninput tokens: 82 (estimate)\ncost: under $0.0001 ($0.10 per 1M input tokens, paid tier)\n"
+	const total = "\nmodel: gemini-decision-2\nrequests: 1 (not sent)\ninput tokens: 42 (estimate)\ncost: under $0.0001 ($0.10 per 1M input tokens, paid tier)\n"
 	for verbose, want := range map[bool]string{
 		false: "decide/a: 1 place\ndecide/b: 1 place\n" + total,
-		true:  "decide/a: 1 place\nstatement: S\nfalse-when: F\n\ndecide/b: 1 place\nstatement: T\n\na.go:1:1: f() (decide/a)\nf()\n\na.go:1:1: f() (decide/b)\nf()\n" + total,
+		true:  "decide/a: 1 place\nstatement: S\nfalse-when: F\n\ndecide/b: 1 place\nstatement: T\n\na.go:1:1: f() (decide/a, decide/b)\nf()\n" + total,
 	} {
 		var out bytes.Buffer
 		printRequests(&out, []decide.Question{a, b}, cases, verbose)

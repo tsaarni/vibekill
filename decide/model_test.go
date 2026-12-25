@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -18,7 +19,7 @@ import (
 // error contains the key.
 func TestGemini(t *testing.T) {
 	const key = "secret-key"
-	const answer = `{"answers": {"q0": {"type": "noul", "noul": 0.25, "confidence": 0.75}}, "usage": {"total_input_tokens": 7}}`
+	const answer = `{"answers": {"q1": {"type": "noul", "noul": 0.5}, "q0": {"type": "noul", "noul": 0.25, "confidence": 0.75}}, "usage": {"total_input_tokens": 7}}`
 	type reply struct {
 		status int
 		body   string
@@ -39,6 +40,7 @@ func TestGemini(t *testing.T) {
 		{"refused without an error", []reply{{200, `{"prompt_feedback": {"block_reason": "other"}}`}}, ErrRefused.Error()},
 		{"redirect", []reply{{302, ""}}, "302"},
 		{"no probability", []reply{{200, `{"answers": {}}`}}, "no probability"},
+		{"one answer missing", []reply{{200, `{"answers": {"q0": {"noul": 0.25}}}`}}, "no probability"},
 		{"not JSON", []reply{{200, "<html>" + key}}, "no probability"},
 	}
 	for _, tt := range tests {
@@ -53,7 +55,7 @@ func TestGemini(t *testing.T) {
 					t.Error("the request has no key")
 				}
 				body, _ := io.ReadAll(r.Body)
-				want := `{"model":"gemini-decision-2","input":"code","questions":{"q0":{"type":"noul","instructions":"S","criteria":{"false_description":"F"}}}}`
+				want := `{"model":"gemini-decision-2","input":"code","questions":{"q0":{"type":"noul","instructions":"S","criteria":{"false_description":"F"}},"q1":{"type":"noul","instructions":"T"}}}`
 				if string(body) != want {
 					t.Errorf("request is %s, want %s", body, want)
 				}
@@ -67,10 +69,10 @@ func TestGemini(t *testing.T) {
 			provider.url = srv.URL
 			s := newSender(provider, key)
 			s.wait = time.Millisecond
-			p, err := s.ask(context.Background(), Question{Statement: "S", FalseWhen: "F"}, "code")
+			p, err := s.ask(context.Background(), []Question{{Statement: "S", FalseWhen: "F"}, {Statement: "T"}}, "code")
 			switch {
-			case tt.err == "" && (err != nil || p.Probability != 0.25 || p.Tokens != 7):
-				t.Errorf("got %v, %v, want 0.25 and 7 tokens", p, err)
+			case tt.err == "" && (err != nil || !slices.Equal(p.Probabilities, []float64{0.25, 0.5}) || p.Tokens != 7):
+				t.Errorf("got %v, %v, want 0.25, 0.5 and 7 tokens", p, err)
 			case tt.err != "" && (err == nil || !strings.Contains(err.Error(), tt.err)):
 				t.Errorf("got error %v, want %q", err, tt.err)
 			case err != nil && strings.Contains(err.Error(), key):
@@ -102,7 +104,7 @@ func TestErrorPlace(t *testing.T) {
 		provider := Gemini
 		provider.url = srv.URL
 		at := vibekill.Pos{File: "a.go", Line: 3, Column: 1}
-		_, err := Ask(context.Background(), provider.Model("key"), []Case{{Subject: Subject{Pos: at}}})
+		_, err := Ask(context.Background(), provider.Model("key"), Requests([]Case{{Subject: Subject{Pos: at}}}))
 		srv.Close()
 		if err == nil || err.Error() != tt.want {
 			t.Errorf("got error %v, want %q", err, tt.want)
@@ -114,7 +116,7 @@ func TestErrorPlace(t *testing.T) {
 // running, and that its error is returned.
 func TestAskCancels(t *testing.T) {
 	failed := errors.New("failed")
-	m := func(ctx context.Context, _ Question, text string) (Answer, error) {
+	m := func(ctx context.Context, _ []Question, text string) (Answer, error) {
 		if text == "bad" {
 			return Answer{}, failed
 		}
@@ -124,9 +126,10 @@ func TestAskCancels(t *testing.T) {
 	cases := make([]Case, 3*parallel)
 	for i := range cases {
 		cases[i].Text = strconv.Itoa(i)
+		cases[i].Span.Start.Line = i
 	}
 	cases[1].Text = "bad"
-	if _, err := Ask(context.Background(), m, cases); !errors.Is(err, failed) {
+	if _, err := Ask(context.Background(), m, Requests(cases)); !errors.Is(err, failed) {
 		t.Errorf("got error %v, want %v", err, failed)
 	}
 }

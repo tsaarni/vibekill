@@ -131,7 +131,7 @@ questions:
 
 `paths` and `skip-paths` are written [as in overrides](configuration.md#paths). For example, `skip-paths: [lang, "**/testdata"]` asks about all code except `lang` and the test data. Directories on the command line narrow this further. `-dry-run` shows how many places each question asks about.
 
-To choose a threshold, run `vibekill decide -v`, which lists the scores of all code. If the hints are right down to a score of 0.7 and mostly wrong below it, use 0.7.
+To choose a threshold, run `vibekill decide -v`, which lists the scores of all code. If the hints are right down to a score of 0.7 and mostly wrong below it, use 0.7. Choose it with the same questions that you normally ask together, because the other questions in a request can change a score a little.
 
 ### Views
 
@@ -195,7 +195,7 @@ questions:
 
 ### Mapping to the Gemini API
 
-Each request has one question of the type `noul`, for which the model returns a probability.
+Each request has one piece of code and all questions about it. The questions have the type `noul`, for which the model returns a probability.
 
 | vibekill | Gemini Decisions API |
 |---|---|
@@ -209,7 +209,9 @@ The other fields are used only by `vibekill` and are not sent.
 
 ## Cost
 
-Each question is asked once for each function, comment, file, test or section. Two questions about 100 functions are 200 requests.
+Each function, file, test or section is one request with all questions about it, also if the questions come from several `-config` files. Two questions about 100 functions are 100 requests. Views that send the same code share a request, such as `function` and `comment`.
+
+Google counts the code once per request, so another question adds only its own text. To save money, ask the questions that you need in one run. Separate runs send the code again.
 
 `-dry-run` estimates the cost, and `-dry-run -v` also prints the code that would be sent. After a run, the summary shows the tokens that Google counted. The free tier costs nothing.
 
@@ -218,4 +220,4 @@ Each question is asked once for each function, comment, file, test or section. T
 - 0: the run succeeded, with or without hints.
 - 2: the key is missing or a request failed. No hints are printed.
 
-If the model refuses to answer about some code, `vibekill` prints a warning and continues.
+If the model refuses to answer about some code, none of the questions about it are answered. `vibekill` prints a warning and continues.

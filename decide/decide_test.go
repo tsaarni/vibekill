@@ -126,4 +126,22 @@ func Testify() {}
 			t.Errorf("%s: got %q, want %q", tt.name, got, tt.want)
 		}
 	}
+
+	// A request holds all questions about the same code, also of different views.
+	questions := []decide.Question{{Name: "c", View: "comment"}, {Name: "f", View: "function"}, {Name: "private", View: "function", Exported: &no}}
+	cases, _, err := decide.Cases([]string{filepath.Join(dir, "a.go")}, []vibekill.Language{golang.New()}, questions, inRepo, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, r := range decide.Requests(cases) {
+		asked := r[0].Name + ":"
+		for _, c := range r {
+			asked += " " + c.Question.Name
+		}
+		got = append(got, asked)
+	}
+	if want := []string{"Open: c f", "shut: c f private", "plain: f private"}; !slices.Equal(got, want) {
+		t.Errorf("requests are %q, want %q", got, want)
+	}
 }

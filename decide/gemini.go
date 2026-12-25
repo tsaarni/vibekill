@@ -5,14 +5,17 @@ package decide
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 )
 
 const geminiModel = "gemini-decision-2"
 
-// geminiKey names the question in a request and its answer in the response.
-const geminiKey = "q0"
+func geminiKey(question int) string {
+	// It names the question in a request and its answer in the response.
+	return fmt.Sprintf("q%d", question)
+}
 
 // Gemini is the provider of the model Gemini Decision 2.
 var Gemini = Provider{
@@ -24,7 +27,8 @@ var Gemini = Provider{
 	setKey:    func(h http.Header, key string) { h.Set("x-goog-api-key", key) },
 	request:   newGeminiRequest,
 	answer:    geminiAnswer,
-	// This was within 10% of the real number for whole repositories.
+	// This was within 2% of the real number for 45 and 178 functions, with 1 to 18
+	// questions.
 	tokens: func(bytes int) int { return bytes/3 + 40 },
 }
 
@@ -45,12 +49,16 @@ type geminiCriteria struct {
 	False string `json:"false_description,omitempty"`
 }
 
-func newGeminiRequest(q Question, text string) any {
-	question := geminiQuestion{Type: "noul", Instructions: q.Statement}
-	if q.TrueWhen != "" || q.FalseWhen != "" {
-		question.Criteria = &geminiCriteria{q.TrueWhen, q.FalseWhen}
+func newGeminiRequest(questions []Question, text string) any {
+	r := geminiRequest{Model: geminiModel, Input: text, Questions: map[string]geminiQuestion{}}
+	for i, q := range questions {
+		question := geminiQuestion{Type: "noul", Instructions: q.Statement}
+		if q.TrueWhen != "" || q.FalseWhen != "" {
+			question.Criteria = &geminiCriteria{q.TrueWhen, q.FalseWhen}
+		}
+		r.Questions[geminiKey(i)] = question
 	}
-	return geminiRequest{Model: geminiModel, Input: text, Questions: map[string]geminiQuestion{geminiKey: question}}
+	return r
 }
 
 // geminiRefusals holds the error codes of a request that a filter blocked.
@@ -86,11 +94,19 @@ func geminiAnswer(body []byte) response {
 	for _, d := range r.Error.Details {
 		badKey = badKey || d.Reason == "API_KEY_INVALID"
 	}
+	var probabilities []float64
+	for {
+		p := r.Answers[geminiKey(len(probabilities))].Noul
+		if p == nil {
+			break
+		}
+		probabilities = append(probabilities, *p)
+	}
 	return response{
-		probability: r.Answers[geminiKey].Noul,
-		refused:     r.Feedback.BlockReason != "" || slices.Contains(geminiRefusals, r.Error.Code),
-		badKey:      badKey,
-		message:     r.Error.Message,
-		tokens:      r.Usage.Tokens,
+		probabilities: probabilities,
+		refused:       r.Feedback.BlockReason != "" || slices.Contains(geminiRefusals, r.Error.Code),
+		badKey:        badKey,
+		message:       r.Error.Message,
+		tokens:        r.Usage.Tokens,
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 
@@ -19,16 +20,17 @@ import (
 )
 
 func ask(w, warnings io.Writer, m decide.Model, questions []decide.Question, cases []decide.Case, verbose bool) error {
-	usage, err := decide.Ask(context.Background(), m, cases)
+	requests := decide.Requests(cases)
+	usage, err := decide.Ask(context.Background(), m, requests)
 	if errors.Is(err, decide.ErrRateLimit) {
 		return fmt.Errorf("%w; ask about less code with -diff, or try again later", err)
 	}
 	if err != nil {
 		return err
 	}
-	for _, c := range cases {
-		if c.Refused {
-			fmt.Fprintf(warnings, "warning: %s: the model refused to answer about %s\n", c.Pos, subject(c))
+	for _, r := range requests {
+		if r[0].Refused {
+			fmt.Fprintf(warnings, "warning: %s: the model refused to answer about %s\n", r[0].Pos, r[0].Name)
 		}
 	}
 	once := questions[0].Name == ""
@@ -47,7 +49,7 @@ func ask(w, warnings io.Writer, m decide.Model, questions []decide.Question, cas
 	if found > 0 || verbose {
 		fmt.Fprintln(w)
 	}
-	fmt.Fprintf(w, "model: %s\nrequests: %d\n", provider.ModelName, len(cases))
+	fmt.Fprintf(w, "model: %s\nrequests: %d\n", provider.ModelName, len(requests))
 	if usage.Refused > 0 {
 		fmt.Fprintf(w, "requests refused: %d\n", usage.Refused)
 	}
@@ -56,13 +58,6 @@ func ask(w, warnings io.Writer, m decide.Model, questions []decide.Question, cas
 		return printToKeep(w, questions[0])
 	}
 	return nil
-}
-
-func subject(c decide.Case) string {
-	if c.Question.Name == "" {
-		return c.Name
-	}
-	return fmt.Sprintf("%s (%s)", c.Name, c.Question.Name)
 }
 
 func cost(tokens int) string {
@@ -76,16 +71,16 @@ func cost(tokens int) string {
 
 func printHints(w io.Writer, cases []decide.Case) int {
 	var hints []decide.Case
-	matches := map[vibekill.Pos]int{}
+	matches := map[vibekill.Span]int{}
 	for _, c := range cases {
 		if c.Matches() {
 			hints = append(hints, c)
-			matches[c.Pos]++
+			matches[c.Span]++
 		}
 	}
 	// The code that matches the most questions is the most interesting to read.
 	slices.SortStableFunc(hints, func(a, b decide.Case) int {
-		return cmp.Compare(matches[b.Pos], matches[a.Pos])
+		return cmp.Compare(matches[b.Span], matches[a.Span])
 	})
 	for _, c := range hints {
 		printFinding(w, "hint", vibekill.Finding{Pos: c.Pos, Check: c.Question.Name, Msg: c.Question.Message})
@@ -197,15 +192,24 @@ func printRequests(w io.Writer, questions []decide.Question, cases []decide.Case
 			fmt.Fprintln(w)
 		}
 	}
+	requests := decide.Requests(cases)
 	if verbose {
-		for _, c := range cases {
-			fmt.Fprintf(w, "%s: %s\n%s\n\n", c.Pos, subject(c), c.Text)
+		for _, r := range requests {
+			about := r[0].Name
+			if r[0].Question.Name != "" {
+				var names []string
+				for _, c := range r {
+					names = append(names, c.Question.Name)
+				}
+				about += " (" + strings.Join(names, ", ") + ")"
+			}
+			fmt.Fprintf(w, "%s: %s\n%s\n\n", r[0].Pos, about, r[0].Text)
 		}
 	} else {
 		fmt.Fprintln(w)
 	}
-	tokens := provider.Estimate(cases)
-	fmt.Fprintf(w, "model: %s\nrequests: %d (not sent)\ninput tokens: %d (estimate)\ncost: %s\n", provider.ModelName, len(cases), tokens, cost(tokens))
+	tokens := provider.Estimate(requests)
+	fmt.Fprintf(w, "model: %s\nrequests: %d (not sent)\ninput tokens: %d (estimate)\ncost: %s\n", provider.ModelName, len(requests), tokens, cost(tokens))
 }
 
 func casesOf(q decide.Question, cases []decide.Case) []decide.Case {

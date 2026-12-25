@@ -35,11 +35,11 @@ The model sees one piece of code at a time, without its file name or the rest of
 
 ## What it costs
 
-You pay for the text that is sent. One question about 1000 functions costs 2 to 3 cents, and each further question sends the code again. To pay less, name the directories to ask about, or use `-diff` to ask only about changed code.
+You pay for the text that is sent. One question about 1000 functions costs 2 to 3 cents, and each further question in the same run adds about 1 cent. A separate run sends the code again, so ask the questions that you need about the same code in one run. Repeat `-config` to use several files. To pay less, name the directories to ask about, or use `-diff` to ask only about changed code.
 
 ## Ready questions
 
-The directory `questions` of this skill has a file for each reason to ask. Always choose the questions with `-only`, separated by commas. Without it, a run asks all questions of the file, and you pay for each one:
+The directory `questions` of this skill has a file for each reason to ask. Choose the questions that you need with `-only`, separated by commas. Without it, a run asks all questions of the file, which costs more and gives more matches to read:
 
 ```sh
 vibekill decide -config <directory of this skill>/questions/errors.yaml -only errors-hidden-failure -dry-run
@@ -104,5 +104,5 @@ Code that matches no question can still have a security problem.
 
 Suggest it for the project's `.vibekill.yaml`, so that `vibekill decide -diff` asks it about each change. Copy the question from its file, or the YAML that `-statement` prints.
 
-- To choose the `threshold`, run it with `-v`, which lists all scores.
+- To choose the `threshold`, run it with `-v`, which lists all scores. Run it together with the other questions of the project, because they can change its scores a little.
 - For a rule with exceptions, such as "only `src/api` talks to the network", add `skip-paths: [src/api]`.

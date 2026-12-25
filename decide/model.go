@@ -16,13 +16,14 @@ import (
 	"time"
 )
 
-// Model answers whether the statement of q is true for text.
-type Model func(ctx context.Context, q Question, text string) (Answer, error)
+// Model answers whether the statement of each question is true for text.
+type Model func(ctx context.Context, questions []Question, text string) (Answer, error)
 
 // Answer is the answer of a Model. With ErrRefused, only Tokens can be set.
 type Answer struct {
-	// Probability is how likely the statement is true, from 0 to 1.
-	Probability float64
+	// Probabilities says for each question how likely its statement is true,
+	// from 0 to 1.
+	Probabilities []float64
 	// Tokens is the number of input tokens that the provider counted, or 0 if it
 	// did not say.
 	Tokens int
@@ -54,29 +55,34 @@ type Provider struct {
 
 	url     string
 	setKey  func(h http.Header, key string)
-	request func(q Question, text string) any
+	request func(questions []Question, text string) any
 	answer  func(body []byte) response
 	tokens  func(bytes int) int
 }
 
 // Estimate returns about how many tokens the model would read to answer the
-// questions, so that the user can see the cost before anything is sent.
-func (p Provider) Estimate(cases []Case) int {
+// requests, so that the user can see the cost before anything is sent.
+func (p Provider) Estimate(requests []Request) int {
 	total := 0
-	for _, c := range cases {
-		q := c.Question
-		total += p.tokens(len(c.Text) + len(q.Statement) + len(q.TrueWhen) + len(q.FalseWhen))
+	for _, r := range requests {
+		bytes := len(r[0].Text)
+		for _, c := range r {
+			q := c.Question
+			bytes += len(q.Statement) + len(q.TrueWhen) + len(q.FalseWhen)
+		}
+		total += p.tokens(bytes)
 	}
 	return total
 }
 
-// response is what the body of a response says. The zero value says nothing.
+// response is what the body of a response says. The zero value says nothing. If
+// an answer is missing, the probabilities end before it.
 type response struct {
-	probability *float64
-	refused     bool
-	badKey      bool
-	message     string
-	tokens      int
+	probabilities []float64
+	refused       bool
+	badKey        bool
+	message       string
+	tokens        int
 }
 
 // Model returns the model of p, used with an API key. A request that fails is
@@ -110,12 +116,12 @@ func newSender(p Provider, key string) sender {
 	}
 }
 
-func (s sender) ask(ctx context.Context, q Question, text string) (Answer, error) {
-	body, err := json.Marshal(s.provider.request(q, text))
+func (s sender) ask(ctx context.Context, questions []Question, text string) (Answer, error) {
+	body, err := json.Marshal(s.provider.request(questions, text))
 	if err != nil {
 		return Answer{}, err
 	}
-	a, wait, err := s.send(ctx, body)
+	a, wait, err := s.send(ctx, body, len(questions))
 	if err == nil || wait == 0 {
 		return a, err
 	}
@@ -124,11 +130,11 @@ func (s sender) ask(ctx context.Context, q Question, text string) (Answer, error
 		return Answer{}, ctx.Err()
 	case <-time.After(wait):
 	}
-	a, _, err = s.send(ctx, body)
+	a, _, err = s.send(ctx, body, len(questions))
 	return a, err
 }
 
-func (s sender) send(ctx context.Context, body []byte) (Answer, time.Duration, error) {
+func (s sender) send(ctx context.Context, body []byte, questions int) (Answer, time.Duration, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.provider.url, bytes.NewReader(body))
 	if err != nil {
 		return Answer{}, 0, err
@@ -162,10 +168,10 @@ func (s sender) send(ctx context.Context, body []byte) (Answer, time.Duration, e
 			err = textError{err}
 		}
 		return Answer{}, 0, err
-	case r.probability == nil:
-		return Answer{}, 0, textError{fmt.Errorf("the answer of %s has no probability", s.provider.Name)}
+	case len(r.probabilities) != questions:
+		return Answer{}, 0, textError{fmt.Errorf("an answer of %s has no probability", s.provider.Name)}
 	}
-	return Answer{Probability: *r.probability, Tokens: r.tokens}, 0, nil
+	return Answer{Probabilities: r.probabilities, Tokens: r.tokens}, 0, nil
 }
 
 func (s sender) retryAfter(resp *http.Response) time.Duration {

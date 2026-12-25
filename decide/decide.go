@@ -30,6 +30,29 @@ func (c Case) Matches() bool {
 	return !c.Refused && c.Question.Threshold != nil && c.Score >= *c.Question.Threshold
 }
 
+// Request holds the cases that are sent together. It has at least one, and all
+// have the same Span and Text.
+type Request []*Case
+
+// Requests groups the cases about the same code, so that Ask sends the code only
+// once. Code is the same if it has the same Span, also in different views. The
+// requests point to the elements of cases and keep their order.
+func Requests(cases []Case) []Request {
+	var out []Request
+	index := map[vibekill.Span]int{}
+	for i := range cases {
+		c := &cases[i]
+		at, ok := index[c.Span]
+		if !ok {
+			at = len(out)
+			index[c.Span] = at
+			out = append(out, nil)
+		}
+		out[at] = append(out[at], c)
+	}
+	return out
+}
+
 // Usage is what a run of Ask took.
 type Usage struct {
 	// Refused is the number of requests that the model did not answer.
@@ -41,47 +64,55 @@ type Usage struct {
 // parallel is the number of requests that Ask sends at the same time.
 const parallel = 8
 
-// Ask sends each question with its code to the model m, and stores the answers
-// in cases. If the model refuses a question, the others are still asked. After
-// any other failure it stops and returns an error, and some answers are
-// missing.
-func Ask(ctx context.Context, m Model, cases []Case) (Usage, error) {
+// Ask sends the requests to the model m, and stores the answers in their cases.
+// If the model refuses a request, the others are still sent. After any other
+// failure it stops and returns an error, and some answers are missing.
+func Ask(ctx context.Context, m Model, requests []Request) (Usage, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	var usage Usage
-	next := make(chan *Case)
+	next := make(chan Request)
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	for range min(parallel, len(cases)) {
+	for range min(parallel, len(requests)) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for c := range next {
-				a, err := m(ctx, c.Question, c.Text)
-				c.Refused = errors.Is(err, ErrRefused)
-				if err != nil && !c.Refused {
+			for r := range next {
+				var questions []Question
+				for _, c := range r {
+					questions = append(questions, c.Question)
+				}
+				a, err := m(ctx, questions, r[0].Text)
+				refused := errors.Is(err, ErrRefused)
+				if err != nil && !refused {
 					if errors.As(err, new(textError)) {
-						err = fmt.Errorf("%s: %w", c.Pos, err)
+						err = fmt.Errorf("%s: %w", r[0].Pos, err)
 					}
 					// Only the first cancel sets the cause.
 					cancel(err)
 					continue
 				}
-				c.Score = math.Round(a.Probability*100) / 100
+				for i, c := range r {
+					c.Refused = refused
+					if !refused {
+						c.Score = math.Round(a.Probabilities[i]*100) / 100
+					}
+				}
 				mu.Lock()
 				usage.Tokens += a.Tokens
-				if c.Refused {
+				if refused {
 					usage.Refused++
 				}
 				mu.Unlock()
 			}
 		}()
 	}
-	for i := range cases {
+	for _, r := range requests {
 		if ctx.Err() != nil {
 			break
 		}
-		next <- &cases[i]
+		next <- r
 	}
 	close(next)
 	wg.Wait()
