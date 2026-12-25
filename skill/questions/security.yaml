@@ -1,0 +1,129 @@
+# Questions that show what an attacker could reach or misuse.
+questions:
+  decide/security-access-rule:
+    view: function
+    statement: The function decides whether a request, a user or a resource is allowed.
+    true-when: The body compares an identity, an owner, a role, a permission or a policy, and the result is to allow or to reject.
+    false-when: It only checks the syntax of a value, or passes on a decision that another function made.
+    threshold: 0.7
+    message: "function decides what is allowed"
+
+  decide/security-allow-by-default:
+    view: function
+    statement: The function allows something or skips a check when information that it needs for the decision is missing or an error occurs.
+    true-when: An empty value, a missing entry, an unknown type or an error leads to the same result as a successful check.
+    false-when: A missing value or an error leads to a refusal or is returned as an error, or the function makes no decision about what is allowed or valid.
+    threshold: 0.6
+    message: "function allows it when information is missing or an error occurs"
+
+  decide/security-authentication:
+    view: function
+    statement: The function establishes, checks or ends the identity of a user or another system.
+    true-when: The body verifies a password, a token, a signature or a certificate, or creates, renews or deletes a session or a login.
+    false-when: It only passes the identity on, or decides what a known user may do.
+    threshold: 0.6
+    message: "function checks or changes who the caller is"
+
+  decide/security-custom-parser:
+    view: function
+    statement: The function itself takes apart text or bytes in some format or protocol.
+    true-when: The body finds the parts with offsets, lengths, separators, a loop over characters or a regular expression.
+    false-when: It calls a parser of a library, such as one for JSON, or only joins or formats text.
+    threshold: 0.8
+    message: "function parses a format by hand"
+
+  decide/security-entry-point:
+    view: function
+    statement: The function is a place where data that an outsider controls enters the program.
+    true-when: Its own body reads a request, a message, an upload, a header, a cookie or another value that a client or another system sent.
+    false-when: It gets the value as an ordinary parameter from another function of the program, or reads the program's own files and settings.
+    threshold: 0.6
+    message: "data from outside enters here"
+
+  decide/security-input-check:
+    view: function
+    statement: The function checks or cleans a value so that it is safe to use.
+    true-when: The body rejects, escapes, removes or limits something in the value because it could be harmful or malformed.
+    false-when: It only tests whether a value is present, converts it to another type, or uses a value that was already checked.
+    threshold: 0.85
+    message: "function checks or cleans a value"
+
+  decide/security-object-lookup:
+    view: function
+    statement: The function finds, changes or deletes a stored object by an identifier that the caller of the program chose.
+    true-when: The body takes an identifier, a name or a path from a request or a message, and uses it to select the object.
+    false-when: The identifier comes from the program itself or from the login of the user, or the function gets it as an ordinary parameter.
+    threshold: 0.7
+    message: "identifier from outside selects the object"
+
+  decide/security-secret-handling:
+    view: function
+    statement: The function handles the value of a secret, such as a password, a token, a private key or a session identifier.
+    true-when: The body reads, creates, compares, stores, sends or removes the secret value itself.
+    false-when: It only handles the name or the location of a secret, or a public key or certificate.
+    threshold: 0.75
+    message: "function handles the value of a secret"
+
+  decide/security-sensitive-action:
+    view: function
+    statement: The function performs an action that only some users should be able to do.
+    true-when: Its own body deletes or overwrites stored data, changes a permission, an account, a credential or a setting, runs a program, or stops or resets the system.
+    false-when: It only reads, checks or formats data, or changes only values in memory that belong to the current call.
+    threshold: 0.7
+    message: "function does something that needs permission"
+
+  decide/security-unlimited-input:
+    view: function
+    statement: The function receives a request, a message, an upload or a response from another system and sets no limit on its size.
+    true-when: The body itself collects the data into memory from a network connection or a request, and nothing in it sets or checks a maximum.
+    false-when: The body sets or checks a maximum, gets the data from another function that reads it, or reads a file of the program itself.
+    threshold: 0.7
+    message: "no size limit on input"
+
+  decide/security-weaker-protection:
+    view: function
+    statement: The function turns off, skips or loosens a security protection because of a setting, a flag or a special case.
+    true-when: One branch of the body leaves out a check, encryption, a limit or a restriction that the other branch applies.
+    false-when: The protection always applies, or the branch has nothing to do with security.
+    threshold: 0.65
+    message: "function can weaken a protection"
+
+  decide/security-trusted-claim:
+    view: function
+    statement: The function bases a decision on something that the sender of a request says about itself and could fake.
+    true-when: The body reads an address, a host, a user, a role or an origin from a header, a parameter or the body of a request, and uses it to decide what is allowed or who the sender is.
+    false-when: The value is a password, a token or a signature that the body verifies, or the function only passes the value on.
+    threshold: 0.6
+    message: "decision depends on a value that the sender can fake"
+
+  decide/security-outgoing-address:
+    view: function
+    statement: The function connects or redirects to a server that somebody outside the program can choose.
+    true-when: The body opens a connection, sends a request or answers with a redirect, and the host or the whole address comes from a request, a message or stored data that a user wrote.
+    false-when: The host is fixed or is a setting of the program and only the path or the query varies, or the function only builds, checks or stores the address.
+    threshold: 0.65
+    message: "somebody outside the program chooses the server"
+
+  decide/security-file-path:
+    view: function
+    statement: The function opens, writes or deletes a file on the disk at a path that somebody outside the program can choose.
+    true-when: The path or a part of it comes from a request, a message, an archive or an uploaded name.
+    false-when: The path is a constant, a setting or a command line option, or the body uses a database or a storage service in place of files.
+    threshold: 0.65
+    message: "somebody outside the program chooses the file"
+
+  decide/security-secret-output:
+    view: function
+    statement: The function writes a password, a token, a key or data about a person to a log, an error message or the screen.
+    true-when: The secret or the personal data itself is a part of the text that the body writes.
+    false-when: The text only has the name of a file, a setting or an object, or the message of an error.
+    threshold: 0.7
+    message: "output contains a secret or personal data"
+
+  decide/security-costly-work:
+    view: function
+    statement: The sender of a request can make the function do a very large amount of work with a small input.
+    true-when: The body unpacks data, repeats a loop, allocates memory, runs a pattern or starts tasks as often as a number or a value in the input says, and sets no maximum.
+    false-when: The work grows only with the size of the input, a maximum is checked, or the input comes from the program itself.
+    threshold: 0.8
+    message: "small input can cause a lot of work"

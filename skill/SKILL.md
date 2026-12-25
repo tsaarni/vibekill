@@ -15,6 +15,7 @@ Read [decide.md](decide.md) before you use it. It answers questions such as:
 
 - Where does this happen, if you do not know what it is called?
 - Where does the program touch the outside world?
+- Where are the security boundaries?
 - Where is a problem that no check knows?
 
 ## Understand the code

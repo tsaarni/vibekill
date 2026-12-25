@@ -1,0 +1,16 @@
+# Questions that find problems that the program does not report.
+questions:
+  decide/errors-hidden-failure:
+    view: function
+    statement: The function hides a failure that its caller needs to know about.
+    true-when: An error is ignored, only logged, or turned into an empty or default value, and neither the result nor the comment tells the caller.
+    false-when: The error is returned, thrown or shown to the user, the comment says that it is ignored, or the failure does not matter, such as one in cleanup.
+    message: "function hides a failure from its caller: return it, or say in the comment why it is ignored"
+
+  decide/errors-ignored-input:
+    view: function
+    statement: The function ignores or replaces a value that a user wrote, and does not report it.
+    true-when: A setting, a flag or a field of a request is invalid, unsupported, repeated or out of range, and the body skips it or uses another value without an error, a warning or a log.
+    false-when: The value is only missing and gets its default, the value comes from the program itself, or the problem is reported.
+    threshold: 0.8
+    message: "function ignores or replaces a value from the user: report it if the user needs to know"

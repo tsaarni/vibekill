@@ -17,28 +17,28 @@ A check can count the words of a comment, but it cannot tell whether the comment
    export GEMINI_API_KEY=...
    ```
 
-2. Download a question from the [question library](../skill/decide.md#ready-questions):
+2. Download the questions about documentation from the [question library](../skill/decide.md#ready-questions):
 
    ```sh
-   curl -O https://raw.githubusercontent.com/tsaarni/vibekill/main/skill/questions/unneeded-comment.yaml
+   curl -O https://raw.githubusercontent.com/tsaarni/vibekill/main/skill/questions/docs.yaml
    ```
 
-3. See what it would cost. This sends nothing:
+3. Choose a question, and see what it would cost. This sends nothing:
 
    ```sh
-   vibekill decide -config unneeded-comment.yaml -dry-run
+   vibekill decide -config docs.yaml -only docs-unneeded-comment -dry-run
    ```
 
 4. Ask the question:
 
    ```sh
-   vibekill decide -config unneeded-comment.yaml
+   vibekill decide -config docs.yaml -only docs-unneeded-comment
    ```
 
 The answers are hints:
 
 ```text
-client/client.go:23:1: hint: comment says nothing that the code does not: delete it (decide/unneeded-comment)
+client/client.go:23:1: hint: comment says nothing that the code does not: delete it (decide/docs-unneeded-comment)
 
 model: gemini-decision-2
 requests: 2
@@ -46,6 +46,8 @@ hints: 1
 input tokens: 700
 cost: under $0.0001 ($0.10 per 1M input tokens, paid tier)
 ```
+
+The hints are sorted by file. If you ask several questions, the code that matches the most of them comes first.
 
 If a question gives hints in a run over several directories, a table after the hints counts them [by directory](#ad-hoc-questions).
 
@@ -72,7 +74,7 @@ To ask only about the code you have changed, use `vibekill decide -diff`. For th
 If you have several questions, choose some of them with `-only` or `-skip`:
 
 ```sh
-vibekill decide -only unneeded-comment
+vibekill decide -only docs-unneeded-comment
 ```
 
 ## Ad-hoc questions

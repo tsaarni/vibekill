@@ -75,14 +75,22 @@ func cost(tokens int) string {
 }
 
 func printHints(w io.Writer, cases []decide.Case) int {
-	hints := 0
+	var hints []decide.Case
+	matches := map[vibekill.Pos]int{}
 	for _, c := range cases {
 		if c.Matches() {
-			hints++
-			printFinding(w, "hint", vibekill.Finding{Pos: c.Pos, Check: c.Question.Name, Msg: c.Question.Message})
+			hints = append(hints, c)
+			matches[c.Pos]++
 		}
 	}
-	return hints
+	// The code that matches the most questions is the most interesting to read.
+	slices.SortStableFunc(hints, func(a, b decide.Case) int {
+		return cmp.Compare(matches[b.Pos], matches[a.Pos])
+	})
+	for _, c := range hints {
+		printFinding(w, "hint", vibekill.Finding{Pos: c.Pos, Check: c.Question.Name, Msg: c.Question.Message})
+	}
+	return len(hints)
 }
 
 func printQuestions(w io.Writer, questions []decide.Question, cases []decide.Case, verbose bool) {

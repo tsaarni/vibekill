@@ -99,9 +99,9 @@ requests: 3
 hints: 1
 input tokens: 1200
 cost: $0.0001` + price, "", ""},
-		{"hints in several directories", model, []decide.Question{certain, own, strict}, slices.Concat(inDirs(certain), inDirs(own), inDirs(strict)), false, `web/cart/a.go:2:1: hint: fix it (decide/own)
-log/a.go:3:1: hint: fix it (decide/own)
+		{"hints in several directories", model, []decide.Question{certain, own, strict}, slices.Concat(inDirs(certain), inDirs(own), inDirs(strict)), false, `log/a.go:3:1: hint: fix it (decide/own)
 log/a.go:3:1: hint: look (decide/strict)
+web/cart/a.go:2:1: hint: fix it (decide/own)
 
 decide/own: 3 places, threshold 0.7
 directory  matches  total

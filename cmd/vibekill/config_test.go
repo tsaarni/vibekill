@@ -314,8 +314,8 @@ func TestQuestions(t *testing.T) {
 	}
 }
 
-// TestLibrary checks that each file of the question library can be asked, says
-// what it reports, and is in the table of its README.
+// TestLibrary checks that the questions of the library can be asked, are named
+// after their file, and are in the guide.
 func TestLibrary(t *testing.T) {
 	files, err := filepath.Glob("../../skill/questions/*.yaml")
 	if err != nil || len(files) == 0 {
@@ -337,14 +337,17 @@ func TestLibrary(t *testing.T) {
 			continue
 		}
 		base := filepath.Base(name)
-		if want := "decide/" + strings.TrimSuffix(base, ".yaml"); len(questions) != 1 || questions[0].Name != want {
-			t.Errorf("%s: want only the question %s", base, want)
-		}
-		if data, _ := os.ReadFile(name); !strings.HasPrefix(string(data), "# ") {
-			t.Errorf("%s: the first line is not a comment that says what the question reports", base)
-		}
 		if !strings.Contains(string(guide), "](questions/"+base+")") {
 			t.Errorf("%s is not in skill/decide.md", base)
+		}
+		for _, q := range questions {
+			short := strings.TrimPrefix(q.Name, "decide/")
+			if !strings.HasPrefix(short, strings.TrimSuffix(base, ".yaml")+"-") {
+				t.Errorf("%s: the name of %s does not start with the name of the file", base, q.Name)
+			}
+			if !strings.Contains(string(guide), "| `"+short+"` |") {
+				t.Errorf("%s is not in skill/decide.md", q.Name)
+			}
 		}
 	}
 }
