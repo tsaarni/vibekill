@@ -31,12 +31,20 @@ overrides:
       comment/too-long: {words: 40}
 ```
 
-- `paths` and `skip-paths` select [directories](#paths).
+- `paths` and `skip-paths` select [files and directories](#paths).
 - `langs` can be `go`, `typescript`, `java` and `python`. `typescript` includes JavaScript.
 - A file must match all of `paths`, `skip-paths` and `langs` that the override has. It needs at least one of them.
 - If several overrides change the same entry for a file, the last one is used.
 
 These checks compare files across directories, so an override cannot change their settings: `reuse/copied-block`, `pattern/param-clump`, `pattern/empty-args` and `dependency/rule`.
+
+Settings apply to whole directories, because a check compares the files of a directory. An override with `settings` cannot select only some files of a directory. One with only `checks` can, for example to turn a check off in the tests:
+
+```yaml
+overrides:
+  - paths: ["**/*_test.go"]
+    checks: {comment/too-many: off}
+```
 
 ## Paths
 
@@ -44,12 +52,12 @@ These checks compare files across directories, so an override cannot change thei
 
 ```yaml
 paths: [web, "**/testdata"]
-skip-paths: [web/legacy]
+skip-paths: [web/legacy, web/cart/data.ts]
 ```
 
-- `paths` selects directories. Without it, everything is selected.
-- `skip-paths` leaves out directories, even if `paths` includes them.
-- A path is relative to the root of the repository. Its subdirectories are included.
+- `paths` selects files, and directories with everything in them. Without it, everything is selected.
+- `skip-paths` leaves out files and directories, even if `paths` includes them.
+- A path is relative to the root of the repository, so `*.go` selects only files directly in the root, and `**/*.go` selects them everywhere.
 - `*` matches a part of one name, and `**` matches any number of directories. All other characters are plain, as in `app/[id]`. YAML needs quotes around a path that starts with `*` or has brackets.
 
 [Import rules](import-rules.md#rule-syntax) are written in the same way, but without `**`, as each directory that matches has a rule of its own.

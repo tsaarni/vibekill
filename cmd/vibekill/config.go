@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -44,7 +45,6 @@ type config struct {
 	root     string
 	disabled []string
 	cache    map[string]*config
-	on       []vibekill.Check
 }
 
 // overlayFile is a config file. Its name is as the user would write it.
@@ -68,11 +68,14 @@ type depsConfig struct {
 }
 
 // override is one more overlay of checks and settings over the top level, for
-// the directories that the filter selects and the languages in Langs.
+// the files that the filter selects and the languages in Langs. Without
+// settings, settingsLine is 0.
 type override struct {
 	paths.Filter
-	Langs []string
-	body  []byte
+	Langs        []string
+	body         []byte
+	file         string
+	settingsLine int
 }
 
 // overlay is the part of a config that an override changes.
@@ -121,6 +124,7 @@ func (o *override) UnmarshalYAML(unmarshal func(any) error) error {
 	}
 	if raw.Settings.Kind != 0 {
 		body["settings"] = &raw.Settings
+		o.settingsLine = raw.Settings.Line
 	}
 	o.body, err = yaml.Marshal(body)
 	return err
@@ -143,8 +147,8 @@ func checkOverlay(checks, settings *yaml.Node) error {
 	return nil
 }
 
-func (o override) matches(lang vibekill.Language, dir string) bool {
-	return slices.Contains(o.Langs, lang.Name()) && o.Selects(dir)
+func (o override) matches(lang vibekill.Language, file string) bool {
+	return slices.Contains(o.Langs, lang.Name()) && o.Selects(file)
 }
 
 func decodeOverlay(v any, data []byte) error {
@@ -177,6 +181,11 @@ func load(paths []string, root string) (*config, error) {
 	for _, o := range cfg.overlays {
 		if err := decodeOverlay(cfg, o.data); err != nil {
 			return nil, fmt.Errorf("%s: %w", o.name, err)
+		}
+		for i := range cfg.Overrides {
+			if at := &cfg.Overrides[i].file; *at == "" {
+				*at = o.name
+			}
 		}
 		rules := cfg.Settings.Deps.Imports
 		for i := range rules {
@@ -282,13 +291,12 @@ func (c *config) disable(names []string) {
 	}
 	c.disabled = append(c.disabled, names...)
 	clear(c.cache)
-	c.on = nil
 }
 
-func (c *config) at(lang vibekill.Language, dir string) *config {
+func (c *config) at(lang vibekill.Language, file string) *config {
 	var idx []int
 	for i, o := range c.Overrides {
-		if o.matches(lang, dir) {
+		if o.matches(lang, file) {
 			idx = append(idx, i)
 		}
 	}
@@ -332,13 +340,30 @@ func (c *config) checks() ([]vibekill.Check, error) {
 	}), nil
 }
 
-func (c *config) dirChecks(lang vibekill.Language, dir string) []vibekill.Check {
-	r := c.at(lang, dir)
-	if r.on == nil {
-		// The checks method has validated the checks, so this cannot fail.
-		r.on, _ = enabled(allChecks(r), r.Checks)
+func (c *config) dirChecks(lang vibekill.Language, files []string) ([]vibekill.Check, error) {
+	var idx []int
+	for i, o := range c.Overrides {
+		n := 0
+		for _, f := range files {
+			if o.matches(lang, f) {
+				n++
+			}
+		}
+		if n > 0 && n < len(files) && o.settingsLine > 0 {
+			return nil, fmt.Errorf("%s: line %d: settings cannot differ between the files of one directory, and this override selects only some files of %s: name the directory, or change only checks",
+				o.file, o.settingsLine, path.Dir(files[0]))
+		}
+		if n > 0 {
+			idx = append(idx, i)
+		}
 	}
-	return r.on
+	on := map[string]bool{}
+	for _, f := range files {
+		for name, level := range c.at(lang, f).Checks {
+			on[name] = on[name] || level != "off"
+		}
+	}
+	return slices.DeleteFunc(allChecks(c.with(idx)), func(ch vibekill.Check) bool { return !on[ch.Name] }), nil
 }
 
 func enabled(checks []vibekill.Check, limits map[string]string) ([]vibekill.Check, error) {

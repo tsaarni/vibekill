@@ -69,7 +69,7 @@ settings:
   comment/too-many: {func: 0, free-lines: 0}
 ```
 
-Directives and docstrings are still allowed. Test files are checked too.
+Directives and docstrings are still allowed. Test files are checked too, unless an [override](configuration.md#overrides) leaves them out.
 
 ## Code duplication
 

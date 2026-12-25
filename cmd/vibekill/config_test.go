@@ -41,6 +41,16 @@ overrides:
 overrides:
   - skip-paths: [web]
     checks: {comment/too-long: off, error/empty-catch: off}`, []string{"error/empty-catch:hint"}},
+		{"off by file", `
+overrides:
+  - paths: ["**/flow.go"]
+    checks: {comment/too-long: off}`, []string{"error/empty-catch:hint"}},
+		{"on only for a file", `
+checks: {comment/too-long: off}
+overrides:
+  - paths: [net]
+    skip-paths: [net/addr.go]
+    checks: {comment/too-long: error}`, []string{"comment/too-long:error", "error/empty-catch:hint"}},
 		{"doublestar", `
 overrides:
   - paths: ["**/web"]
@@ -100,6 +110,29 @@ overrides:
 				t.Errorf("got %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestSettingsForSomeFiles checks that settings for only some files of a
+// directory are an error, while whole directories can be left out.
+func TestSettingsForSomeFiles(t *testing.T) {
+	dir, err := filepath.Abs("testdata/example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct{ filter, want string }{
+		{"skip-paths: [web]", ""},
+		{"skip-paths: [net/addr.go]", "vibekill.yaml: line 3: settings cannot differ between the files of one directory, and this override selects only some files of net: "},
+	} {
+		cfg, err := loadYAML(t, "overrides:\n  - "+tt.filter+"\n    settings: {size/file: {lines: 9}}")
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := scope{dirs: []string{dir}, langs: allLangs(), cfg: cfg, root: dir}
+		_, err = s.run(nil)
+		if tt.want == "" && err != nil || tt.want != "" && (err == nil || !strings.Contains(err.Error(), tt.want)) {
+			t.Errorf("%s: got error %v, want %q", tt.filter, err, tt.want)
+		}
 	}
 }
 
@@ -163,7 +196,7 @@ func TestLoadFromRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := cfg.at(golang.New(), "svc/api").Checks["comment/missing"]; got != "off" {
+	if got := cfg.at(golang.New(), "svc/api/a.go").Checks["comment/missing"]; got != "off" {
 		t.Errorf("comment/missing in svc/api = %q, want off from the override", got)
 	}
 }

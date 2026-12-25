@@ -95,7 +95,7 @@ func Testify() {}
 		{"exported", decide.Question{View: "comment", Exported: &yes}, []string{"a.go:3 Open", "d.py:2 ring"}},
 		{"not exported", decide.Question{View: "function", Exported: &no, Filter: paths.Filter{SkipPaths: []paths.Pattern{"lib"}}}, []string{"a.go:7 shut", "a.go:11 plain", "b.ts:2 one", "b.ts:2 two"}},
 		{"paths", decide.Question{View: "function", Filter: paths.Filter{Paths: []paths.Pattern{"lib"}}}, []string{"f.go:3 top", "e.go:3 deep"}},
-		{"skipped paths", decide.Question{View: "function", Filter: paths.Filter{Paths: []paths.Pattern{"lib"}, SkipPaths: []paths.Pattern{"**/x"}}}, []string{"f.go:3 top"}},
+		{"skipped paths", decide.Question{View: "function", Filter: paths.Filter{Paths: []paths.Pattern{"lib"}, SkipPaths: []paths.Pattern{"**/e.go"}}}, []string{"f.go:3 top"}},
 		{"tests", decide.Question{View: "test"}, []string{"CTest.java:2 CTest.adds", "a_test.go:7 TestOpen", "a_test.go:10 TestShut", "b.test.ts:3 adds", "b.test.ts:4 each %d", "test_d.py:1 test_ring"}},
 	} {
 		langs := []vibekill.Language{golang.New(), java.New(), python.New(), typescript.New()}

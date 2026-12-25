@@ -55,7 +55,7 @@ func runDecide(fs *flag.FlagSet, args []string) (bool, error) {
 			return false, err
 		}
 	}
-	inRepo := func(dir string) string { return relPath(dir, root) }
+	inRepo := func(file string) string { return inRepo(file, root) }
 	cases, skipped, err := decide.Cases(roots(dirs), selected, questions, inRepo, changed)
 	if err != nil {
 		return false, err

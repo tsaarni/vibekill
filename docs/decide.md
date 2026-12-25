@@ -93,8 +93,8 @@ questions:
 | `true-when` | Describes code that has the problem. Optional. |
 | `false-when` | Describes code that does not have the problem. Optional. |
 | `exported` | `true` asks only about exported functions, `false` only about the others. Optional, for `comment` and `function`. |
-| `paths` | Asks only about code in these directories. Optional. |
-| `skip-paths` | Asks nothing about code in these directories, even if `paths` includes them. Optional. |
+| `paths` | Asks only about code in these files and directories. Optional. |
+| `skip-paths` | Asks nothing about code in these files and directories, even if `paths` includes them. Optional. |
 
 `paths` and `skip-paths` are written [as in overrides](configuration.md#paths). For example, this asks about all code except `lang` and the test data:
 

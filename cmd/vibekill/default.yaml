@@ -129,11 +129,11 @@ settings:
   #   .          the files directly in the section, without its subdirectories;
   #              /. is the files directly in the repository root
 
-# Other checks and settings for some directories or languages, applied over
+# Other checks and settings for some files or languages, applied over
 # the top level in order:
 #
 # overrides:
-#   - paths: ["**/testdata", examples]   # relative to the repository root; includes subdirectories
+#   - paths: ["**/testdata", examples]   # files or directories, relative to the repository root
 #     skip-paths: [examples/shop]        # not these, also if paths has them
 #     langs: [go]                        # an override needs one of paths, skip-paths and langs
 #     checks:
@@ -149,7 +149,7 @@ settings:
 #   decide/full-sentences:
 #     view: comment                      # each comment above a function; or function, test
 #     exported: false                    # optional: only functions that are not exported
-#     paths: [web]                       # optional: only these directories, as in overrides
+#     paths: [web]                       # optional: only these files or directories, as in overrides
 #     skip-paths: ["**/generated"]       # optional: not these, also if paths has them
 #     statement: The comment has a sentence without a verb.   # true if there is a problem
 #     true-when: ...                     # optional: describes code with the problem

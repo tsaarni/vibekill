@@ -188,13 +188,14 @@ func (r *Result) filter(changed *Changed) {
 // skips is still searched for files of the others. With changed, only findings
 // on changed lines are kept.
 func Run(roots []string, langs []Language, checks []Check, changed *Changed) (*Result, error) {
-	return RunFor(roots, langs, checks, func(Language, string) []Check { return checks }, changed)
+	return RunFor(roots, langs, checks, func(Language, []*File) ([]Check, error) { return checks, nil }, changed)
 }
 
-// RunFor is like Run, but dirChecks chooses the checks for each directory, so
+// RunFor is like Run, but dirChecks chooses the checks for the files of each
+// directory, so
 // that a project can have different settings in different directories. Checks
 // that compare directories with each other are taken from checks instead.
-func RunFor(roots []string, langs []Language, checks []Check, dirChecks func(Language, string) []Check, changed *Changed) (*Result, error) {
+func RunFor(roots []string, langs []Language, checks []Check, dirChecks func(Language, []*File) ([]Check, error), changed *Changed) (*Result, error) {
 	if len(langs) == 0 {
 		return nil, fmt.Errorf("no languages enabled")
 	}
@@ -312,7 +313,11 @@ func RunFor(roots []string, langs []Language, checks []Check, dirChecks func(Lan
 			}
 			repo.Files = append(repo.Files, p.Files...)
 			if len(p.Files) > 0 {
-				r.Findings = append(r.Findings, p.run(dirChecks(lang, dir), false)...)
+				on, err := dirChecks(lang, p.Files)
+				if err != nil {
+					return nil, err
+				}
+				r.Findings = append(r.Findings, p.run(on, false)...)
 			}
 		}
 		if len(repo.Files) > 0 {

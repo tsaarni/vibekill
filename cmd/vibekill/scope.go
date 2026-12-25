@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -56,18 +57,21 @@ func newScope(configs files, langs string, sel selection, dirs []string) (scope,
 type levels func(check, file string) string
 
 func (s scope) level(check, file string) string {
-	dir := relPath(filepath.Dir(file), s.root)
 	for _, l := range s.langs {
 		if l.MatchFile(file) {
-			return s.cfg.at(l, dir).Checks[check]
+			return s.cfg.at(l, inRepo(file, s.root)).Checks[check]
 		}
 	}
 	return s.cfg.Checks[check]
 }
 
 func (s scope) run(changed *vibekill.Changed) (*vibekill.Result, error) {
-	dirChecks := func(l vibekill.Language, dir string) []vibekill.Check {
-		return s.cfg.dirChecks(l, relPath(dir, s.root))
+	dirChecks := func(l vibekill.Language, files []*vibekill.File) ([]vibekill.Check, error) {
+		names := make([]string, len(files))
+		for i, f := range files {
+			names[i] = inRepo(f.Path, s.root)
+		}
+		return s.cfg.dirChecks(l, names)
 	}
 	r, err := vibekill.RunFor(s.dirs, s.langs, s.checks, dirChecks, changed)
 	if err != nil {
@@ -140,6 +144,11 @@ func repoRoot(dir string) string {
 		root = real
 	}
 	return root
+}
+
+func inRepo(file, root string) string {
+	// A symbolic link is a file where it is, not where it points to.
+	return path.Join(relPath(filepath.Dir(file), root), filepath.Base(file))
 }
 
 func relPath(file, root string) string {

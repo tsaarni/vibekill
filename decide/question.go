@@ -26,7 +26,7 @@ type Question struct {
 	// Exported limits the view to exported functions, or to the others. nil
 	// selects both.
 	Exported *bool `yaml:"exported"`
-	// Filter limits the question to the code in some directories.
+	// Filter limits the question to the code in some files.
 	paths.Filter `yaml:",inline"`
 	// Statement is true if the code has the problem.
 	Statement string `yaml:"statement"`

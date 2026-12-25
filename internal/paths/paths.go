@@ -12,12 +12,13 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// Filter selects directories by their path relative to the repository root. The
-// zero value selects everything.
+// Filter selects files by their path relative to the repository root. The zero
+// value selects everything.
 type Filter struct {
-	// Paths limits the selection to these directories. Empty selects all.
+	// Paths limits the selection to these files and directories. Empty selects
+	// all.
 	Paths []Pattern `yaml:"paths"`
-	// SkipPaths leaves out these directories, also if Paths has them.
+	// SkipPaths leaves out these files and directories, also if Paths has them.
 	SkipPaths []Pattern `yaml:"skip-paths"`
 }
 
@@ -26,15 +27,15 @@ func (f Filter) IsZero() bool {
 	return len(f.Paths)+len(f.SkipPaths) == 0
 }
 
-// Selects reports whether the filter selects dir, which is relative to the
-// repository root and has slashes. A directory outside the repository, such as
-// ../lib, matches no pattern.
-func (f Filter) Selects(dir string) bool {
-	return (len(f.Paths) == 0 || match(f.Paths, dir)) && !match(f.SkipPaths, dir)
+// Selects reports whether the filter selects file, which is relative to the
+// repository root and has slashes. A file outside the repository, such as
+// ../lib/a.go, matches no pattern.
+func (f Filter) Selects(file string) bool {
+	return (len(f.Paths) == 0 || match(f.Paths, file)) && !match(f.SkipPaths, file)
 }
 
-// Pattern is a directory with everything below it, such as web or **/testdata.
-// It is written as Match describes.
+// Pattern is a file, or a directory with everything below it, such as web or
+// **/testdata. It is written as Match describes.
 type Pattern string
 
 // UnmarshalYAML returns an error for a pattern that is not relative to the
@@ -69,16 +70,14 @@ func Match(pattern, name string) bool {
 	return doublestar.MatchUnvalidated(literal.Replace(pattern), name)
 }
 
-func match(ps []Pattern, dir string) bool {
-	if dir == ".." || strings.HasPrefix(dir, "../") {
+func match(ps []Pattern, file string) bool {
+	if file == ".." || strings.HasPrefix(file, "../") {
 		return false
 	}
-	for d := dir; ; d = path.Dir(d) {
-		if slices.ContainsFunc(ps, func(p Pattern) bool { return Match(string(p), d) }) {
+	for p := file; p != "." && p != "/"; p = path.Dir(p) {
+		if slices.ContainsFunc(ps, func(pattern Pattern) bool { return Match(string(pattern), p) }) {
 			return true
 		}
-		if d == "." || d == "/" {
-			return false
-		}
 	}
+	return false
 }

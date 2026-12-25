@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"path/filepath"
 	"slices"
 	"sync"
 
@@ -90,17 +89,17 @@ func Ask(ctx context.Context, m Model, cases []Case) (Usage, error) {
 }
 
 // Cases finds the code that the questions are about, and returns each question
-// paired with each piece of code. inRepo returns the path of a directory
+// paired with each piece of code. inRepo returns the path of a file
 // relative to the repository root, with slashes, for the paths of the questions.
 // If changed is not nil, code without changed lines is left out. The second
 // result holds the errors of files that could not be read as code.
-func Cases(roots []string, langs []vibekill.Language, questions []Question, inRepo func(dir string) string, changed *vibekill.Changed) ([]Case, []error, error) {
+func Cases(roots []string, langs []vibekill.Language, questions []Question, inRepo func(file string) string, changed *vibekill.Changed) ([]Case, []error, error) {
 	var cases []Case
 	collect := vibekill.Check{Name: "decide", Repo: true, Run: func(p *vibekill.Pass) {
 		for _, f := range p.Files {
-			dir := inRepo(filepath.Dir(f.Path))
+			file := inRepo(f.Path)
 			for _, q := range questions {
-				if !q.Selects(dir) {
+				if !q.Selects(file) {
 					continue
 				}
 				for _, s := range views[q.View].subjects(f) {
