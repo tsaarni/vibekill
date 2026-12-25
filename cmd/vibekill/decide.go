@@ -103,8 +103,8 @@ func (s *source) questions(root string) ([]decide.Question, error) {
 		if strings.HasSuffix(strings.TrimSpace(s.once.statement), "?") {
 			return nil, errors.New("-statement needs a statement that can be true or false and not a question, such as \"The function writes a file.\"")
 		}
-		cutoff := 0.5
-		q := decide.Question{View: s.once.view, Statement: s.once.statement, TrueWhen: s.once.trueWhen, FalseWhen: s.once.falseWhen, Cutoff: &cutoff}
+		threshold := 0.5
+		q := decide.Question{View: s.once.view, Statement: s.once.statement, TrueWhen: s.once.trueWhen, FalseWhen: s.once.falseWhen, Threshold: &threshold}
 		return []decide.Question{q}, q.ValidateOnce()
 	}
 	cfg, err := load(s.config, root)

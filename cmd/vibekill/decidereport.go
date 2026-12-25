@@ -34,7 +34,7 @@ func ask(w, warnings io.Writer, m decide.Model, questions []decide.Question, cas
 	once := questions[0].Name == ""
 	found, label := 0, "hints"
 	if once {
-		label = fmt.Sprintf("score %v or more", *questions[0].Cutoff)
+		label = fmt.Sprintf("score %v or more", *questions[0].Threshold)
 		found = printRanked(w, cases, verbose)
 		if table := byDirectory(cases); table != nil {
 			fmt.Fprintln(w)
@@ -92,7 +92,7 @@ func printQuestions(w io.Writer, questions []decide.Question, cases []decide.Cas
 		if table == nil && !verbose {
 			continue
 		}
-		fmt.Fprintf(w, "\n%s: %d %s, cutoff %v\n", q.Name, len(of), plural(len(of), "place"), *q.Cutoff)
+		fmt.Fprintf(w, "\n%s: %d %s, threshold %v\n", q.Name, len(of), plural(len(of), "place"), *q.Threshold)
 		if verbose {
 			for _, c := range of {
 				fmt.Fprintf(w, "  %s  %s: %s\n", score(c), c.Pos, c.Name)
@@ -160,7 +160,7 @@ func score(c decide.Case) string {
 }
 
 func printToKeep(w io.Writer, q decide.Question) error {
-	fmt.Fprint(w, "\nTo keep the question, add a name, a message and a cutoff:\n\n")
+	fmt.Fprint(w, "\nTo keep the question, add a name, a message and a threshold:\n\n")
 	enc := yaml.NewEncoder(w)
 	enc.SetIndent(2)
 	type fields struct {

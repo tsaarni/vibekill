@@ -145,7 +145,7 @@ checks:
 #     message: write the comment as a full sentence           # the text of the hint
 #
 #     # These are optional:
-#     cutoff: 0.8                        # the lowest probability that gives a hint
+#     threshold: 0.8                     # the lowest probability that gives a hint
 #     true-when: ...                     # what code with the problem looks like
 #     false-when: ...                    # what code without the problem looks like
 #     exported: false                    # only functions that are not exported

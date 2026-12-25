@@ -25,9 +25,9 @@ type Case struct {
 	Refused bool
 }
 
-// Matches reports whether the score reaches the cutoff of the question.
+// Matches reports whether the score reaches the threshold of the question.
 func (c Case) Matches() bool {
-	return !c.Refused && c.Question.Cutoff != nil && c.Score >= *c.Question.Cutoff
+	return !c.Refused && c.Question.Threshold != nil && c.Score >= *c.Question.Threshold
 }
 
 // Usage is what a run of Ask took.

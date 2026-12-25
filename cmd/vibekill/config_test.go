@@ -266,14 +266,14 @@ func TestQuestions(t *testing.T) {
 	tests := []struct {
 		name string
 		yaml string
-		// want holds the name, cutoff and statement of each question, or the
+		// want holds the name, threshold and statement of each question, or the
 		// end of the error.
 		want string
 	}{
 		{"none", "", ""},
 		{"empty", "questions:", ""},
 		{"two", "questions:" + own + strings.Replace(own, "own", "a", 1)[1:], "decide/a 0.8 S, decide/own 0.8 S"},
-		{"cutoff", "questions:" + own + "    cutoff: 0", "decide/own 0 S"},
+		{"threshold", "questions:" + own + "    threshold: 0", "decide/own 0 S"},
 		{"no prefix", "questions:" + strings.Replace(own, "decide/", "", 1), "own: the name of a question starts with decide/"},
 		{"unknown view", "questions:" + strings.Replace(own, "comment", "type", 1), `decide/own: unknown view "type": use comment, file, function, section, test`},
 		{"exported in a view without it", "questions:" + strings.Replace(own, "comment", "test", 1) + "    exported: true", "decide/own: the view test does not support the field exported"},
@@ -281,7 +281,7 @@ func TestQuestions(t *testing.T) {
 		{"misspelled path", "questions:" + own + "    skip-paths: [\"**/no\", nett]", `line 6: path "nett" matches no file or directory`},
 		{"no statement", "questions:" + strings.Replace(own, "S", `""`, 1), "decide/own: a question needs a statement"},
 		{"no message", "questions:" + strings.Replace(own, "M", `""`, 1), "decide/own: a question needs a message"},
-		{"cutoff over 1", "questions:" + own + "    cutoff: 70", "decide/own: cutoff 70 is not from 0 to 1"},
+		{"threshold over 1", "questions:" + own + "    threshold: 70", "decide/own: threshold 70 is not from 0 to 1"},
 	}
 	for _, tt := range tests {
 		cfg, err := loadYAML(t, tt.yaml)
@@ -298,7 +298,7 @@ func TestQuestions(t *testing.T) {
 		}
 		var got []string
 		for _, q := range questions {
-			got = append(got, fmt.Sprintf("%s %v %s", q.Name, *q.Cutoff, q.Statement))
+			got = append(got, fmt.Sprintf("%s %v %s", q.Name, *q.Threshold, q.Statement))
 		}
 		if got := strings.Join(got, ", "); got != tt.want {
 			t.Errorf("%s: got %q, want %q", tt.name, got, tt.want)

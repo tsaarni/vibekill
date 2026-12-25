@@ -7,5 +7,5 @@ questions:
     statement: The function would be just as easy to understand and to call without the comment.
     true-when: The comment only repeats the name and the signature, or a body of a few simple lines that says the same as fast.
     false-when: The comment gives a reason, a condition, a special value, a format, an order, a side effect or a failure, even if the body shows it too, or it sums up a body that takes time to read.
-    cutoff: 0.7
+    threshold: 0.7
     message: "comment says nothing that the code does not: delete it"

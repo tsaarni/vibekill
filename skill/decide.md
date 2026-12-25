@@ -11,7 +11,7 @@ vibekill decide -config <directory of this skill>/questions/outside-world.yaml -
 vibekill decide -config <directory of this skill>/questions/outside-world.yaml
 ```
 
-The model gives each function a score from 0 to 1. If the score reaches the cutoff of the question, the function matches and gets a hint. A table counts the matches in each directory.
+The model gives each function a score from 0 to 1. If the score reaches the threshold of the question, the function matches and gets a hint. A table counts the matches in each directory.
 
 The scores are guesses. Read the code before you say that something is true.
 
@@ -37,5 +37,5 @@ This lists the functions with a score of at least 0.5, the highest first, and co
 Suggest a useful question for the project's `.vibekill.yaml`. `vibekill decide -diff` then asks it about each change.
 
 - Copy the file of the question, or the YAML that `-statement` prints at the end. If `.vibekill.yaml` already has a `questions` section, copy only the lines after `questions:`.
-- Change the wording and the cutoff to fit the code. To choose a cutoff, add `-v`, which lists all scores.
+- Change the wording and the threshold to fit the code. To choose a threshold, add `-v`, which lists all scores.
 - If the project mostly follows a rule, such as "only `src/api` talks to the network", ask about the rest of the code with `skip-paths: [src/api]`.

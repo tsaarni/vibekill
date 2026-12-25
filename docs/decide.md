@@ -61,7 +61,7 @@ questions:
 EOF
 ```
 
-These hints cannot be hidden with `vibekill dismiss`. If a question gives wrong hints, change its wording or its cutoff.
+These hints cannot be hidden with `vibekill dismiss`. If a question gives wrong hints, change its wording or its threshold.
 
 ## Project configuration
 
@@ -102,7 +102,7 @@ vibekill decide -view function -statement "The function talks to the network." \
   -false-when "It only builds a URL or parses a response."
 ```
 
-At the end, it prints the question as YAML. If the question was useful, copy it to `.vibekill.yaml` and add a name, a message and a cutoff.
+At the end, it prints the question as YAML. If the question was useful, copy it to `.vibekill.yaml` and add a name, a message and a threshold.
 
 ## Question format
 
@@ -112,7 +112,7 @@ questions:
     view: comment
     statement: The comment above the function has a sentence without a verb.
     message: write the comment as a full sentence
-    cutoff: 0.8
+    threshold: 0.8
 ```
 
 | Field | Meaning |
@@ -120,7 +120,7 @@ questions:
 | `view` | The code to ask about. See [Views](#views). |
 | `statement` | A statement that is true when the code has the problem. |
 | `message` | The text of the hint. |
-| `cutoff` | The lowest score that gives a hint. Optional, 0.8 by default. |
+| `threshold` | The lowest score that gives a hint. Optional, 0.8 by default. |
 | `true-when` | Tells the model what code with the problem looks like. Optional. |
 | `false-when` | Tells the model what code without the problem looks like. Optional. |
 | `exported` | `true` asks only about exported functions, `false` only about the others. Optional, for `comment` and `function`. |
@@ -129,7 +129,7 @@ questions:
 
 `paths` and `skip-paths` are written [as in overrides](configuration.md#paths). For example, `skip-paths: [lang, "**/testdata"]` asks about all code except `lang` and the test data. Directories on the command line narrow this further. `-dry-run` shows how many places each question asks about.
 
-To choose a cutoff, run `vibekill decide -v`, which lists the scores of all code. If the hints are right down to a score of 0.7 and mostly wrong below it, use 0.7.
+To choose a threshold, run `vibekill decide -v`, which lists the scores of all code. If the hints are right down to a score of 0.7 and mostly wrong below it, use 0.7.
 
 ### Views
 

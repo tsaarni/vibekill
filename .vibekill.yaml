@@ -30,7 +30,7 @@ questions:
     statement: The function contains knowledge about the syntax, keywords, naming rules or tools of a particular programming language that it analyzes.
     true-when: The body names comment markers, quotes, keywords, special function names, file name patterns, compiler or linter directives, documentation tags or a language by name, and the result depends on them.
     false-when: The function works only with fields of a language-neutral model, such as names, spans, tokens and flags, or with plain text, paths, numbers or git. That the function itself is written in Go does not count. It also does not count if a comment, a description or a message only names a language or shows its code as an example, while the code treats all languages the same.
-    cutoff: 0.6
+    threshold: 0.6
     message: "function knows the rules of one language: move them to its adapter"
   decide/language-leak-in-file:
     view: file
@@ -38,14 +38,14 @@ questions:
     statement: At least one function, variable or constant in the file contains knowledge about the syntax, keywords, naming rules or tools of a particular programming language that it analyzes.
     true-when: The code names comment markers, quotes, keywords, special function names, file name patterns, compiler or linter directives, documentation tags or a language by name, and the result depends on them.
     false-when: The file works only with fields of a language-neutral model, such as names, spans, tokens and flags, or with plain text, paths, numbers or git. That it is itself written in Go does not count. It also does not count if a comment, a description or a message only names a language or shows its code as an example, while the code treats all languages the same.
-    cutoff: 0.5
+    threshold: 0.5
     message: "file knows the rules of one language: move them to its adapter"
   decide/unclear-comment:
     view: comment
     statement: A programmer who has never seen this project would have to read other code before they understand this comment.
     true-when: The comment uses a word that has a special meaning in this project, or names another function, type or parameter, and does not say what it is. Or it says what the function does step by step or what data it returns, but a newcomer cannot tell why the program needs it.
     false-when: Every word is ordinary English or a term that programmers know from outside this project, and a newcomer can tell what the function is good for.
-    cutoff: 0.6
+    threshold: 0.6
     message: "comment is hard to follow for a reader who is new to the project: say briefly, in plain words, what the function is for"
   decide/weak-test:
     view: test

@@ -20,13 +20,13 @@ func newCase(q decide.Question, n int, text string) decide.Case {
 
 // TestAsk checks what decide prints for the scores of a model.
 func TestAsk(t *testing.T) {
-	cutoff := 0.7
-	own := decide.Question{Name: "decide/own", Message: "fix it", Cutoff: &cutoff}
-	other := decide.Question{Name: "decide/other", Message: "look", Cutoff: &cutoff}
-	strictCutoff := 0.8
-	strict := decide.Question{Name: "decide/strict", Message: "look", Cutoff: &strictCutoff}
-	certainCutoff := 1.0
-	certain := decide.Question{Name: "decide/certain", Message: "stop", Cutoff: &certainCutoff}
+	threshold := 0.7
+	own := decide.Question{Name: "decide/own", Message: "fix it", Threshold: &threshold}
+	other := decide.Question{Name: "decide/other", Message: "look", Threshold: &threshold}
+	strictThreshold := 0.8
+	strict := decide.Question{Name: "decide/strict", Message: "look", Threshold: &strictThreshold}
+	certainThreshold := 1.0
+	certain := decide.Question{Name: "decide/certain", Message: "stop", Threshold: &certainThreshold}
 	adHoc := func(flags once) decide.Question {
 		src := source{sel: &selection{}, once: flags}
 		questions, err := src.questions("")
@@ -64,7 +64,7 @@ func TestAsk(t *testing.T) {
 	const price = " ($0.10 per 1M input tokens, paid tier)\n"
 	const hints = "a.go:2:1: hint: fix it (decide/own)\na.go:3:1: hint: fix it (decide/own)\n"
 	const total = "\nmodel: gemini-decision-2\nrequests: 3\nhints: 2\ninput tokens: 1200\ncost: $0.0001" + price
-	const keep = "\nTo keep the question, add a name, a message and a cutoff:\n\nquestions:\n  decide/NAME:\n    view: function\n    statement: 'It is: bad'\n"
+	const keep = "\nTo keep the question, add a name, a message and a threshold:\n\nquestions:\n  decide/NAME:\n    view: function\n    statement: 'It is: bad'\n"
 	tests := []struct {
 		name      string
 		model     decide.Model
@@ -77,14 +77,14 @@ func TestAsk(t *testing.T) {
 	}{
 		{"hints", model, []decide.Question{own}, about(own), false, hints + total, "", ""},
 		{"scores", model, []decide.Question{own}, about(own), true, hints + `
-decide/own: 3 places, cutoff 0.7
+decide/own: 3 places, threshold 0.7
   0.90  a.go:3:1: high
   0.70  a.go:2:1: at
   0.30  a.go:1:1: low
 ` + total, "", ""},
 		{"scores in several directories", model, []decide.Question{strict}, inDirs(strict), true, `log/a.go:3:1: hint: look (decide/strict)
 
-decide/strict: 3 places, cutoff 0.8
+decide/strict: 3 places, threshold 0.8
   0.90  log/a.go:3:1: high
   0.70  web/cart/a.go:2:1: at
   0.30  web/a.go:1:1: low
@@ -103,13 +103,13 @@ cost: $0.0001` + price, "", ""},
 log/a.go:3:1: hint: fix it (decide/own)
 log/a.go:3:1: hint: look (decide/strict)
 
-decide/own: 3 places, cutoff 0.7
+decide/own: 3 places, threshold 0.7
 directory  matches  total
 log              1      1
 web              0      1
 web/cart         1      1
 
-decide/strict: 3 places, cutoff 0.8
+decide/strict: 3 places, threshold 0.8
 directory  matches  total
 log              1      1
 web              0      1
@@ -138,7 +138,7 @@ requests: 3
 score 0.5 or more: 2
 input tokens: 1200
 cost: $0.0001` + price + `
-To keep the question, add a name, a message and a cutoff:
+To keep the question, add a name, a message and a threshold:
 
 questions:
   decide/NAME:
@@ -148,10 +148,10 @@ questions:
 `, "", ""},
 		{"refused", fails(decide.ErrRefused), []decide.Question{other, own}, append(about(own), newCase(other, 2, "at")), true, `a.go:3:1: hint: fix it (decide/own)
 
-decide/other: 1 place, cutoff 0.7
+decide/other: 1 place, threshold 0.7
   none  a.go:2:1: at
 
-decide/own: 3 places, cutoff 0.7
+decide/own: 3 places, threshold 0.7
   0.90  a.go:3:1: high
   0.30  a.go:1:1: low
   none  a.go:2:1: at

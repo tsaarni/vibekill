@@ -12,8 +12,8 @@ import (
 	"github.com/tsaarni/vibekill/internal/paths"
 )
 
-// defaultCutoff is the cutoff of a question that has none.
-const defaultCutoff = 0.8
+// defaultThreshold is the threshold of a question that has none.
+const defaultThreshold = 0.8
 
 // Question is a statement about a piece of code. The model returns the
 // probability that it is true.
@@ -34,15 +34,15 @@ type Question struct {
 	// false. Both are optional.
 	TrueWhen  string `yaml:"true-when"`
 	FalseWhen string `yaml:"false-when"`
-	// Cutoff is the lowest probability of a match. nil matches nothing.
+	// Threshold is the lowest probability of a match. nil matches nothing.
 	// Questions sets the default.
-	Cutoff *float64 `yaml:"cutoff"`
+	Threshold *float64 `yaml:"threshold"`
 	// Message is the text of the hint.
 	Message string `yaml:"message"`
 }
 
 // Questions returns the questions of a file sorted by name, with the default
-// cutoff where they have none. It returns an error if one is not valid.
+// threshold where they have none. It returns an error if one is not valid.
 func Questions(file map[string]Question) ([]Question, error) {
 	var out []Question
 	for _, name := range slices.Sorted(maps.Keys(file)) {
@@ -51,9 +51,9 @@ func Questions(file map[string]Question) ([]Question, error) {
 		if err := q.validate(); err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
-		if q.Cutoff == nil {
-			cutoff := defaultCutoff
-			q.Cutoff = &cutoff
+		if q.Threshold == nil {
+			threshold := defaultThreshold
+			q.Threshold = &threshold
 		}
 		out = append(out, q)
 	}
@@ -78,8 +78,8 @@ func (q Question) validate() error {
 		return fmt.Errorf("the view %s does not support the field exported", q.View)
 	case strings.TrimSpace(q.Message) == "":
 		return errors.New("a question needs a message")
-	case q.Cutoff != nil && !(*q.Cutoff >= 0 && *q.Cutoff <= 1):
-		return fmt.Errorf("cutoff %v is not from 0 to 1", *q.Cutoff)
+	case q.Threshold != nil && !(*q.Threshold >= 0 && *q.Threshold <= 1):
+		return fmt.Errorf("threshold %v is not from 0 to 1", *q.Threshold)
 	}
 	return nil
 }
