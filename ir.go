@@ -292,7 +292,6 @@ type Test struct {
 // File is a parsed source file with normalized facts shared across checks.
 type File struct {
 	Path        string
-	Lang        string
 	PackageName string
 	ModulePath  string
 	Test        bool

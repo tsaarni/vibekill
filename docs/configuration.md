@@ -3,7 +3,7 @@
 `vibekill` reads `.vibekill.yaml` at the root of your repository. Write only what you want to change. Everything else keeps its default.
 
 - `vibekill config` prints all defaults with comments.
-- `vibekill config -checks` lists the checks and their levels in your project.
+- `vibekill config -checks` lists the checks, their levels in your project and the languages that they read.
 
 ## Checks
 

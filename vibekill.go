@@ -23,6 +23,9 @@ type Check struct {
 	Name string
 	Doc  string
 	Run  func(*Pass)
+	// Needs is what a language has to record for this check. The check does not
+	// run on other languages. The zero value is Code.
+	Needs Fact
 	// Repo marks a check that runs once per language with all files of that
 	// language.
 	Repo bool
@@ -153,7 +156,7 @@ func (p *Pass) declName(s Span) string {
 
 func (p *Pass) run(checks []Check, repo bool) []Finding {
 	for _, c := range checks {
-		if c.Repo == repo {
+		if c.Repo == repo && Provides(p.Lang, c.Needs) {
 			p.check = c.Name
 			c.Run(p)
 		}
@@ -220,10 +223,10 @@ func RunFor(roots []string, langs []Language, checks []Check, dirChecks func(Lan
 	r := &Result{}
 	for _, langName := range slices.Sorted(maps.Keys(byLang)) {
 		dirs := byLang[langName]
-		if len(dirs) == 0 {
+		lang := langByName[langName]
+		if !slices.ContainsFunc(checks, func(c Check) bool { return Provides(lang, c.Needs) }) {
 			continue
 		}
-		lang := langByName[langName]
 		ctx := &ParseContext{Data: map[string]any{}}
 		var base map[string][]*File
 		if changed != nil {

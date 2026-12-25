@@ -12,7 +12,6 @@ import (
 )
 
 type synthLang struct {
-	caps  vibekill.Capabilities
 	files map[string]*vibekill.File
 }
 
@@ -23,7 +22,7 @@ func (l synthLang) Compiled(string, []string) bool { return false }
 func (l synthLang) Generated([]byte) bool          { return false }
 func (l synthLang) SkipDir(string) bool            { return false }
 func (l synthLang) Caps() vibekill.Capabilities {
-	return l.caps
+	return vibekill.Capabilities{Provides: []vibekill.Fact{vibekill.Code}}
 }
 func (l synthLang) Parse(path string, _ []byte, _ *vibekill.ParseContext) (*vibekill.File, error) {
 	f := l.files[filepath.Base(path)]

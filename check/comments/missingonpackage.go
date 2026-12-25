@@ -6,9 +6,6 @@ package comments
 import "github.com/tsaarni/vibekill"
 
 func missingOnPackage(p *vibekill.Pass) {
-	if !p.Lang.Caps().HasPackageDoc {
-		return
-	}
 	var names []string
 	docs := map[string][]*vibekill.File{}
 	first := map[string]*vibekill.File{}

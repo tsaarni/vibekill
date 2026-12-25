@@ -25,7 +25,7 @@ func (l stubLang) Compiled(string, []string) bool { return false }
 func (l stubLang) Generated(src []byte) bool      { return strings.HasPrefix(string(src), "generated") }
 func (l stubLang) SkipDir(name string) bool       { return name == l.skip }
 func (l stubLang) Caps() vibekill.Capabilities {
-	return vibekill.Capabilities{}
+	return vibekill.Capabilities{Provides: []vibekill.Fact{vibekill.Code}}
 }
 
 func (l stubLang) Parse(path string, src []byte, ctx *vibekill.ParseContext) (*vibekill.File, error) {
@@ -39,7 +39,6 @@ func (l stubLang) Parse(path string, src []byte, ctx *vibekill.ParseContext) (*v
 	}
 	return &vibekill.File{
 		Path: path,
-		Lang: l.name,
 		Span: span,
 		Decls: []vibekill.DeclSpan{
 			{Name: "F", Span: span},
@@ -161,7 +160,7 @@ func TestRunSkipsUnparsableFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	r, err := vibekill.Run([]string{dir}, []vibekill.Language{stubLang{name: "x", ext: ".x"}}, nil, nil)
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{stubLang{name: "x", ext: ".x"}}, []vibekill.Check{{Name: "none", Run: func(*vibekill.Pass) {}}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

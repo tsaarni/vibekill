@@ -9,11 +9,36 @@ import (
 	"strings"
 )
 
+// Fact is something that a language records about its files. A check names the
+// one it needs, and does not run on languages without it.
+type Fact int
+
+// The facts that languages record.
+const (
+	// Code is functions, types, imports and comments. Every programming
+	// language records them.
+	Code Fact = iota
+	// PackageDocs tells that a package has a comment of its own, which is
+	// File.Doc in one of its files.
+	PackageDocs
+	// Interfaces are types of the kind interface.
+	Interfaces
+	// Getters are methods with Func.GetterField.
+	Getters
+	// LiteralConstructors are functions with Func.ReturnsLiteral.
+	LiteralConstructors
+	// DiscardedErrors are idioms of the kind DiscardedError.
+	DiscardedErrors
+	// EmptyCatches are idioms of the kind EmptyCatch.
+	EmptyCatches
+	// RecoveredPanics are idioms of the kind RecoveredPanic.
+	RecoveredPanics
+)
+
 // Capabilities describes language conventions that shared checks adapt to.
 type Capabilities struct {
-	// HasPackageDoc tells that a package has a comment of its own, which is
-	// File.Doc in one of its files.
-	HasPackageDoc bool
+	// Provides holds the facts that the language records.
+	Provides []Fact
 	// PackageScoped tells that the files of a directory form one package, and
 	// not a module each.
 	PackageScoped bool
@@ -61,6 +86,9 @@ type Language interface {
 	Parse(path string, src []byte, ctx *ParseContext) (*File, error)
 	Caps() Capabilities
 }
+
+// Provides reports whether l records what a check needs.
+func Provides(l Language, need Fact) bool { return slices.Contains(l.Caps().Provides, need) }
 
 func dropCompiled(l Language, paths []string) []string {
 	return slices.DeleteFunc(slices.Clone(paths), func(path string) bool { return l.Compiled(path, paths) })

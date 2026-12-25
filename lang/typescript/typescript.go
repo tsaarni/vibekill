@@ -31,8 +31,8 @@ type Language struct{ treesitter.SlashComments }
 // New returns a TypeScript language adapter.
 func New() Language { return Language{} }
 
-// Name returns "typescript".
-func (Language) Name() string { return "typescript" }
+// Name returns "TypeScript".
+func (Language) Name() string { return "TypeScript" }
 
 // Aliases returns the other names that -lang accepts.
 func (Language) Aliases() []string { return []string{"ts", "tsx", "js", "javascript"} }
@@ -68,7 +68,7 @@ func (Language) SkipDir(name string) bool {
 // Caps returns TypeScript's language capabilities and conventions.
 func (Language) Caps() vibekill.Capabilities {
 	return vibekill.Capabilities{
-		HasPackageDoc:         false,
+		Provides:              []vibekill.Fact{vibekill.Code, vibekill.Interfaces, vibekill.EmptyCatches},
 		DocRequiresNamePrefix: false,
 		FileScopedUnexported:  true,
 		RepoScopedInterfaces:  true,
@@ -108,7 +108,6 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 	modPath := normalizeModulePath(filePath)
 	f := &vibekill.File{
 		Path:        filePath,
-		Lang:        "typescript",
 		PackageName: moduleStem(filePath),
 		ModulePath:  modPath,
 		Test:        isTestFile(filePath),

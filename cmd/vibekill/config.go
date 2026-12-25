@@ -343,7 +343,7 @@ func allChecks(cfg *config) []vibekill.Check {
 }
 
 func runConfig(fs *flag.FlagSet, args []string) (bool, error) {
-	list := fs.Bool("checks", false, "list the checks with their levels in this repository and descriptions instead")
+	list := fs.Bool("checks", false, "list the checks instead, with their levels in this repository and the languages they read")
 	configs := configFlag(fs)
 	rest, err := parse(fs, args)
 	if err != nil {
@@ -364,7 +364,7 @@ func runConfig(fs *flag.FlagSet, args []string) (bool, error) {
 		return false, err
 	}
 	for _, c := range allChecks(cfg) {
-		fmt.Printf("%-28s %-6s %s\n", c.Name, cfg.Checks.levels[c.Name], c.Doc)
+		fmt.Printf("%-28s %-6s %-27s %s\n", c.Name, cfg.Checks.levels[c.Name], reads(c), c.Doc)
 	}
 	return true, nil
 }

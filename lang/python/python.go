@@ -19,8 +19,8 @@ type Language struct{}
 // New returns a Python language adapter.
 func New() Language { return Language{} }
 
-// Name returns "python".
-func (Language) Name() string { return "python" }
+// Name returns "Python".
+func (Language) Name() string { return "Python" }
 
 // Aliases returns the other names that -lang accepts.
 func (Language) Aliases() []string { return []string{"py"} }
@@ -53,7 +53,10 @@ func (Language) SkipDir(name string) bool { return name == "venv" || name == "si
 
 // Caps returns Python's language capabilities and conventions.
 func (Language) Caps() vibekill.Capabilities {
-	return vibekill.Capabilities{GenericPackages: genericPackages}
+	return vibekill.Capabilities{
+		Provides:        []vibekill.Fact{vibekill.Code, vibekill.EmptyCatches},
+		GenericPackages: genericPackages,
+	}
 }
 
 var genericPackages = map[string]bool{
@@ -90,7 +93,6 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 	})
 	f := &vibekill.File{
 		Path:       filePath,
-		Lang:       "python",
 		ModulePath: mods.pathOf(filePath),
 		Test:       isTestFile(filePath),
 		Span:       treesitter.Span(filePath, root),

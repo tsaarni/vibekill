@@ -8,23 +8,25 @@ A check has one of these levels:
 - `hint`: a finding does not fail the build. It is shown with `-v` or `-diff`.
 - `off`: the check does not run.
 
-The tables show the default levels. [Configuration](configuration.md) shows how to change a level or a setting. The notes on [languages](#languages) say which files are read.
+The tables show the default levels. [Configuration](configuration.md) shows how to change a level or a setting.
+
+The column "Reads" says which languages a check reads. TypeScript includes JavaScript. The notes on [languages](#languages) say which files are read.
 
 With `-diff`, a finding is shown only if one of its lines was changed.
 
 ## Comments
 
-| Check | Level | Reports |
-|---|---|---|
-| `comment/missing-on-package` | error | A Go package without a package comment, or with one in several files. |
-| `comment/missing-on-file` | hint | A file without a comment that says what the file is about. |
-| `comment/missing` | hint | A function without a comment that is long, complex, or exported and not small. |
-| `comment/not-allowed` | error | A comment on a function or field that is not exported. Reports nothing until you configure it. |
-| `comment/wrong-name` | hint | A comment that starts with the name of something else. |
-| `comment/too-long` | error | Long comments inside functions, if the file has several. |
-| `comment/too-many` | hint | Many comment lines for little code. |
-| `comment/repeats-code` | error | A comment that only repeats the code, such as `// increment count` above `count++`. |
-| `comment/divider` | error | A line or banner, such as `// ===== Helpers =====`. |
+| Check | Level | Reads | Reports |
+|---|---|---|---|
+| `comment/missing-on-package` | error | Go | A package without a package comment, or with one in several files. |
+| `comment/missing-on-file` | hint | all code | A file without a comment that says what the file is about. |
+| `comment/missing` | hint | all code | A function without a comment that is long, complex, or exported and not small. |
+| `comment/not-allowed` | error | all code | A comment on a function or field that is not exported. Reports nothing until you configure it. |
+| `comment/wrong-name` | hint | all code | A comment that starts with the name of something else. |
+| `comment/too-long` | error | all code | Long comments inside functions, if the file has several. |
+| `comment/too-many` | hint | all code | Many comment lines for little code. |
+| `comment/repeats-code` | error | all code | A comment that only repeats the code, such as `// increment count` above `count++`. |
+| `comment/divider` | error | all code | A line or banner, such as `// ===== Helpers =====`. |
 
 **`comment/missing-on-file`**: if the file has only one type, a comment above that type is enough. License headers do not count.
 
@@ -61,47 +63,47 @@ Directives and docstrings are still allowed. Test files are checked too. An [ove
 
 These checks compare each function with all other functions in the same language.
 
-| Check | Level | Reports |
-|---|---|---|
-| `reuse/copied-func` | hint | A function that is a copy, or almost a copy, of another one. |
-| `reuse/copied-block` | hint | Lines that also appear in another function, even with other names. |
-| `reuse/similar-func` | hint | A function that calls mostly the same functions as another one. The two may do the same job. |
-| `reuse/wrapper-bypass` | hint | A direct call to a function that the rest of the code calls through a wrapper. |
+| Check | Level | Reads | Reports |
+|---|---|---|---|
+| `reuse/copied-func` | hint | all code | A function that is a copy, or almost a copy, of another one. |
+| `reuse/copied-block` | hint | all code | Lines that also appear in another function, even with other names. |
+| `reuse/similar-func` | hint | all code | A function that calls mostly the same functions as another one. The two may do the same job. |
+| `reuse/wrapper-bypass` | hint | all code | A direct call to a function that the rest of the code calls through a wrapper. |
 
 **`reuse/wrapper-bypass`**: for example, most of the code calls `fetchJSON`, which calls `fetch` and handles its errors. A direct call of `fetch` misses the error handling.
 
 ## Code size
 
-| Check | Level | Reports |
-|---|---|---|
-| `size/file` | hint | A file with more than 800 lines. |
-| `size/type` | hint | A struct or class with more than 40 methods. |
-| `size/func` | hint | A function with a cyclomatic complexity over 40. The complexity grows with each branch and loop. |
+| Check | Level | Reads | Reports |
+|---|---|---|---|
+| `size/file` | hint | all code | A file with more than 800 lines. |
+| `size/type` | hint | all code | A struct or class with more than 40 methods. |
+| `size/func` | hint | all code | A function with a cyclomatic complexity over 40. The complexity grows with each branch and loop. |
 
 With `-diff`, these checks report only code that is over the limit and grew in the change.
 
 ## Code patterns
 
-| Check | Level | Reports |
-|---|---|---|
-| `pattern/long-condition` | hint | A condition that joins more than 4 terms with `&&` or `\|\|`. Give it a name. |
-| `pattern/param-clump` | hint | Four or more parameter types that at least five functions share. Put them in one type. |
-| `pattern/empty-args` | hint | A call with two or more `nil`, `null` or `undefined` among at least five arguments. |
-| `pattern/one-impl-interface` | hint | An interface that only one type implements. |
-| `pattern/empty-type-methods` | hint | A struct or class with methods and no fields, unless it implements an interface or another type builds on it. Use plain functions. |
-| `pattern/pass-through` | hint | A function that only calls another one with the same arguments. |
-| `pattern/getter` | hint | A Go method `GetX` that only returns the field `X`. Name it `X`. |
-| `pattern/literal-constructor` | hint | A Go function `newX` that only returns a literal, such as `T{name: "x"}`. |
-| `pattern/util-package` | hint | A package or module with a name that says nothing, such as `util` or `common`. |
-| `pattern/single-use-func` | off | A short function that is called from one place. |
+| Check | Level | Reads | Reports |
+|---|---|---|---|
+| `pattern/long-condition` | hint | all code | A condition that joins more than 4 terms with `&&` or `\|\|`. Give it a name. |
+| `pattern/param-clump` | hint | all code | Four or more parameter types that at least five functions share. Put them in one type. |
+| `pattern/empty-args` | hint | all code | A call with two or more `nil`, `null`, `undefined` or `None` among at least five arguments. |
+| `pattern/one-impl-interface` | hint | Go, TypeScript and Java | An interface that only one type implements. |
+| `pattern/empty-type-methods` | hint | all code | A struct or class with methods and no fields, unless it implements an interface or another type builds on it. Use plain functions. |
+| `pattern/pass-through` | hint | all code | A function that only calls another one with the same arguments. |
+| `pattern/getter` | hint | Go | A method `GetX` that only returns the field `X`. Name it `X`. |
+| `pattern/literal-constructor` | hint | Go | A function `newX` that only returns a literal, such as `T{name: "x"}`. |
+| `pattern/util-package` | hint | all code | A package or module with a name that says nothing, such as `util` or `common`. |
+| `pattern/single-use-func` | off | all code | A short function that is called from one place. |
 
 ## Dependencies
 
-| Check | Level | Reports |
-|---|---|---|
-| `dependency/cycle` | hint | Directories that depend on each other. |
-| `dependency/rule` | error | An import that your [import rules](import-rules.md) do not allow. |
-| `dependency/unlisted-dir` | hint | A directory that your import rules do not mention. |
+| Check | Level | Reads | Reports |
+|---|---|---|---|
+| `dependency/cycle` | hint | all code | Directories that depend on each other. |
+| `dependency/rule` | error | all code | An import that your [import rules](import-rules.md) do not allow. |
+| `dependency/unlisted-dir` | hint | all code | A directory that your import rules do not mention. |
 
 **`dependency/cycle`**: the finding names the import to remove and suggests how. With `-diff`, it reports only cycles that are new or have grown. Go does not allow cycles between packages, so this check is mostly for the other languages.
 
@@ -109,21 +111,21 @@ The other two checks do nothing until you write import rules.
 
 ## Public API
 
-| Check | Level | Reports |
-|---|---|---|
-| `api/new` | hint | A new exported name that no other package uses, in a package that others import. |
+| Check | Level | Reads | Reports |
+|---|---|---|---|
+| `api/new` | hint | all code | A new exported name that no other package uses, in a package that others import. |
 
 This check runs only with `-diff`.
 
 ## Error handling
 
-| Check | Level | Reports |
-|---|---|---|
-| `error/empty-catch` | hint | An empty `catch` in TypeScript, JavaScript or Java, or an `except Exception` in Python that only has `pass`. |
-| `error/blank-err` | hint | An error that Go code ignores with `_ = err`. |
-| `error/log-and-return` | hint | An error that is logged and also returned or thrown again, so the caller may log it a second time. |
-| `error/failed-to` | hint | An error message that starts with "failed to". |
-| `error/recover` | hint | A call of `recover()` in Go. Return an error if you can. |
+| Check | Level | Reads | Reports |
+|---|---|---|---|
+| `error/empty-catch` | hint | TypeScript, Java and Python | An empty `catch`, or an `except Exception` that only has `pass`. |
+| `error/blank-err` | hint | Go | An error that is ignored with `_ = err`. |
+| `error/log-and-return` | hint | all code | An error that is logged and also returned or thrown again, so the caller may log it a second time. |
+| `error/failed-to` | hint | all code | An error message that starts with "failed to". |
+| `error/recover` | hint | Go | A call of `recover()`. Return an error if you can. |
 
 **`error/failed-to`**: errors are often wrapped several times, and the message becomes "failed to load: failed to open: failed to read". Write what the code was doing, such as "open config".
 
@@ -131,10 +133,10 @@ This check runs only with `-diff`.
 
 ## Suppressed linters and tests
 
-| Check | Level | Reports |
-|---|---|---|
-| `bypass/nolint` | hint | A comment or annotation that turns off a linter, such as `//nolint`, `# noqa`, `eslint-disable`, `@ts-ignore` or `@SuppressWarnings`. |
-| `bypass/skip-test` | hint | A skipped test, such as `t.Skip`, `it.skip`, `@Disabled` or `@pytest.mark.skip`. |
+| Check | Level | Reads | Reports |
+|---|---|---|---|
+| `bypass/nolint` | hint | all code | A comment or annotation that turns off a linter, such as `//nolint`, `# noqa`, `eslint-disable`, `@ts-ignore` or `@SuppressWarnings`. |
+| `bypass/skip-test` | hint | all code | A skipped test, such as `t.Skip`, `it.skip`, `@Disabled` or `@pytest.mark.skip`. |
 
 ## Languages
 

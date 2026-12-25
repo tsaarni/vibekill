@@ -12,7 +12,6 @@ import (
 )
 
 type synthLang struct {
-	caps  vibekill.Capabilities
 	files map[string]*vibekill.File
 }
 
@@ -23,7 +22,7 @@ func (l synthLang) Compiled(string, []string) bool { return false }
 func (l synthLang) Generated([]byte) bool          { return false }
 func (l synthLang) SkipDir(string) bool            { return false }
 func (l synthLang) Caps() vibekill.Capabilities {
-	return l.caps
+	return vibekill.Capabilities{Provides: []vibekill.Fact{vibekill.Code}}
 }
 func (l synthLang) Parse(path string, _ []byte, _ *vibekill.ParseContext) (*vibekill.File, error) {
 	f := l.files[filepath.Base(path)]
@@ -38,7 +37,7 @@ func span(file string, startLine, endLine int) vibekill.Span {
 	}
 }
 
-func runSynth(t *testing.T, caps vibekill.Capabilities, files map[string]*vibekill.File, cfg comments.Config) []string {
+func runSynth(t *testing.T, files map[string]*vibekill.File, cfg comments.Config) []string {
 	t.Helper()
 	dir := t.TempDir()
 	for name := range files {
@@ -46,7 +45,7 @@ func runSynth(t *testing.T, caps vibekill.Capabilities, files map[string]*vibeki
 			t.Fatal(err)
 		}
 	}
-	r, err := vibekill.Run([]string{dir}, []vibekill.Language{synthLang{caps: caps, files: files}}, comments.Checks(cfg), nil)
+	r, err := vibekill.Run([]string{dir}, []vibekill.Language{synthLang{files: files}}, comments.Checks(cfg), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +82,7 @@ func TestCommentLengthRecurs(t *testing.T) {
 		{"three of seven are not", 3, 4, 0},
 	} {
 		var got []string
-		for _, f := range runSynth(t, vibekill.Capabilities{}, map[string]*vibekill.File{"a.syn": file(tc.longs, tc.shorts)}, cfg) {
+		for _, f := range runSynth(t, map[string]*vibekill.File{"a.syn": file(tc.longs, tc.shorts)}, cfg) {
 			if strings.HasPrefix(f, "comment/too-long:") {
 				got = append(got, f)
 			}
@@ -124,7 +123,7 @@ func TestStrayDoc(t *testing.T) {
 		&vibekill.Func{Name: "parseArgs", DeclIdents: []string{"parseArgs"}, Complexity: 1, Doc: shared},
 		&vibekill.Func{Name: "joinArgs", DeclIdents: []string{"joinArgs"}, Complexity: 1, Doc: shared})
 	var got []string
-	for _, f := range runSynth(t, vibekill.Capabilities{}, files, comments.Default()) {
+	for _, f := range runSynth(t, files, comments.Default()) {
 		if strings.HasPrefix(f, "comment/wrong-name:") {
 			got = append(got, f)
 		}
@@ -183,7 +182,7 @@ func TestNotAllowed(t *testing.T) {
 		cfg := comments.Default()
 		cfg.NotAllowed.Unexported = tt.banned
 		var got []string
-		for _, f := range runSynth(t, vibekill.Capabilities{}, map[string]*vibekill.File{"a.syn": file(tt.test)}, cfg) {
+		for _, f := range runSynth(t, map[string]*vibekill.File{"a.syn": file(tt.test)}, cfg) {
 			if msg, ok := strings.CutPrefix(f, "comment/not-allowed:comment on "); ok {
 				name, advice, _ := strings.Cut(msg, ",")
 				if strings.Contains(advice, "keep the directive") {
@@ -214,7 +213,7 @@ func TestNoCommentsInFunctions(t *testing.T) {
 	cfg := comments.Default()
 	cfg.TooMany.Func, cfg.TooMany.FreeLines = 0, 0
 	var got []string
-	for _, f := range runSynth(t, vibekill.Capabilities{}, map[string]*vibekill.File{"a.syn": file}, cfg) {
+	for _, f := range runSynth(t, map[string]*vibekill.File{"a.syn": file}, cfg) {
 		if msg, ok := strings.CutPrefix(f, "comment/too-many:"); ok {
 			got = append(got, msg)
 		}

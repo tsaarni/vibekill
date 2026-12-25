@@ -81,7 +81,7 @@ func Default() Config {
 // comments. cfg holds their limits.
 func Checks(cfg Config) []vibekill.Check {
 	return []vibekill.Check{
-		{Name: "comment/missing-on-package", Doc: "package has no package comment", Run: missingOnPackage},
+		{Name: "comment/missing-on-package", Doc: "package has no package comment", Needs: vibekill.PackageDocs, Run: missingOnPackage},
 		{Name: "comment/missing-on-file", Doc: "file has no comment at the top that says what it is about", Run: missingOnFile},
 		{Name: "comment/missing", Doc: "complex, long or large exported function, or in Go an exported type, has no comment above it", Run: cfg.missing},
 		{Name: "comment/not-allowed", Doc: "comment where the project allows none, such as above a function that is not exported", Run: cfg.notAllowed},

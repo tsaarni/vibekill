@@ -28,8 +28,8 @@ type Language struct{ treesitter.SlashComments }
 // New returns a Go language adapter.
 func New() Language { return Language{} }
 
-// Name returns "go".
-func (Language) Name() string { return "go" }
+// Name returns "Go".
+func (Language) Name() string { return "Go" }
 
 // Aliases returns alternate CLI names for Go.
 func (Language) Aliases() []string { return []string{"golang"} }
@@ -52,7 +52,7 @@ func (Language) SkipDir(name string) bool {
 // Caps returns Go's language capabilities and conventions.
 func (Language) Caps() vibekill.Capabilities {
 	return vibekill.Capabilities{
-		HasPackageDoc:          true,
+		Provides:               []vibekill.Fact{vibekill.Code, vibekill.PackageDocs, vibekill.Interfaces, vibekill.Getters, vibekill.LiteralConstructors, vibekill.DiscardedErrors, vibekill.RecoveredPanics},
 		PackageScoped:          true,
 		DocRequiresNamePrefix:  true,
 		RequireExportedTypeDoc: true,
@@ -118,7 +118,6 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 
 	f := &vibekill.File{
 		Path:       filePath,
-		Lang:       "go",
 		ModulePath: treesitter.Cached(ctx, "go.packages", func() packages { return packages{} }).of(filepath.Dir(filePath)),
 		Test:       strings.HasSuffix(filePath, "_test.go"),
 		Span:       treesitter.Span(filePath, root),

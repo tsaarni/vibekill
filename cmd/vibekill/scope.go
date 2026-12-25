@@ -97,6 +97,30 @@ func allLangs() []vibekill.Language {
 	return []vibekill.Language{golang.New(), typescript.New(), java.New(), python.New()}
 }
 
+func reads(c vibekill.Check) string {
+	var names []string
+	all := true
+	for _, l := range allLangs() {
+		if vibekill.Provides(l, c.Needs) {
+			names = append(names, l.Name())
+		} else if vibekill.Provides(l, vibekill.Code) {
+			all = false
+		}
+	}
+	if all {
+		return "all code"
+	}
+	return list(names, "and")
+}
+
+func list(words []string, conjunction string) string {
+	last := len(words) - 1
+	if last < 1 {
+		return strings.Join(words, "")
+	}
+	return strings.Join(words[:last], ", ") + " " + conjunction + " " + words[last]
+}
+
 func selectLangs(available []vibekill.Language, filter string) ([]vibekill.Language, error) {
 	if strings.TrimSpace(filter) == "" {
 		return available, nil

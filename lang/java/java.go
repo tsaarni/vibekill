@@ -24,8 +24,8 @@ type Language struct{ treesitter.SlashComments }
 // New returns a Java language adapter.
 func New() Language { return Language{} }
 
-// Name returns "java".
-func (Language) Name() string { return "java" }
+// Name returns "Java".
+func (Language) Name() string { return "Java" }
 
 // Aliases returns alternate CLI names for Java.
 func (Language) Aliases() []string { return nil }
@@ -48,7 +48,7 @@ func (Language) SkipDir(name string) bool {
 // Caps returns Java's language capabilities and conventions.
 func (Language) Caps() vibekill.Capabilities {
 	return vibekill.Capabilities{
-		HasPackageDoc:           false,
+		Provides:                []vibekill.Fact{vibekill.Code, vibekill.Interfaces, vibekill.EmptyCatches},
 		PackageScoped:           true,
 		DocRequiresNamePrefix:   false,
 		FileScopedUnexported:    true,
@@ -108,7 +108,6 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 
 	f := &vibekill.File{
 		Path:        filePath,
-		Lang:        "java",
 		PackageName: pkgShort,
 		ModulePath:  modPath,
 		Test:        isTestFile(filePath),

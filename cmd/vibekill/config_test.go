@@ -139,7 +139,7 @@ func TestSettingsForSomeFiles(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s := scope{dirs: []string{dir}, langs: allLangs(), cfg: cfg, root: dir}
+		s := scope{dirs: []string{dir}, langs: allLangs(), checks: cfg.checks(), cfg: cfg, root: dir}
 		_, err = s.run(nil)
 		if tt.want == "" && err != nil || tt.want != "" && (err == nil || !strings.Contains(err.Error(), tt.want)) {
 			t.Errorf("%s: got error %v, want %q", tt.filter, err, tt.want)

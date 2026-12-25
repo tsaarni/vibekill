@@ -10,6 +10,8 @@
 #   error   a finding fails the build
 #   hint    a finding is shown with -v or -diff, and does not fail the build
 #   off     the check does not run
+#
+# A check reads all programming languages if there is no note such as "only Go".
 
 # The text after the findings, for the coding agent that reads them. An empty
 # prompt prints nothing.
@@ -25,7 +27,7 @@ prompt: |
 
 checks:
   # Comments that are missing, wrong, too long or add nothing.
-  comment/missing-on-package: error
+  comment/missing-on-package: error  # only Go
   comment/missing-on-file: hint
   comment/missing:               # a function needs a comment if it reaches one of these:
     level: hint
@@ -49,12 +51,12 @@ checks:
   comment/divider: error
 
   # Patterns that make code harder to read.
-  pattern/getter: hint
+  pattern/getter: hint           # only Go
   pattern/pass-through: hint
   pattern/single-use-func: off   # a named helper usually reads better than its body inlined
-  pattern/one-impl-interface: hint
+  pattern/one-impl-interface: hint  # only Go, TypeScript and Java
   pattern/empty-type-methods: hint
-  pattern/literal-constructor: hint
+  pattern/literal-constructor: hint  # only Go
   pattern/util-package: hint
   pattern/param-clump:           # functions that take the same parameter types
     level: hint
@@ -71,9 +73,9 @@ checks:
   # Errors that are hidden, or reported badly.
   error/log-and-return: hint
   error/failed-to: hint
-  error/blank-err: hint
-  error/empty-catch: hint
-  error/recover: hint
+  error/blank-err: hint          # only Go
+  error/empty-catch: hint        # only TypeScript, Java and Python
+  error/recover: hint            # only Go
 
   # Silenced linters and skipped tests.
   bypass/nolint: hint

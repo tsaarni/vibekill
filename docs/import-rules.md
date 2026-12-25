@@ -30,7 +30,7 @@ To see one directory:
 
 ```text
 $ vibekill deps src/cart
-[typescript] src/cart
+[TypeScript] src/cart
 
 imports
   src/tools  1 file  format

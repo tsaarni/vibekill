@@ -189,7 +189,7 @@ func TestPrint(t *testing.T) {
 		"y/y.ts":              "import { x } from '../x/x';\nimport { useState } from 'react';\nexport const y = () => [x(), useState];\n",
 	})
 	check(t, printDeps(t, dir, typescript.New(), "."), []string{
-		"[typescript] 5 directories",
+		"[TypeScript] 5 directories",
 		"",
 		"level 2",
 		"  web/ui",
@@ -229,7 +229,7 @@ func TestPrintDir(t *testing.T) {
 		"data/state/b.test.ts": "import { x } from '../../database/x';\nx;\n",
 	})
 	check(t, printDeps(t, dir, typescript.New(), "data"), []string{
-		"[typescript] data",
+		"[TypeScript] data",
 		"",
 		"imports",
 		"  protocol  2 files  p",
@@ -265,7 +265,7 @@ func TestPrintJava(t *testing.T) {
 		"src/com/acme/ship/Ship.java":       "package com.acme.ship;\n\nimport com.acme.billing.Invoice.*;\n\npublic class Ship { Line line; }\n",
 	})
 	check(t, printDeps(t, dir, java.New(), "."), []string{
-		"[java] 3 directories",
+		"[Java] 3 directories",
 		"",
 		"level 1",
 		"  src/com/acme/order",
@@ -295,7 +295,7 @@ func TestPrintJavaSplitPackage(t *testing.T) {
 		"services/com/acme/admin/Admin.java":  "package com.acme.admin;\n\nimport com.acme.crypto.Generated;\n\npublic class Admin { Generated generated; }\n",
 	})
 	check(t, printDeps(t, dir, java.New(), "."), []string{
-		"[java] 5 directories",
+		"[Java] 5 directories",
 		"",
 		"level 1",
 		"  core/com/acme/token",

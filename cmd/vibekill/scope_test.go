@@ -6,16 +6,16 @@ import (
 
 func TestSelectLangsAliases(t *testing.T) {
 	for in, want := range map[string]string{
-		"go":         "go",
-		"golang":     "go",
-		"ts":         "typescript",
-		"tsx":        "typescript",
-		"js":         "typescript",
-		"javascript": "typescript",
-		"TypeScript": "typescript",
-		"java":       "java",
-		"py":         "python",
-		"Java":       "java",
+		"go":         "Go",
+		"golang":     "Go",
+		"ts":         "TypeScript",
+		"tsx":        "TypeScript",
+		"js":         "TypeScript",
+		"javascript": "TypeScript",
+		"TypeScript": "TypeScript",
+		"java":       "Java",
+		"py":         "Python",
+		"Java":       "Java",
 	} {
 		got, err := selectLangs(allLangs(), in)
 		if err != nil {
