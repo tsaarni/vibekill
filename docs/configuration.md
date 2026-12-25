@@ -1,13 +1,13 @@
 # Configuration
 
-`vibekill` reads `.vibekill.yaml` at the root of your repository. Write only what you want to change. Everything else keeps its default.
+The configuration is read from `.vibekill.yaml` at the root of the repository. Only the changes from the defaults are needed in the file.
 
-- `vibekill config` prints all defaults with comments.
-- `vibekill config -checks` lists the checks, their levels in your project and the languages that they read.
+- `vibekill config` prints the default configuration with comments.
+- `vibekill config -checks` lists the checks with their levels in the current project and the languages they support.
 
 ## Checks
 
-`checks` says how each check behaves:
+The level and the settings of each check are set under `checks`:
 
 ```yaml
 checks:
@@ -16,30 +16,30 @@ checks:
   comment/too-long: {level: hint, words: 40}  # both
 ```
 
-What you leave out keeps its value. Here, `size/too-big` keeps its level and its other limits.
+Values that are left out are not changed. In this example, the level and the other limits of `size/too-big` stay the same.
 
 ## Overrides
 
-Use `overrides` to change `checks` for some files or languages:
+The checks can be changed for some files or languages with `overrides`:
 
 ```yaml
 overrides:
-  - paths: [web]                          # in web, longer comments are fine
+  - paths: [web]                          # longer comments are allowed in web
     checks:
       comment/too-long: {words: 40}
-  - paths: [web/legacy, "**/testdata"]    # here, comments are not checked for length
+  - paths: [web/legacy, "**/testdata"]    # the length of comments is not checked
     checks: {comment/too-long: off}
-  - langs: [typescript]                   # in TypeScript, large code fails the build
+  - langs: [typescript]                   # large TypeScript code fails the build
     checks: {size/too-big: error}
 ```
 
-- `paths` and `skip-paths` select [files and directories](#paths).
+- Files and directories are selected with [`paths` and `skip-paths`](#paths).
 - `langs` can be `go`, `typescript`, `java`, `python` and `markdown`. `typescript` includes JavaScript.
-- An override needs at least one of `paths`, `skip-paths` and `langs`. With several, a file must match them all.
-- An override for `langs` cannot turn on or set up a check that reads none of them. [Checks](checks.md) shows what each check reads.
-- If several overrides change the same level or setting for a file, the last one wins. Above, `web/legacy` is in `web` too, but the second override turns the check off.
+- An override needs at least one of `paths`, `skip-paths` and `langs`. If more than one is given, a file must match all of them.
+- A check cannot be turned on or configured for a language that it does not support. The supported languages are listed in [Checks](checks.md).
+- If the same level or setting is changed by several overrides, the last one is used. In the example, `web/legacy` matches the first two overrides, and the check is turned off by the second one.
 
-An override can change the level of a check for single files, for example to turn it off in tests:
+The level of a check can be changed for single files. For example, a check can be turned off in tests:
 
 ```yaml
 overrides:
@@ -47,51 +47,51 @@ overrides:
     checks: {comment/too-many: off}
 ```
 
-It can change the settings only for whole directories, because a check looks at all files of a directory together. Four checks compare code across directories, so their settings are the same everywhere: `reuse/copied`, `pattern/param-clump`, `pattern/empty-args` and `dependency/rule`.
+Settings can only be changed for whole directories, because all files in a directory are checked together. Four checks compare code between directories, so their settings cannot be changed with overrides: `reuse/copied`, `pattern/param-clump`, `pattern/empty-args` and `dependency/rule`.
 
 ## Paths
 
-[Overrides](#overrides) and the [questions](decide.md) of `vibekill decide` select code in the same way:
+Paths are written in the same way in [overrides](#overrides) and in the [questions](decide.md) of `vibekill decide`:
 
 ```yaml
 paths: [web, "**/testdata"]
 skip-paths: [web/legacy, web/cart/data.ts]
 ```
 
-This selects `web` and all `testdata` directories, but not `web/legacy` or `web/cart/data.ts`. Without `paths`, everything is selected except `skip-paths`.
+Here, `web` and all `testdata` directories are selected, except `web/legacy` and `web/cart/data.ts`. If `paths` is left out, everything except `skip-paths` is selected.
 
 | Path | Selects |
 |---|---|
-| `web` | The directory `web` in the root of the repository, with everything in it |
+| `web` | The directory `web` in the root of the repository and everything in it |
 | `web/cart/data.ts` | One file |
 | `web/*/old` | `web/cart/old` and `web/shop/old`, but not `web/old` |
 | `"*.go"` | Go files directly in the root |
 | `"**/*.go"` | All Go files |
 | `"app/[id]"` | A directory with the name `[id]`. Only `*` and `**` are special. |
 
-- Put a path in quotes if it starts with `*` or has brackets. YAML needs them.
-- A path without `*` must exist. A misspelled path is an error.
+- In YAML, quotes are needed around a path that starts with `*` or contains brackets.
+- A path without `*` must exist. Otherwise an error is reported.
 
-[Import rules](import-rules.md#rule-syntax) use the same syntax, but without `**`.
+The same syntax is used in [import rules](import-rules.md#rule-syntax), but `**` is not supported there.
 
 ## Agent prompt
 
-The text after the findings is for the coding agent. Set `prompt` to change it, or make it empty to print nothing:
+The text printed after the findings is meant for the coding agent. It can be changed with `prompt`. If `prompt` is empty, nothing is printed:
 
 ```yaml
 prompt: |
-  Fix the errors before you continue.
+  Fix the errors before continuing.
 ```
 
 ## Configuration files
 
-Use `-config` to read another file instead of `.vibekill.yaml`. If you give several, each one changes what the files before it say:
+Another file can be used instead of `.vibekill.yaml` with `-config`. The flag can be repeated. Later files override the earlier ones:
 
 ```sh
 vibekill check -config base.yaml -config strict.yaml
 ```
 
-Use `-config -` to read the settings from standard input. This tries a setting on top of the project's own, without a new file:
+With `-config -`, the configuration is read from standard input. This is useful for trying a setting together with the project configuration, without creating a new file:
 
 ```sh
 vibekill check -config .vibekill.yaml -config - <<'EOF'
@@ -102,7 +102,7 @@ EOF
 
 ## Check selection
 
-Run only some checks with `-only`, or leave some out with `-skip`:
+Checks can be selected with `-only` and excluded with `-skip`:
 
 ```sh
 vibekill check -v -only reuse/copied,size/too-big
@@ -111,27 +111,27 @@ vibekill check -v -only reuse    # all checks of the group reuse
 
 ## Baseline
 
-A baseline hides the findings that the code has now, so that you see only new ones. Record it before you start to work:
+A baseline is used to hide existing findings, so that only new ones are shown. It is recorded before the work is started:
 
 ```sh
 vibekill check -mark
 ```
 
-After that, `vibekill check -diff` compares your code with the baseline and not with the last commit.
+After that, `vibekill check -diff` compares the code with the baseline instead of the last commit.
 
 ## False positives
 
-To hide a wrong hint, give its place, the name of the check and a reason:
+A wrong hint can be hidden with `vibekill dismiss`. The location, the name of the check and a reason are required:
 
 ```sh
 vibekill dismiss net/addr.go:6:reuse/similar-func -reason "parses a flow key, not an address"
 ```
 
-The hint is saved in `.vibekill-dismissed`. Commit this file, so that others can review the reasons.
+The hint is saved in `.vibekill-dismissed`. This file should be committed, so that the reasons can be reviewed by others.
 
-You can move the code within the file, and the hint stays hidden. If you rename the function or the file, the hint is shown again.
+The hint stays hidden if the code is moved within the file. It is shown again if the function or the file is renamed.
 
 - `vibekill dismiss -list` shows the hidden hints and their reasons.
-- `vibekill dismiss -prune` removes entries that match no hint any more.
+- `vibekill dismiss -prune` removes entries that are no longer needed.
 
 Errors cannot be dismissed.

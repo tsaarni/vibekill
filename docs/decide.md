@@ -1,17 +1,17 @@
 # Decision models
 
-A check can count the words of a comment, but it cannot tell whether the comment is useful. A model can. It can also tell whether a section of your documentation follows your writing rules.
+Some problems cannot be found by deterministic checks, because they depend on the meaning of the code. For example, the words in a comment can be counted, but a check does not know if the comment is useful. Questions like this can be answered by an AI model. Documentation can be checked in the same way, for example against a set of writing rules.
 
-`vibekill decide` sends a statement about a piece of code to a decision model, such as "The comment says nothing that the code does not." The model returns the probability that it is true, and `vibekill` prints a hint if the probability is high.
+With `vibekill decide`, a piece of code is sent to a decision model together with a statement, such as "The comment says nothing that the code does not." The model returns the probability that the statement is true. If the probability is high, a hint is printed.
 
-`vibekill check` never uses a model.
+Models are never used by `vibekill check`.
 
 > [!WARNING]
-> `vibekill decide` sends your code to Google. Read the [Gemini API terms](https://ai.google.dev/gemini-api/terms) to see how Google uses it.
+> The code is sent to Google when `vibekill decide` is used. The use of the data is described in the [Gemini API terms](https://ai.google.dev/gemini-api/terms).
 
 ## Quick start
 
-1. Create an API key for Gemini and set it:
+1. Create a Gemini API key and set it in the environment:
 
    ```sh
    export GEMINI_API_KEY=...
@@ -23,7 +23,7 @@ A check can count the words of a comment, but it cannot tell whether the comment
    curl -O https://raw.githubusercontent.com/tsaarni/vibekill/main/skill/questions/docs.yaml
    ```
 
-3. Choose a question, and see what it would cost. This sends nothing:
+3. Check the cost of a question. Nothing is sent with `-dry-run`:
 
    ```sh
    vibekill decide -config docs.yaml -only docs-unneeded-comment -dry-run
@@ -35,7 +35,7 @@ A check can count the words of a comment, but it cannot tell whether the comment
    vibekill decide -config docs.yaml -only docs-unneeded-comment
    ```
 
-The answers are hints:
+The answers are printed as hints:
 
 ```text
 client/client.go:23:1: hint: comment says nothing that the code does not: delete it (decide/docs-unneeded-comment)
@@ -47,11 +47,11 @@ input tokens: 700
 cost: under $0.0001 ($0.10 per 1M input tokens, paid tier)
 ```
 
-The hints are sorted by file. If you ask several questions, the code that matches the most of them comes first.
+The hints are sorted by file. If several questions are asked, the code with the most matches is listed first.
 
-If a question gives hints in a run over several directories, a table after the hints counts them [by directory](#ad-hoc-questions).
+If several directories are included, the number of hints [in each directory](#ad-hoc-questions) is shown in a table after the hints.
 
-To ask the questions of several files, repeat `-config`. To write questions on the command line, use `-config -`, which reads standard input:
+Questions can be read from several files by repeating `-config`. With `-config -`, they are read from standard input:
 
 ```sh
 vibekill decide -config - -dry-run <<'EOF'
@@ -63,15 +63,15 @@ questions:
 EOF
 ```
 
-These hints cannot be hidden with `vibekill dismiss`. If a question gives wrong hints, change its wording or its threshold.
+These hints cannot be hidden with `vibekill dismiss`. If the hints are wrong, the wording or the threshold of the question should be changed.
 
 ## Project configuration
 
-Copy a question to `.vibekill.yaml`. `vibekill decide` then asks it on every run, without `-config`.
+Questions can be stored in `.vibekill.yaml`. They are then asked on every run of `vibekill decide`, and `-config` is not needed.
 
-To ask only about the code you have changed, use `vibekill decide -diff`. For the changes of a branch, use `-diff=main`.
+With `vibekill decide -diff`, questions are only asked about changed code. The changes in a branch are selected with `-diff=main`.
 
-If you have several questions, choose some of them with `-only` or `-skip`:
+Questions can be selected with `-only` and excluded with `-skip`:
 
 ```sh
 vibekill decide -only docs-unneeded-comment
@@ -79,15 +79,15 @@ vibekill decide -only docs-unneeded-comment
 
 ## Ad-hoc questions
 
-Write a statement that is true when the code has the problem:
+A question can also be asked directly on the command line. The statement should be true when the code has the problem:
 
 ```sh
 vibekill decide -view function -statement "The function changes a value that its name says it only reads."
 ```
 
-The model gives each function a score from 0 to 1. A high score means that the statement is probably true. `vibekill` lists the functions with a score of at least 0.5, with the highest first.
+Each function is given a score from 0 to 1 by the model. A high score means that the statement is probably true. Functions with a score of at least 0.5 are listed, starting with the highest score.
 
-Then it counts them by directory. This shows where something happens in the project, and which directory differs from its neighbours:
+The number of matches in each directory is shown after the list. This helps to see where something is done in the project, and which directories are different from the others:
 
 ```text
 directory       matches  total
@@ -96,7 +96,7 @@ src/orders            6     52
 src/orders/pdf        5      9
 ```
 
-If the model misunderstands the statement, describe the code that should and should not match:
+If the statement is misunderstood by the model, a description of matching and non-matching code can be added:
 
 ```sh
 vibekill decide -view function -statement "The function talks to the network." \
@@ -104,7 +104,7 @@ vibekill decide -view function -statement "The function talks to the network." \
   -false-when "It only builds a URL or parses a response."
 ```
 
-At the end, it prints the question as YAML. If the question was useful, copy it to `.vibekill.yaml` and add a name, a message and a threshold.
+The question is printed as YAML at the end of the output. A useful question can be copied to `.vibekill.yaml`, where a name, a message and a threshold are added to it.
 
 ## Question format
 
@@ -119,19 +119,19 @@ questions:
 
 | Field | Meaning |
 |---|---|
-| `view` | The code to ask about. See [Views](#views). |
+| `view` | The type of code that the question is about. See [Views](#views). |
 | `statement` | A statement that is true when the code has the problem. |
 | `message` | The text of the hint. |
 | `threshold` | The lowest score that gives a hint. Optional, 0.8 by default. |
-| `true-when` | Tells the model what code with the problem looks like. Optional. |
-| `false-when` | Tells the model what code without the problem looks like. Optional. |
-| `exported` | `true` asks only about exported functions, `false` only about the others. Optional, for `comment` and `function`. |
-| `paths` | Asks only about code in these files and directories. Optional. |
-| `skip-paths` | Asks nothing about code in these files and directories, even if `paths` includes them. Optional. |
+| `true-when` | Description of code that has the problem. Optional. |
+| `false-when` | Description of code that does not have the problem. Optional. |
+| `exported` | With `true`, only exported functions are included. With `false`, only functions that are not exported are included. Optional, for `comment` and `function`. |
+| `paths` | Files and directories that are included. Optional. |
+| `skip-paths` | Files and directories that are excluded, even if they are included by `paths`. Optional. |
 
-`paths` and `skip-paths` are written [as in overrides](configuration.md#paths). For example, `skip-paths: [lang, "**/testdata"]` asks about all code except `lang` and the test data. Directories on the command line narrow this further. `-dry-run` shows how many places each question asks about.
+The syntax of `paths` and `skip-paths` is the same [as in overrides](configuration.md#paths). For example, with `skip-paths: [lang, "**/testdata"]`, all code except `lang` and the test data is included. The selection can be limited further by giving directories on the command line. The number of places that each question is asked about is shown with `-dry-run`.
 
-To choose a threshold, run `vibekill decide -v`, which lists the scores of all code. If the hints are right down to a score of 0.7 and mostly wrong below it, use 0.7. Choose it with the same questions that you normally ask together, because the other questions in a request can change a score a little.
+The scores of all code are listed with `vibekill decide -v`, which helps in choosing a threshold. If the hints are correct down to a score of 0.7 and mostly wrong below it, 0.7 is a good threshold. The scores can change slightly depending on the other questions in the same request, so the threshold should be chosen with the same set of questions that is normally used.
 
 ### Views
 
@@ -143,14 +143,14 @@ To choose a threshold, run `vibekill decide -v`, which lists the scores of all c
 | `test` | Test in a test file | The test |
 | `section` | Section of a Markdown file | The heading |
 
-- The model gets the whole function or test with the comment above it, and with its annotations or decorators. It does not get the name of the file.
-- For a method in TypeScript, Java or Python, `function` and `comment` also send the header of the class, with its annotations or decorators and base classes. In Python they add the attributes of the class, such as `permission_classes = [IsAdmin]`, but not those inside an `if`. The header of an outer class is not sent. With `-diff`, a change to the header alone does not send the methods.
-- In TypeScript and JavaScript, `function` also sends each statement outside a function that passes a function to a call. This includes the route and the middleware of a handler. A file that is wrapped in one call, such as `define([...], function () {...})`, is one piece. Templates such as ``styled.div`...` `` are skipped.
-- `function` skips other functions that are part of a value outside a function, such as `const api = { list: () => ... }`, a class field in TypeScript, or a Go variable.
-- `comment`, `function` and `file` skip test files. `comment` and `function` skip functions without a body, such as abstract methods.
-- `exported` selects only some of the functions of `comment` and `function`. It is an error with the other views.
+- The whole function or test is sent to the model, together with the comment above it and its annotations or decorators. The file name is not sent.
+- For methods in TypeScript, Java and Python, the class header is also sent with `function` and `comment`. It includes the annotations or decorators and the base classes. In Python, class attributes such as `permission_classes = [IsAdmin]` are included too, except those inside an `if`. The header of an outer class is not sent. With `-diff`, methods are not sent if only the class header was changed.
+- In TypeScript and JavaScript, `function` also includes statements outside functions where a function is passed to a call. The route and the middleware of a handler are sent with it. If the whole file is wrapped in one call, such as `define([...], function () {...})`, it is sent as one piece. Templates such as ``styled.div`...` `` are skipped.
+- Other functions that are part of a value outside a function are skipped by `function`. Examples are `const api = { list: () => ... }`, a class field in TypeScript, and a Go variable.
+- Test files are skipped by `comment`, `function` and `file`. Functions without a body, such as abstract methods, are skipped by `comment` and `function`.
+- `exported` can only be used with `comment` and `function`. An error is reported if it is used with other views.
 
-`test` selects these tests:
+The following tests are included in `test`:
 
 | Language | Tests |
 |---|---|
@@ -163,22 +163,22 @@ Comments inside functions and comments above types cannot be selected.
 
 #### Files
 
-Use `file` for what no single function shows, such as a table outside the functions, or a file that does too much:
+The `file` view is meant for problems that cannot be seen in a single function, such as a table outside the functions, or a file with too many responsibilities:
 
 ```sh
 vibekill decide -view file -statement "The file holds two or more unrelated topics."
 ```
 
-- If `function` can answer the question, use `function`. In a test, `file` missed 6 of the 23 files in which `function` found code that reads files, starts programs or uses the network.
-- To look for one thing, start with "At least one function, variable or constant in the file". In a test with three tables outside functions, this found two of them, and "The file contains" found none.
-- With `-diff`, one changed line sends the whole file.
-- If a request about a file is rejected, the run stops with an error that names the file. Leave that file out with `skip-paths`.
+- The `function` view should be used when it is enough for the question, because it is more accurate. In one test, `function` found code that reads files, starts programs or uses the network in 23 files. With `file`, 6 of them were missed.
+- When a single thing is searched for, the statement should start with "At least one function, variable or constant in the file". In a test with three tables outside functions, two were found with this wording, and none with "The file contains".
+- With `-diff`, the whole file is sent even if only one line was changed.
+- If a request is rejected, the run is stopped and the name of the file is shown in the error. The file can be excluded with `skip-paths`.
 
 #### Sections
 
-`section` reads `.md` and `.mdx` files. A section is a heading with the text up to the next heading, with its tables and code blocks. The model also gets the headings above it, because a title such as "Options" says little alone. In a test with six READMEs, it recognised 20 of 27 sections about installing with these headings, and 12 without.
+The `section` view is used for `.md` and `.mdx` files. A section consists of a heading and the text up to the next heading, including tables and code blocks. The parent headings are also sent to the model, because a title such as "Options" is not clear alone. In a test with six READMEs, 20 of 27 sections about installation were recognised with the parent headings, and 12 without them.
 
-This question finds sections of a user manual that name one product, where the manual should fit all of them:
+In this example, the user manual should describe all coding agents in general. The question finds sections where a specific agent is named:
 
 ```yaml
 questions:
@@ -189,16 +189,16 @@ questions:
     message: describe what is the same for all agents
 ```
 
-- Write "At least one sentence in the section ..." if one sentence is enough for a hint. Otherwise the model judges the section as a whole and misses it.
-- Set `paths`. Without it, every section in the repository is a request, also those of changelogs and old versions. `-dry-run` shows how many there are.
-- Directories with a name that starts with a dot are read too, such as `.github` and `.claude`, but not `vendor` and `node_modules`.
-- Text before the first heading is a section. A heading without text of its own is left out.
-- A file is left out if it starts with an HTML comment that says that it was generated.
-- In MDX, a heading right after a tag such as `<Note>`, without an empty line between them, does not start a section.
+- If one sentence is enough for a hint, the statement should start with "At least one sentence in the section". Otherwise the section is judged as a whole, and single sentences are missed.
+- `paths` should be set. Without it, a request is sent for every section in the repository, including changelogs and old versions. The number of requests is shown with `-dry-run`.
+- Directories that start with a dot, such as `.github` and `.claude`, are included. `vendor` and `node_modules` are skipped.
+- Text before the first heading is treated as a section. Headings without any text of their own are skipped.
+- Generated files are skipped if they start with an HTML comment that says they were generated.
+- In MDX, an empty line is needed between a tag such as `<Note>` and a heading. Otherwise the heading does not start a new section.
 
 ### Mapping to the Gemini API
 
-Each request has one piece of code and all questions about it. The questions have the type `noul`, for which the model returns a probability.
+Each request contains one piece of code and all questions about it. The type of the questions is `noul`, which means that a probability is returned.
 
 | vibekill | Gemini Decisions API |
 |---|---|
@@ -208,19 +208,19 @@ Each request has one piece of code and all questions about it. The questions hav
 | `false-when` | `criteria.false_description` |
 | Score | `noul` in the answer |
 
-The other fields are used only by `vibekill` and are not sent.
+The other fields are only used by `vibekill` and are not sent.
 
 ## Cost
 
-Each function, file, test or section is one request with all questions about it, also if the questions come from several `-config` files. Two questions about 100 functions are 100 requests. Views that send the same code share a request, such as `function` and `comment`.
+One request is sent for each function, file, test or section. It contains all questions about that code, even if they come from several `-config` files. For example, 100 requests are sent for two questions about 100 functions. If the same code is needed by several views, such as `function` and `comment`, the request is shared.
 
-Google counts the code once per request, so another question adds only its own text. To save money, ask the questions that you need in one run. Separate runs send the code again.
+The code is only counted once per request, so an extra question only adds the cost of its own text. It is cheaper to ask all questions in one run, because the code is sent again in every run.
 
-`-dry-run` estimates the cost, and `-dry-run -v` also prints the code that would be sent. After a run, the summary shows the tokens that Google counted. The free tier costs nothing.
+The cost is estimated with `-dry-run`. With `-dry-run -v`, the code that would be sent is printed too. After a run, the number of tokens counted by Google is shown in the summary. The free tier costs nothing.
 
 ## Exit codes
 
 - 0: the run succeeded, with or without hints.
 - 2: the key is missing or a request failed. No hints are printed.
 
-If the model refuses to answer about some code, none of the questions about it are answered. `vibekill` prints a warning and continues.
+If the model refuses to answer questions about a piece of code, a warning is printed and the run continues. None of the questions about that code are answered.
