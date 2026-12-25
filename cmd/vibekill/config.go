@@ -227,12 +227,12 @@ func (rs *importRules) UnmarshalYAML(n *yaml.Node) error {
 		}
 		for j := 0; j+1 < len(dirs.Content); j += 2 {
 			dir, list := dirs.Content[j], target(dirs.Content[j+1])
-			r := deps.Rule{Section: section.Value, Dir: dir.Value, At: span(list, "")}
+			r := deps.Rule{Section: paths.Clean(section.Value), Dir: paths.Clean(dir.Value), At: span(list, "")}
 			if list.Kind != yaml.SequenceNode || slices.ContainsFunc(list.Content, func(im *yaml.Node) bool { return target(im).Kind != yaml.ScalarNode }) {
 				return fmt.Errorf("line %d: %s needs a list of directories, such as [ui], or [] if it may import nothing", dir.Line, dir.Value)
 			}
 			for _, im := range list.Content {
-				r.Imports = append(r.Imports, target(im).Value)
+				r.Imports = append(r.Imports, paths.Clean(target(im).Value))
 			}
 			r.At.Start.Line = dir.Line
 			r.At.End.Line = max(r.At.End.Line, dir.Line)

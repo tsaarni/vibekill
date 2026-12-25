@@ -1,10 +1,11 @@
-// Package paths selects parts of a repository by the paths that a project writes
-// in its config file.
+// Package paths defines how a project writes paths in its config file, and
+// selects parts of the repository by them.
 package paths
 
 import (
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/bmatcuk/doublestar/v4"
@@ -33,17 +34,39 @@ func (f Filter) Selects(dir string) bool {
 }
 
 // Pattern is a directory with everything below it, such as web or **/testdata.
-// ** matches any number of directories.
+// It is written as Match describes.
 type Pattern string
 
-// UnmarshalYAML returns an error for a pattern that is not valid or not
-// relative.
+// UnmarshalYAML returns an error for a pattern that is not relative to the
+// repository root, and for ".", which could mean the root with or without its
+// subdirectories.
 func (p *Pattern) UnmarshalYAML(n *yaml.Node) error {
-	if n.Value == "" || path.IsAbs(n.Value) || !doublestar.ValidatePattern(n.Value) {
+	text := Clean(n.Value)
+	if text == "." {
+		return fmt.Errorf("line %d: path %q is not clear: leave out paths to select everything", n.Line, n.Value)
+	}
+	if slices.ContainsFunc(strings.Split(text, "/"), func(name string) bool { return name == "" || name == "." || name == ".." }) {
 		return fmt.Errorf("line %d: path %q is not a slash-separated pattern relative to the repository root", n.Line, n.Value)
 	}
-	*p = Pattern(n.Value)
+	*p = Pattern(text)
 	return nil
+}
+
+// Clean returns the short form of a path in the config file: web for web/ and
+// ./web.
+func Clean(p string) string {
+	return strings.TrimPrefix(strings.TrimSuffix(p, "/"), "./")
+}
+
+// literal escapes what doublestar treats as special and a path in the config
+// file does not, such as the brackets of a directory named [id].
+var literal = strings.NewReplacer(`\`, `\\`, `[`, `\[`, `]`, `\]`, `{`, `\{`, `}`, `\}`, `?`, `\?`)
+
+// Match reports whether name matches pattern as a whole. In pattern, * matches a
+// part of one name and ** any number of directories. All other characters match
+// only themselves.
+func Match(pattern, name string) bool {
+	return doublestar.MatchUnvalidated(literal.Replace(pattern), name)
 }
 
 func match(ps []Pattern, dir string) bool {
@@ -51,11 +74,8 @@ func match(ps []Pattern, dir string) bool {
 		return false
 	}
 	for d := dir; ; d = path.Dir(d) {
-		for _, p := range ps {
-			// Match fails only for a malformed pattern, which UnmarshalYAML rejects.
-			if ok, _ := doublestar.Match(string(p), d); ok {
-				return true
-			}
+		if slices.ContainsFunc(ps, func(p Pattern) bool { return Match(string(p), d) }) {
+			return true
 		}
 		if d == "." || d == "/" {
 			return false

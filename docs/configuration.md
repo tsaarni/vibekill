@@ -50,7 +50,9 @@ skip-paths: [web/legacy]
 - `paths` selects directories. Without it, everything is selected.
 - `skip-paths` leaves out directories, even if `paths` includes them.
 - A path is relative to the root of the repository. Its subdirectories are included.
-- `*` matches a part of one name, and `**` matches any number of directories. YAML needs quotes around a path that starts with `*`.
+- `*` matches a part of one name, and `**` matches any number of directories. All other characters are plain, as in `app/[id]`. YAML needs quotes around a path that starts with `*` or has brackets.
+
+[Import rules](import-rules.md#rule-syntax) are written in the same way, but without `**`, as each directory that matches has a rule of its own.
 
 ## Agent prompt
 

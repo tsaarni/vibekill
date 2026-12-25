@@ -12,7 +12,7 @@ settings:
         lang/internal/treesitter: [.]
         # Each check reads only the shared model, so it can be turned off alone.
         check/*: [.]
-        check/deps: [..., internal/git]
+        check/deps: [..., internal/git, internal/paths]
         # The questions are independent of the checks.
         decide: [., internal/paths]
         .: [internal/git]

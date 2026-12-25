@@ -52,6 +52,8 @@ func TestRuleImports(t *testing.T) {
 			[]string{"src/modules/a/service > src/database", "src/modules/a/service > src/modules/a/domain", "src/modules/a/service ! src/modules/b/domain", "src/modules/a/domain ! src/database"}},
 		{"wildcard and names", "apps *: log config\napps config: log\napps log:",
 			[]string{"apps/a > apps/log", "apps/config > apps/log", "apps/log ! apps/config", "apps/a ! apps/b"}},
+		{"name with brackets", "app [id]: ui\napp ui:\napp i:",
+			[]string{"app/[id] > app/ui", "app/[id] ! app/i", "app/i ! app/ui"}},
 		{"path from the root", "src web: ui\nsrc ui:\nsrc log:\nsrc/web app: ... ui /src/log\nsrc/web ui: ...",
 			[]string{"src/web/app > src/web/ui", "src/web/app > src/ui", "src/web/app > src/log", "src/web/ui ! src/log", "src/web/ui ! src/web/app"}},
 		{"section inside a rule", "src web: shared\nsrc shared:\nsrc/web app:",

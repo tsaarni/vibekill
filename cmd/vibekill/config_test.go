@@ -110,6 +110,8 @@ func TestOverrideErrors(t *testing.T) {
 		{"no paths or langs", "overrides:\n  - checks: {comment/missing: off}", "line 2: an override needs paths, skip-paths or langs"},
 		{"unknown lang", "overrides:\n  - langs: [cobol]", "line 2: unknown language"},
 		{"absolute path", "overrides:\n  - paths: [/src]", "not a slash-separated pattern"},
+		{"parent directory", "overrides:\n  - paths:\n      - web\n      - ../lib", `line 4: path "../lib" is not a slash-separated pattern`},
+		{"root", "overrides:\n  - paths: [./]", `line 2: path "./" is not clear: leave out paths to select everything`},
 		{"unknown field", "overrides:\n  - paths: [a]\n    chekcs: {comment/missing: off}", "line 3: field chekcs not found"},
 		{"unknown check", "overrides:\n  - paths: [a]\n    checks: {dock: off}", `line 3: unknown check "dock"`},
 		{"bad level", "overrides:\n  - paths: [a]\n    checks: {comment/missing: warn}", "line 3: check comment/missing: \"warn\" is not error, hint or off"},
@@ -173,9 +175,9 @@ func TestImportRules(t *testing.T) {
   dependency/rule:
     imports:
       src:
-        web: [cart, /tools]
+        web/: [./cart, /tools/]
         cart: []
-      src/web:
+      ./src/web:
         # A comment is not part of the rule.
         app:
           - ...

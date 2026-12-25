@@ -13,6 +13,7 @@ import (
 
 	"github.com/tsaarni/vibekill"
 	"github.com/tsaarni/vibekill/internal/git"
+	"github.com/tsaarni/vibekill/internal/paths"
 )
 
 // Rules holds the import rules of a project, one for each line of the config
@@ -85,8 +86,7 @@ func validPath(p string) bool {
 		return true
 	}
 	return !slices.ContainsFunc(strings.Split(p, "/"), func(name string) bool {
-		_, err := path.Match(name, "")
-		return err != nil || slices.Contains([]string{"", ".", "..", "...", "**"}, name)
+		return slices.Contains([]string{"", ".", "..", "...", "**"}, name)
 	})
 }
 
@@ -128,8 +128,7 @@ func (t tree) contains(dir []string) bool {
 		return false
 	}
 	for i, name := range t.names {
-		// Match fails only for a malformed pattern, which Validate rejects.
-		if ok, _ := path.Match(name, dir[i]); !ok {
+		if !paths.Match(name, dir[i]) {
 			return false
 		}
 	}
@@ -140,7 +139,7 @@ func (t tree) compare(u tree) int {
 	literals := func(t tree) int {
 		n := 0
 		for _, name := range t.names {
-			if !strings.ContainsAny(name, `*?[\`) {
+			if !strings.Contains(name, "*") {
 				n++
 			}
 		}
