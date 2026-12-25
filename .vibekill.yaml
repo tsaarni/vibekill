@@ -1,4 +1,4 @@
-settings:
+checks:
   comment/not-allowed:
     unexported: [func, field]
   # The architecture of vibekill: which directories may import which.

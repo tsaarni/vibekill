@@ -2,10 +2,16 @@
 # root, or a file given with -config; it overrides these defaults entry by
 # entry.
 #
-# Each check is one of:
+# Each check has a level:
 #   error   any finding fails
 #   hint    findings are shown with -diff or -v, never fail
 #   off     does not run
+#
+# A check with settings has them next to its level. To change only some of them,
+# leave out the rest:
+#   size/func: off
+#   size/func: {complexity: 20}
+#   size/func: {level: error, complexity: 20}
 #
 # With -diff after -mark, findings the code had at the mark are not shown.
 
@@ -25,11 +31,24 @@ checks:
   # Comments that are missing, wrong, too long or add nothing.
   comment/missing-on-package: error
   comment/missing-on-file: hint
-  comment/missing: hint
-  comment/not-allowed: error     # reports nothing until its settings list something
+  comment/missing:               # a function needs a comment above it if it has at least
+    level: hint
+    complexity: 20               #   this cyclomatic complexity,
+    lines: 80                    #   this many lines,
+    exported-lines: 8            #   or this many lines and is exported
+  comment/not-allowed:
+    level: error
+    unexported: []               # allow no comments on these if they are not exported: func, field
   comment/wrong-name: hint
-  comment/too-long: error
-  comment/too-many: hint
+  comment/too-long:              # comments inside function bodies
+    level: error
+    words: 25                    # long above this; reported when long ones recur
+  comment/too-many:              # comment lines inside functions
+    level: hint
+    func: 0.25                   # max per code line in a function,
+    free-lines: 2                #   but it may have this many regardless; 0 for both allows none
+    file: 0.10                   # max per code line in all functions of a file,
+    file-min-lines: 40           #   if they have this many code lines
   comment/repeats-code: error
   comment/divider: error
 
@@ -42,9 +61,17 @@ checks:
   pattern/empty-type-methods: hint
   pattern/literal-constructor: hint
   pattern/util-package: hint
-  pattern/param-clump: hint
-  pattern/empty-args: hint
-  pattern/long-condition: hint
+  pattern/param-clump:           # free functions sharing at least
+    level: hint
+    params: 4                    #   this many parameter types
+    funcs: 5                     #   among this many functions
+  pattern/empty-args:            # a call passes at least
+    level: hint
+    empty: 2                     #   this many nil, null or undefined arguments
+    args: 5                      #   among this many
+  pattern/long-condition:        # an if, loop or case condition, not a returned one
+    level: hint
+    terms: 4                     #   may join this many terms with && or ||
 
   # Errors that are hidden, or reported badly.
   error/log-and-return: hint
@@ -59,60 +86,22 @@ checks:
 
   # Repeated code, compared across the whole run.
   reuse/copied-func: hint
-  reuse/copied-block: hint
+  reuse/copied-block:            # a run that repeats in another function, names
+    level: hint
+    tokens: 60                   #   renamed or not, of at least this many tokens
+    lines: 5                     #   over this many lines
   reuse/similar-func: hint
   reuse/wrapper-bypass: hint
 
   # Dependencies between directories, from the imports of non-test files.
   # With -diff, only cycles that are new or grow.
   dependency/cycle: hint
-  dependency/rule: error         # imports that the import rules below do not allow
   dependency/unlisted-dir: hint  # directories that the import rules do not mention
-
-  # Size. With -diff, only files and types that grow in the change.
-  size/file: hint
-  size/type: hint
-  size/func: hint
-
-  # Exported API, compared with the code before the change. Only with -diff.
-  api/new: hint
-
-# Tuning, by check name.
-settings:
-  comment/missing:        # a function needs a comment above it if it has at least
-    complexity: 20        #   this cyclomatic complexity,
-    lines: 80             #   this many lines,
-    exported-lines: 8     #   or this many lines and is exported
-  comment/not-allowed:
-    unexported: []        # allow no comments on these if they are not exported: func, field
-  comment/too-long:       # comments inside function bodies
-    words: 25             # long above this; reported when long ones recur
-  comment/too-many:       # max comment lines per code line inside functions; func and free-lines 0 allow none
-    func: 0.25
-    file: 0.10
-    free-lines: 2         # a function may have this many regardless
-    file-min-lines: 40    # smaller files skip the file ratio
-  pattern/param-clump:    # free functions sharing at least
-    params: 4             #   this many parameter types
-    funcs: 5              #   among this many functions
-  pattern/empty-args:     # a call passes at least
-    empty: 2              #   this many nil, null or undefined arguments
-    args: 5               #   among this many
-  pattern/long-condition: # an if, loop or case condition, not a returned one
-    terms: 4              #   may join this many terms with && or ||
-  reuse/copied-block:     # a run that repeats in another function, names
-    tokens: 60            #   renamed or not, of at least this many tokens
-    lines: 5              #   over this many lines
-  size/file:
-    lines: 800
-  size/type:              # methods of a struct or class
-    methods: 40
-  size/func:              # cyclomatic complexity, not counting nested
-    complexity: 40        #   functions and counting a switch once
-
-  # Which directories may import which. A directory may import only what its line
-  # lists, and [] is nothing. Without import rules, dependency/rule and
-  # dependency/unlisted-dir do nothing.
+  dependency/rule: error         # imports that the import rules do not allow
+  #
+  # The import rules are the setting imports of dependency/rule. A directory may
+  # import only what its line lists, and [] is nothing. Without import rules,
+  # dependency/rule and dependency/unlisted-dir do nothing.
   #
   # dependency/rule:
   #   imports:
@@ -129,8 +118,22 @@ settings:
   #   .          the files directly in the section, without its subdirectories;
   #              /. is the files directly in the repository root
 
-# Other checks and settings for some files or languages, applied over
-# the top level in order:
+  # Size. With -diff, only files and types that grow in the change.
+  size/file:
+    level: hint
+    lines: 800
+  size/type:                     # methods of a struct or class
+    level: hint
+    methods: 40
+  size/func:                     # cyclomatic complexity, not counting nested
+    level: hint
+    complexity: 40               #   functions and counting a switch once
+
+  # Exported API, compared with the code before the change. Only with -diff.
+  api/new: hint
+
+# The same for some files or languages. An override changes the checks above, and
+# later overrides change earlier ones:
 #
 # overrides:
 #   - paths: ["**/testdata", examples]   # files or directories, relative to the repository root
@@ -138,7 +141,6 @@ settings:
 #     langs: [go]                        # an override needs one of paths, skip-paths and langs
 #     checks:
 #       comment/missing: off
-#     settings:
 #       comment/too-long: {words: 40}
 
 # Questions that vibekill decide asks a decision model. The checks do not use

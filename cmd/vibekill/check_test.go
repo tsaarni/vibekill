@@ -18,7 +18,7 @@ func TestSelf(t *testing.T) {
 	}
 	var errChecks []vibekill.Check
 	for _, c := range allChecks(cfg) {
-		if cfg.Checks[c.Name] == "error" {
+		if cfg.Checks.levels[c.Name] == "error" {
 			errChecks = append(errChecks, c)
 		}
 	}

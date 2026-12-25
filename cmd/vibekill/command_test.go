@@ -14,7 +14,7 @@ import (
 func TestCommands(t *testing.T) {
 	dir := t.TempDir()
 	for name, text := range map[string]string{
-		".vibekill.yaml": "settings:\n  dependency/rule:\n    imports:\n      .:\n        web: [log]\n        log: []\n",
+		".vibekill.yaml": "checks:\n  dependency/rule:\n    imports:\n      .:\n        web: [log]\n        log: []\n",
 		"r.yaml":         "questions:\n  decide/r:\n    view: function\n    statement: S\n    message: M\n",
 		"bad.yaml":       "questions:\n  decide/b:\n    view: function\n    statement: S\n",
 		"web/web.ts":     "import { log } from '../log/log';\nexport const web = log;\n",

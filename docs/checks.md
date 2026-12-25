@@ -46,7 +46,7 @@ With `-diff`, a finding is shown only if one of its lines was changed.
 **`comment/not-allowed`**: list what may have no comment if it is not exported:
 
 ```yaml
-settings:
+checks:
   comment/not-allowed:
     unexported: [func, field]
 ```
@@ -64,9 +64,7 @@ settings:
 
 ```yaml
 checks:
-  comment/too-many: error
-settings:
-  comment/too-many: {func: 0, free-lines: 0}
+  comment/too-many: {level: error, func: 0, free-lines: 0}
 ```
 
 Directives and docstrings are still allowed. Test files are checked too, unless an [override](configuration.md#overrides) leaves them out.

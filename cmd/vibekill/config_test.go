@@ -78,7 +78,22 @@ overrides:
 		{"settings", `
 overrides:
   - paths: [net]
-    settings: {comment/too-long: {words: 40}}`, []string{"error/empty-catch:hint"}},
+    checks: {comment/too-long: {words: 40}}`, []string{"error/empty-catch:hint"}},
+		{"setting keeps the level", `
+checks: {comment/too-long: hint}
+overrides:
+  - paths: [net]
+    checks: {comment/too-long: {words: 24}}`, []string{"comment/too-long:hint", "error/empty-catch:hint"}},
+		{"level keeps the setting", `
+checks: {comment/too-long: {words: 40}}
+overrides:
+  - paths: [net]
+    checks: {comment/too-long: error}`, []string{"error/empty-catch:hint"}},
+		{"level and setting", `
+checks: {comment/too-long: {level: off, words: 40}}
+overrides:
+  - paths: [net]
+    checks: {comment/too-long: {level: hint, words: 20}}`, []string{"comment/too-long:hint", "error/empty-catch:hint"}},
 	}
 	dir, err := filepath.Abs("testdata/example")
 	if err != nil {
@@ -90,11 +105,7 @@ overrides:
 			if err != nil {
 				t.Fatal(err)
 			}
-			checks, err := cfg.checks()
-			if err != nil {
-				t.Fatal(err)
-			}
-			s := scope{dirs: []string{dir}, langs: allLangs(), checks: checks, cfg: cfg, root: dir}
+			s := scope{dirs: []string{dir}, langs: allLangs(), checks: cfg.checks(), cfg: cfg, root: dir}
 			r, err := s.run(nil)
 			if err != nil {
 				t.Fatal(err)
@@ -122,9 +133,9 @@ func TestSettingsForSomeFiles(t *testing.T) {
 	}
 	for _, tt := range []struct{ filter, want string }{
 		{"skip-paths: [web]", ""},
-		{"skip-paths: [net/addr.go]", "vibekill.yaml: line 3: settings cannot differ between the files of one directory, and this override selects only some files of net: "},
+		{"skip-paths: [net/addr.go]", "vibekill.yaml: line 3: the settings of a check cannot differ between the files of one directory, and this override selects only some files of net: "},
 	} {
-		cfg, err := loadYAML(t, "overrides:\n  - "+tt.filter+"\n    settings: {size/file: {lines: 9}}")
+		cfg, err := loadYAML(t, "overrides:\n  - "+tt.filter+"\n    checks: {size/file: {lines: 9}}")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -150,18 +161,22 @@ func TestOverrideErrors(t *testing.T) {
 		{"unknown field", "overrides:\n  - paths: [a]\n    chekcs: {comment/missing: off}", "line 3: field chekcs not found"},
 		{"unknown check", "overrides:\n  - paths: [a]\n    checks: {dock: off}", `line 3: unknown check "dock"`},
 		{"bad level", "overrides:\n  - paths: [a]\n    checks: {comment/missing: warn}", "line 3: check comment/missing: \"warn\" is not error, hint or off"},
-		{"repo setting", "overrides:\n  - paths: [a]\n    settings: {reuse/copied-block: {lines: 9}}", "line 3: reuse/copied-block compares files across directories"},
-		{"bad value", "settings:\n  comment/not-allowed:\n    unexported: [fnc]", "line 3: \"fnc\" is not one of [func field]"},
-		{"import rule without list", "settings:\n  dependency/rule:\n    imports:\n      src:\n        web:", "line 5: web needs a list of directories, such as [ui], or []"},
-		{"imports without section", "settings:\n  dependency/rule:\n    imports:\n      src/web: [ui]", "line 4: section src/web needs a line for each directory in it, such as web: [ui]"},
-		{"import rule with a bad path", "settings:\n  dependency/rule:\n    imports:\n      src:\n        web: [../ui]", "line 5: \"../ui\" is not a path"},
+		{"bad level with settings", "checks:\n  size/func:\n    level: warn", "line 2: check size/func: \"warn\" is not error, hint or off"},
+		{"unknown setting", "checks:\n  size/func:\n    level: hint\n    lines: 9", "line 4: size/func has no setting \"lines\", only level, complexity"},
+		{"setting of a check without any", "checks: {pattern/getter: {lines: 9}}", "line 1: pattern/getter has no setting \"lines\", only level"},
+		{"setting with a bad value", "checks:\n  size/func: {complexity: many}", "line 2: cannot unmarshal !!str `many` into int"},
+		{"same check twice", "checks:\n  size/func: off\n  size/func: hint", "line 3: mapping key \"size/func\" already defined at line 2"},
+		{"old settings", "settings:\n  size/func: {complexity: 9}", "line 2: settings is no longer used: write the settings of a check under checks"},
+		{"old settings in an override", "overrides:\n  - langs: [go]\n    settings: {size/func: {complexity: 9}}", "line 3: settings is no longer used"},
+		{"repo setting", "overrides:\n  - paths: [a]\n    checks: {reuse/copied-block: {lines: 9}}", "line 3: reuse/copied-block compares files across directories"},
+		{"bad value", "checks:\n  comment/not-allowed:\n    unexported: [fnc]", "line 3: \"fnc\" is not one of [func field]"},
+		{"import rule without list", "checks:\n  dependency/rule:\n    imports:\n      src:\n        web:", "line 5: web needs a list of directories, such as [ui], or []"},
+		{"imports without section", "checks:\n  dependency/rule:\n    imports:\n      src/web: [ui]", "line 4: section src/web needs a line for each directory in it, such as web: [ui]"},
+		{"import rule with a bad path", "checks:\n  dependency/rule:\n    imports:\n      src:\n        web: [../ui]", "line 5: \"../ui\" is not a path"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cfg, err := loadYAML(t, tt.yaml)
-			if err == nil {
-				_, err = cfg.checks()
-			}
+			_, err := loadYAML(t, tt.yaml)
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("got error %v, want %q", err, tt.want)
 			}
@@ -177,11 +192,7 @@ func TestSkipOverrides(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.disable([]string{"error/empty-catch"})
-	checks, err := cfg.checks()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if slices.ContainsFunc(checks, func(c vibekill.Check) bool { return c.Name == "error/empty-catch" }) {
+	if slices.ContainsFunc(cfg.checks(), func(c vibekill.Check) bool { return c.Name == "error/empty-catch" }) {
 		t.Error("error/empty-catch runs after -skip")
 	}
 }
@@ -201,7 +212,7 @@ func TestLoadFromRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := cfg.at(golang.New(), "svc/api/a.go").Checks["comment/missing"]; got != "off" {
+	if got := cfg.at(golang.New(), "svc/api/a.go").Checks.levels["comment/missing"]; got != "off" {
 		t.Errorf("comment/missing in svc/api = %q, want off from the override", got)
 	}
 }
@@ -209,7 +220,7 @@ func TestLoadFromRoot(t *testing.T) {
 // TestImportRules checks that the import rules keep their order, and get their
 // first and last line in the config file.
 func TestImportRules(t *testing.T) {
-	cfg, err := loadYAML(t, `settings:
+	cfg, err := loadYAML(t, `checks:
   dependency/rule:
     imports:
       src:
@@ -225,14 +236,14 @@ func TestImportRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got []string
-	for _, r := range cfg.Settings.Deps.Imports {
+	for _, r := range cfg.Checks.Deps.Imports {
 		got = append(got, fmt.Sprint(r.Section, " ", r.Dir, " ", r.Imports, " ", r.At.Start.Line, "-", r.At.End.Line))
 	}
 	want := []string{"src web [cart /tools] 5-5", "src cart [] 6-6", "src/web app [... ui] 9-11"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}
-	if name := cfg.Settings.Deps.Imports[0].At.Start.File; !strings.HasSuffix(name, "vibekill.yaml") {
+	if name := cfg.Checks.Deps.Imports[0].At.Start.File; !strings.HasSuffix(name, "vibekill.yaml") {
 		t.Errorf("got file %q, want the config file", name)
 	}
 }
@@ -334,7 +345,9 @@ func TestLoadDefaultConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := enabled(allChecks(cfg), cfg.Checks); err != nil {
-		t.Fatalf("default.yaml does not match registered checks: %v", err)
+	for _, c := range allChecks(cfg) {
+		if cfg.Checks.levels[c.Name] == "" {
+			t.Errorf("default.yaml has no level for %s", c.Name)
+		}
 	}
 }

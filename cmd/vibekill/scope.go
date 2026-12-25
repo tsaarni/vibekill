@@ -41,9 +41,7 @@ func newScope(configs files, langs string, sel selection, dirs []string) (scope,
 	if s.cfg, err = load(configs, s.root); err != nil {
 		return s, err
 	}
-	if s.checks, err = s.cfg.checks(); err != nil {
-		return s, err
-	}
+	s.checks = s.cfg.checks()
 	var on []string
 	for _, c := range s.checks {
 		on = append(on, c.Name)
@@ -64,10 +62,10 @@ type levels func(check, file string) string
 func (s scope) level(check, file string) string {
 	for _, l := range s.langs {
 		if l.MatchFile(file) {
-			return s.cfg.at(l, inRepo(file, s.root)).Checks[check]
+			return s.cfg.at(l, inRepo(file, s.root)).Checks.levels[check]
 		}
 	}
-	return s.cfg.Checks[check]
+	return s.cfg.Checks.levels[check]
 }
 
 func (s scope) run(changed *vibekill.Changed) (*vibekill.Result, error) {

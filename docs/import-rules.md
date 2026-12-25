@@ -47,7 +47,7 @@ external libraries
 In `.vibekill.yaml`, list what each directory may import. Describe the structure you want, even if the code does not follow it yet:
 
 ```yaml
-settings:
+checks:
   dependency/rule:
     imports:
       src:

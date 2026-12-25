@@ -17,16 +17,13 @@ func TestReadmeExample(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checks, err := enabled(allChecks(cfg), cfg.Checks)
-	if err != nil {
-		t.Fatal(err)
-	}
+	checks := cfg.checks()
 	r, err := vibekill.Run([]string{dir}, allLangs(), checks, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	report(&out, r, checks, func(check, _ string) string { return cfg.Checks[check] }, true, "", nil, cfg.Prompt)
+	report(&out, r, checks, func(check, _ string) string { return cfg.Checks.levels[check] }, true, "", nil, cfg.Prompt)
 	got := strings.ReplaceAll(out.String(), dir+"/", "")
 
 	const readme = "../../README.md"

@@ -51,12 +51,11 @@ vibekill dismiss net/addr.go:6:reuse/similar-func -reason "parses a flow key, no
 
 The reason is saved in `.vibekill-dismissed`. Commit this file with your code.
 
-To change the level or the limit of a check, create `.vibekill.yaml` at the root of your repository. Write only what you want to change:
+To change the level or the settings of a check, create `.vibekill.yaml` at the root of your repository. Write only what you want to change:
 
 ```yaml
 checks:
   comment/missing: error    # error, hint or off
-settings:
   size/file: {lines: 1000}
 ```
 
@@ -69,7 +68,7 @@ settings:
 | `vibekill deps` | Shows which directories import which. |
 | `vibekill explain` | Shows which imports your rules allow. |
 | `vibekill decide` | Asks a decision model questions about the code. |
-| `vibekill config` | Prints the default settings. |
+| `vibekill config` | Prints the default configuration. |
 
 Run `vibekill <command> -h` to see the flags of a command.
 

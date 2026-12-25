@@ -35,11 +35,11 @@ import (
 var defaultConfig []byte
 
 type config struct {
-	Checks    map[string]string `yaml:"checks"`
-	Settings  settings          `yaml:"settings"`
-	Prompt    string            `yaml:"prompt"`
-	Overrides []override        `yaml:"overrides"`
-	Questions yaml.Node         `yaml:"questions"`
+	Checks    checkConfig `yaml:"checks"`
+	Settings  yaml.Node   `yaml:"settings"`
+	Prompt    string      `yaml:"prompt"`
+	Overrides []override  `yaml:"overrides"`
+	Questions yaml.Node   `yaml:"questions"`
 
 	overlays []overlayFile
 	root     string
@@ -53,97 +53,56 @@ type overlayFile struct {
 	data []byte
 }
 
-// settings holds the check settings of each package, side by side in YAML.
-type settings struct {
-	Comments comments.Config `yaml:",inline"`
-	Deps     depsConfig      `yaml:"dependency/rule"`
-	Patterns patterns.Config `yaml:",inline"`
-	Reuse    reuse.Config    `yaml:",inline"`
-	Size     size.Config     `yaml:",inline"`
-}
-
-// depsConfig holds the settings of dependency/rule, which dependency/unlisted-dir uses too.
-type depsConfig struct {
-	Imports importRules `yaml:"imports"`
-}
-
-// override is one more overlay of checks and settings over the top level, for
-// the files that the filter selects and the languages in Langs. Without
-// settings, settingsLine is 0.
+// override changes checks for the files that the filter selects and the languages
+// in Langs.
 type override struct {
 	paths.Filter
-	Langs        []string
-	body         []byte
-	file         string
-	settingsLine int
-}
-
-// overlay is the part of a config that an override changes.
-type overlay struct {
-	Checks   *map[string]string `yaml:"checks"`
-	Settings *settings          `yaml:"settings"`
+	Langs  []string
+	checks yaml.Node
+	tuned  []tuning
+	file   string
 }
 
 // overrideFields are the fields of an override in the config file.
 type overrideFields struct {
 	paths.Filter `yaml:",inline"`
-	Langs        []string          `yaml:"langs"`
-	Checks       map[string]string `yaml:"checks"`
-	Settings     settings          `yaml:"settings"`
+	Langs        yaml.Node `yaml:"langs"`
+	Checks       yaml.Node `yaml:"checks"`
+	Settings     yaml.Node `yaml:"settings"`
 }
 
 func (o *override) UnmarshalYAML(unmarshal func(any) error) error {
-	var typed overrideFields
-	if err := unmarshal(&typed); err != nil {
+	var fields overrideFields
+	if err := unmarshal(&fields); err != nil {
 		return err
 	}
-	var raw struct {
-		Langs, Checks, Settings yaml.Node
-		Rest                    map[string]yaml.Node `yaml:",inline"`
-	}
-	if err := unmarshal(&raw); err != nil {
+	if err := noSettings(fields.Settings); err != nil {
 		return err
 	}
-	if typed.IsZero() && len(typed.Langs) == 0 {
-		return fmt.Errorf("line %d: an override needs paths, skip-paths or langs; settings for all files go at the top level", max(raw.Checks.Line, raw.Settings.Line))
+	var names []string
+	if err := fields.Langs.Decode(&names); err != nil {
+		return err
 	}
-	langs, err := selectLangs(allLangs(), strings.Join(typed.Langs, ","))
+	if fields.IsZero() && len(names) == 0 {
+		return fmt.Errorf("line %d: an override needs paths, skip-paths or langs; checks for all files go at the top level", fields.Checks.Line)
+	}
+	langs, err := selectLangs(allLangs(), strings.Join(names, ","))
 	if err != nil {
-		return fmt.Errorf("line %d: %w", raw.Langs.Line, err)
+		return fmt.Errorf("line %d: %w", fields.Langs.Line, err)
 	}
-	if err := checkOverlay(&raw.Checks, &raw.Settings); err != nil {
-		return err
-	}
-	o.Filter = typed.Filter
 	for _, l := range langs {
 		o.Langs = append(o.Langs, l.Name())
 	}
-	body := map[string]*yaml.Node{}
-	if raw.Checks.Kind != 0 {
-		body["checks"] = &raw.Checks
+	var checks checkConfig
+	if err := fields.Checks.Decode(&checks); err != nil {
+		return err
 	}
-	if raw.Settings.Kind != 0 {
-		body["settings"] = &raw.Settings
-		o.settingsLine = raw.Settings.Line
-	}
-	o.body, err = yaml.Marshal(body)
-	return err
-}
-
-func checkOverlay(checks, settings *yaml.Node) error {
-	all := allChecks(&config{})
-	for i := 0; i+1 < len(checks.Content); i += 2 {
-		k, v := checks.Content[i], checks.Content[i+1]
-		if _, err := enabled(all, map[string]string{k.Value: v.Value}); err != nil {
-			return fmt.Errorf("line %d: %w", k.Line, err)
+	for _, c := range allChecks(&config{}) {
+		if i := slices.IndexFunc(checks.tuned, func(t tuning) bool { return t.check == c.Name }); i >= 0 && c.Repo {
+			return fmt.Errorf("line %d: %s compares files across directories, so its settings go at the top level", checks.tuned[i].line, c.Name)
 		}
 	}
-	for i := 0; i < len(settings.Content); i += 2 {
-		k := settings.Content[i]
-		if slices.ContainsFunc(all, func(c vibekill.Check) bool { return c.Name == k.Value && c.Repo }) {
-			return fmt.Errorf("line %d: %s compares files across directories, so its settings go at the top level", k.Line, k.Value)
-		}
-	}
+	o.Filter, o.checks, o.tuned = fields.Filter, fields.Checks, checks.tuned
 	return nil
 }
 
@@ -184,7 +143,11 @@ func load(paths []string, root string) (*config, error) {
 		}
 	}
 	for _, o := range cfg.overlays {
-		if err := decodeOverlay(cfg, o.data); err != nil {
+		err := decodeOverlay(cfg, o.data)
+		if err == nil {
+			err = noSettings(cfg.Settings)
+		}
+		if err != nil {
 			return nil, fmt.Errorf("%s: %w", o.name, err)
 		}
 		for i := range cfg.Overrides {
@@ -196,7 +159,7 @@ func load(paths []string, root string) (*config, error) {
 				return nil, fmt.Errorf("%s: %w", over.file, err)
 			}
 		}
-		rules := cfg.Settings.Deps.Imports
+		rules := cfg.Checks.Deps.Imports
 		for i := range rules {
 			// The rules of an earlier file have its name already.
 			if at := &rules[i].At; at.Start.File == "" {
@@ -301,7 +264,7 @@ func fromWorkDir(name string) string {
 
 func (c *config) disable(names []string) {
 	for _, name := range names {
-		c.Checks[name] = "off"
+		c.Checks.levels[name] = "off"
 	}
 	c.disabled = append(c.disabled, names...)
 	clear(c.cache)
@@ -330,28 +293,23 @@ func (c *config) with(idx []int) *config {
 		_ = decodeOverlay(r, o.data)
 	}
 	for _, i := range idx {
-		_ = decodeOverlay(&overlay{&r.Checks, &r.Settings}, c.Overrides[i].body)
+		_ = c.Overrides[i].checks.Decode(&r.Checks)
 	}
 	for _, name := range c.disabled {
-		r.Checks[name] = "off"
+		r.Checks.levels[name] = "off"
 	}
 	c.cache[k] = r
 	return r
 }
 
-func (c *config) checks() ([]vibekill.Check, error) {
-	all := allChecks(c)
-	on, err := enabled(all, c.Checks)
-	if err != nil {
-		return nil, err
-	}
+func (c *config) checks() []vibekill.Check {
+	on := c.Checks.enabled(allChecks(c))
 	for i := range c.Overrides {
-		more, _ := enabled(all, c.with([]int{i}).Checks)
-		on = append(on, more...)
+		on = append(on, c.with([]int{i}).Checks.enabled(allChecks(c))...)
 	}
-	return slices.DeleteFunc(all, func(ch vibekill.Check) bool {
+	return slices.DeleteFunc(allChecks(c), func(ch vibekill.Check) bool {
 		return !slices.ContainsFunc(on, func(e vibekill.Check) bool { return e.Name == ch.Name })
-	}), nil
+	})
 }
 
 func (c *config) dirChecks(lang vibekill.Language, files []string) ([]vibekill.Check, error) {
@@ -363,9 +321,9 @@ func (c *config) dirChecks(lang vibekill.Language, files []string) ([]vibekill.C
 				n++
 			}
 		}
-		if n > 0 && n < len(files) && o.settingsLine > 0 {
-			return nil, fmt.Errorf("%s: line %d: settings cannot differ between the files of one directory, and this override selects only some files of %s: name the directory, or change only checks",
-				o.file, o.settingsLine, path.Dir(files[0]))
+		if n > 0 && n < len(files) && len(o.tuned) > 0 {
+			return nil, fmt.Errorf("%s: line %d: the settings of a check cannot differ between the files of one directory, and this override selects only some files of %s: name the directory, or change only the level",
+				o.file, o.tuned[0].line, path.Dir(files[0]))
 		}
 		if n > 0 {
 			idx = append(idx, i)
@@ -373,39 +331,19 @@ func (c *config) dirChecks(lang vibekill.Language, files []string) ([]vibekill.C
 	}
 	on := map[string]bool{}
 	for _, f := range files {
-		for name, level := range c.at(lang, f).Checks {
+		for name, level := range c.at(lang, f).Checks.levels {
 			on[name] = on[name] || level != "off"
 		}
 	}
 	return slices.DeleteFunc(allChecks(c.with(idx)), func(ch vibekill.Check) bool { return !on[ch.Name] }), nil
 }
 
-func enabled(checks []vibekill.Check, limits map[string]string) ([]vibekill.Check, error) {
-	known := map[string]bool{}
-	var out []vibekill.Check
-	for _, c := range checks {
-		known[c.Name] = true
-		if limits[c.Name] != "off" {
-			out = append(out, c)
-		}
-	}
-	for name, limit := range limits {
-		if !known[name] {
-			return nil, fmt.Errorf("unknown check %q", name)
-		}
-		if limit != "error" && limit != "hint" && limit != "off" {
-			return nil, fmt.Errorf("check %s: %q is not error, hint or off", name, limit)
-		}
-	}
-	return out, nil
-}
-
 func allChecks(cfg *config) []vibekill.Check {
-	return slices.Concat(comments.Checks(cfg.Settings.Comments), patterns.Checks(cfg.Settings.Patterns), reuse.Checks(cfg.Settings.Reuse), api.Checks(), deps.Checks(deps.Rules(cfg.Settings.Deps.Imports), cfg.root), size.Checks(cfg.Settings.Size))
+	return slices.Concat(comments.Checks(cfg.Checks.Comments), patterns.Checks(cfg.Checks.Patterns), reuse.Checks(cfg.Checks.Reuse), api.Checks(), deps.Checks(deps.Rules(cfg.Checks.Deps.Imports), cfg.root), size.Checks(cfg.Checks.Size))
 }
 
 func runConfig(fs *flag.FlagSet, args []string) (bool, error) {
-	list := fs.Bool("checks", false, "list the checks with their settings in this repository and descriptions instead")
+	list := fs.Bool("checks", false, "list the checks with their levels in this repository and descriptions instead")
 	configs := configFlag(fs)
 	rest, err := parse(fs, args)
 	if err != nil {
@@ -426,7 +364,7 @@ func runConfig(fs *flag.FlagSet, args []string) (bool, error) {
 		return false, err
 	}
 	for _, c := range allChecks(cfg) {
-		fmt.Printf("%-28s %-6s %s\n", c.Name, cfg.Checks[c.Name], c.Doc)
+		fmt.Printf("%-28s %-6s %s\n", c.Name, cfg.Checks.levels[c.Name], c.Doc)
 	}
 	return true, nil
 }

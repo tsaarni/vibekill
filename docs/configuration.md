@@ -5,40 +5,42 @@
 - `vibekill config` prints all defaults with comments.
 - `vibekill config -checks` lists the checks and their levels in your project.
 
-## Check levels and limits
+## Checks
+
+`checks` says how each check behaves:
 
 ```yaml
 checks:
-  comment/missing: error
-  pattern/getter: off
-settings:
-  size/file: {lines: 1000}
+  pattern/getter: off                         # only the level: error, hint or off
+  size/file: {lines: 1000}                    # only a setting
+  size/func: {level: error, complexity: 20}   # both
 ```
 
-- `checks` sets the level of a check: `error`, `hint` or `off`.
-- `settings` sets the limits of a check.
+What you leave out keeps its value. Here, `size/file` keeps its level.
 
 ## Overrides
 
-Use `overrides` to treat some directories or languages differently:
+Use `overrides` to change `checks` for some files or languages:
 
 ```yaml
 overrides:
-  - paths: ["**/testdata", examples]
-    checks: {comment/missing: off}
-  - langs: [typescript]
-    settings:
+  - paths: [web]
+    checks:
       comment/too-long: {words: 40}
+  - paths: [web/legacy, "**/testdata"]
+    checks: {comment/too-long: off, comment/missing: off}
+  - langs: [typescript]
+    checks: {size/func: error}
 ```
 
 - `paths` and `skip-paths` select [files and directories](#paths).
 - `langs` can be `go`, `typescript`, `java` and `python`. `typescript` includes JavaScript.
 - A file must match all of `paths`, `skip-paths` and `langs` that the override has. It needs at least one of them.
-- If several overrides change the same entry for a file, the last one is used.
+- If several overrides change the same level or setting for a file, the last one is used.
 
 These checks compare files across directories, so an override cannot change their settings: `reuse/copied-block`, `pattern/param-clump`, `pattern/empty-args` and `dependency/rule`.
 
-Settings apply to whole directories, because a check compares the files of a directory. An override with `settings` cannot select only some files of a directory. One with only `checks` can, for example to turn a check off in the tests:
+Settings apply to whole directories, because a check compares the files of a directory. An override that changes only levels can also select some files of a directory, for example to turn a check off in the tests:
 
 ```yaml
 overrides:

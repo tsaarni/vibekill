@@ -68,7 +68,7 @@ func runExplain(fs *flag.FlagSet, args []string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	rules := deps.Rules(cfg.Settings.Deps.Imports)
+	rules := deps.Rules(cfg.Checks.Deps.Imports)
 	if len(rules) == 0 {
 		return false, errors.New("the configuration has no import rules, so any directory may import any other")
 	}
