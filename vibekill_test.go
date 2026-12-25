@@ -172,6 +172,49 @@ func TestRunSkipsUnparsableFiles(t *testing.T) {
 
 // TestRunSkipsIgnoredFiles checks that files that git ignores are left out,
 // unless they are tracked or the run starts from them.
+// TestRunReadsFilesOnce checks that a file is read once, also if it has symbolic
+// links or is in two of the roots.
+func TestRunReadsFilesOnce(t *testing.T) {
+	dir := t.TempDir()
+	for _, d := range []string{"in", "out"} {
+		if err := os.Mkdir(filepath.Join(dir, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"in/b.x", "out/c.x"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for link, target := range map[string]string{"in/a.x": "b.x", "in/d.x": "../out/c.x", "in/e.x": "missing.x"} {
+		if err := os.Symlink(target, filepath.Join(dir, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tt := range []struct{ roots, want []string }{
+		{[]string{"in"}, []string{"in/b.x", "in/d.x"}},
+		{[]string{"in/a.x"}, []string{"in/a.x"}},
+		{[]string{".", "in"}, []string{"in/b.x", "out/c.x"}},
+	} {
+		var roots, got []string
+		for _, r := range tt.roots {
+			roots = append(roots, filepath.Join(dir, r))
+		}
+		list := vibekill.Check{Name: "list", Run: func(p *vibekill.Pass) {
+			for _, f := range p.Files {
+				rel, _ := filepath.Rel(dir, f.Path)
+				got = append(got, filepath.ToSlash(rel))
+			}
+		}}
+		if _, err := vibekill.Run(roots, []vibekill.Language{stubLang{name: "x", ext: ".x"}}, []vibekill.Check{list}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("files from %v = %v, want %v", tt.roots, got, tt.want)
+		}
+	}
+}
+
 func TestRunSkipsIgnoredFiles(t *testing.T) {
 	dir := t.TempDir()
 	for name, src := range map[string]string{

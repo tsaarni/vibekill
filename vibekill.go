@@ -5,6 +5,7 @@ package vibekill
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -199,58 +200,13 @@ func RunFor(roots []string, langs []Language, checks []Check, dirChecks func(Lan
 	if len(langs) == 0 {
 		return nil, fmt.Errorf("no languages enabled")
 	}
-	byLang := map[string]map[string][]string{}
+	byLang, err := findFiles(roots, langs)
+	if err != nil {
+		return nil, err
+	}
 	langByName := map[string]Language{}
 	for _, l := range langs {
 		langByName[l.Name()] = l
-		byLang[l.Name()] = map[string][]string{}
-	}
-
-	for _, root := range roots {
-		// inDir holds the languages that do not skip a directory or its parents.
-		// A root is never skipped, and it can also be a single file.
-		inDir := map[string][]Language{filepath.Clean(root): langs, filepath.Dir(root): langs}
-		ignored := gitIgnored(root)
-		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if path != root && ignored[path] {
-				if d.IsDir() {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			if d.IsDir() {
-				if path == root {
-					return nil
-				}
-				name := d.Name()
-				if strings.HasPrefix(name, ".") {
-					return filepath.SkipDir
-				}
-				for _, l := range inDir[filepath.Dir(path)] {
-					if !l.SkipDir(name) {
-						inDir[path] = append(inDir[path], l)
-					}
-				}
-				if len(inDir[path]) == 0 {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			for _, l := range inDir[filepath.Dir(path)] {
-				if l.MatchFile(path) {
-					dir := filepath.Dir(path)
-					byLang[l.Name()][dir] = append(byLang[l.Name()][dir], path)
-					break
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			return nil, err
-		}
 	}
 
 	totalDirs := 0
@@ -342,6 +298,93 @@ func RunFor(roots []string, langs []Language, checks []Check, dirChecks func(Lan
 		return a.Pos == b.Pos && a.Check == b.Check && a.Msg == b.Msg && a.About == b.About
 	})
 	return r, nil
+}
+
+type sourceFile struct {
+	lang string
+	path string
+}
+
+func findFiles(roots []string, langs []Language) (map[string]map[string][]string, error) {
+	var files, links []sourceFile
+	for _, root := range roots {
+		// inDir holds the languages that do not skip a directory or its parents.
+		// A root is never skipped, and it can also be a single file.
+		inDir := map[string][]Language{filepath.Clean(root): langs, filepath.Dir(root): langs}
+		ignored := gitIgnored(root)
+		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if path != root && ignored[path] {
+				if d.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if d.IsDir() {
+				if path == root {
+					return nil
+				}
+				name := d.Name()
+				if strings.HasPrefix(name, ".") {
+					return filepath.SkipDir
+				}
+				for _, l := range inDir[filepath.Dir(path)] {
+					if !l.SkipDir(name) {
+						inDir[path] = append(inDir[path], l)
+					}
+				}
+				if len(inDir[path]) == 0 {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			for _, l := range inDir[filepath.Dir(path)] {
+				if l.MatchFile(path) {
+					f := sourceFile{l.Name(), path}
+					if d.Type()&fs.ModeSymlink != 0 {
+						links = append(links, f)
+					} else {
+						files = append(files, f)
+					}
+					break
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	byLang := map[string]map[string][]string{}
+	for _, l := range langs {
+		byLang[l.Name()] = map[string][]string{}
+	}
+	// A symbolic link is left out if the file that it points to is read too.
+	for _, f := range distinct(append(files, links...)) {
+		dir := filepath.Dir(f.path)
+		byLang[f.lang][dir] = append(byLang[f.lang][dir], f.path)
+	}
+	return byLang, nil
+}
+
+func distinct(files []sourceFile) []sourceFile {
+	seen := map[string]bool{}
+	return slices.DeleteFunc(files, func(f sourceFile) bool {
+		real, err := filepath.EvalSymlinks(f.path)
+		if errors.Is(err, fs.ErrNotExist) {
+			// The link points to nothing.
+			return true
+		}
+		if err != nil {
+			return false
+		}
+		again := seen[real]
+		seen[real] = true
+		return again
+	})
 }
 
 func gitIgnored(root string) map[string]bool {
