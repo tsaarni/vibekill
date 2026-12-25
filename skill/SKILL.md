@@ -11,7 +11,7 @@ Run the commands at the root of the repository. Give the settings for one run on
 
 `vibekill decide` asks a model about the code. It sends the code to Google and costs money, so ask the user before the first run in a repository.
 
-Read [decide.md](decide.md) before you use it. It answers these questions:
+Read [decide.md](decide.md) before you use it. It answers questions such as:
 
 - Where does this happen, if you do not know what it is called?
 - Where does the program touch the outside world?

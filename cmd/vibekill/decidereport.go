@@ -34,14 +34,15 @@ func ask(w, warnings io.Writer, m decide.Model, questions []decide.Question, cas
 	once := questions[0].Name == ""
 	found, label := 0, "hints"
 	if once {
-		label = fmt.Sprintf("score %v or more", likely)
+		label = fmt.Sprintf("score %v or more", *questions[0].Cutoff)
 		found = printRanked(w, cases, verbose)
-		printMap(w, cases)
+		if table := byDirectory(cases); table != nil {
+			fmt.Fprintln(w)
+			printRows(w, table)
+		}
 	} else {
 		found = printHints(w, cases)
-		if verbose {
-			printScores(w, questions, cases)
-		}
+		printQuestions(w, questions, cases, verbose)
 	}
 	if found > 0 || verbose {
 		fmt.Fprintln(w)
@@ -76,7 +77,7 @@ func cost(tokens int) string {
 func printHints(w io.Writer, cases []decide.Case) int {
 	hints := 0
 	for _, c := range cases {
-		if c.Hint() {
+		if c.Matches() {
 			hints++
 			printFinding(w, "hint", vibekill.Finding{Pos: c.Pos, Check: c.Question.Name, Msg: c.Question.Message})
 		}
@@ -84,53 +85,59 @@ func printHints(w io.Writer, cases []decide.Case) int {
 	return hints
 }
 
-func printScores(w io.Writer, questions []decide.Question, cases []decide.Case) {
+func printQuestions(w io.Writer, questions []decide.Question, cases []decide.Case, verbose bool) {
 	for _, q := range questions {
 		of := byScore(casesOf(q, cases))
+		table := byDirectory(of)
+		if table == nil && !verbose {
+			continue
+		}
 		fmt.Fprintf(w, "\n%s: %d %s, cutoff %v\n", q.Name, len(of), plural(len(of), "place"), *q.Cutoff)
-		for _, c := range of {
-			fmt.Fprintf(w, "  %s  %s: %s\n", score(c), c.Pos, c.Name)
+		if verbose {
+			for _, c := range of {
+				fmt.Fprintf(w, "  %s  %s: %s\n", score(c), c.Pos, c.Name)
+			}
+		}
+		if table != nil {
+			if verbose {
+				fmt.Fprintln(w)
+			}
+			printRows(w, table)
 		}
 	}
 }
 
-// likely is the score from which a question of the command line, which has no
-// cutoff, lists the code.
-const likely = 0.5
-
-func isLikely(c decide.Case) bool { return !c.Refused && c.Score >= likely }
-
 func printRanked(w io.Writer, cases []decide.Case, verbose bool) int {
 	found := 0
 	for _, c := range byScore(cases) {
-		if isLikely(c) {
+		if c.Matches() {
 			found++
 		}
-		if isLikely(c) || verbose {
+		if c.Matches() || verbose {
 			fmt.Fprintf(w, "%s  %s: %s\n", score(c), c.Pos, c.Name)
 		}
 	}
 	return found
 }
 
-func printMap(w io.Writer, cases []decide.Case) {
-	marked, asked := map[string]int{}, map[string]int{}
+func byDirectory(cases []decide.Case) [][]string {
+	// Without matches or with only one directory, the counts say nothing new.
+	matches, total := map[string]int{}, map[string]int{}
 	for _, c := range cases {
 		dir := filepath.ToSlash(filepath.Dir(c.Pos.File))
-		asked[dir]++
-		if isLikely(c) {
-			marked[dir]++
+		total[dir]++
+		if c.Matches() {
+			matches[dir]++
 		}
 	}
-	if len(asked) < 2 {
-		return
+	if len(total) < 2 || len(matches) == 0 {
+		return nil
 	}
-	rows := [][]string{{"directory", "marked", "asked"}}
-	for _, dir := range slices.Sorted(maps.Keys(asked)) {
-		rows = append(rows, []string{dir, fmt.Sprint(marked[dir]), fmt.Sprint(asked[dir])})
+	rows := [][]string{{"directory", "matches", "total"}}
+	for _, dir := range slices.Sorted(maps.Keys(total)) {
+		rows = append(rows, []string{dir, fmt.Sprint(matches[dir]), fmt.Sprint(total[dir])})
 	}
-	fmt.Fprintln(w)
-	printRows(w, rows)
+	return rows
 }
 
 func byScore(cases []decide.Case) []decide.Case {

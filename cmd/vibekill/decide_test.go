@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -22,13 +23,28 @@ func TestAsk(t *testing.T) {
 	cutoff := 0.7
 	own := decide.Question{Name: "decide/own", Message: "fix it", Cutoff: &cutoff}
 	other := decide.Question{Name: "decide/other", Message: "look", Cutoff: &cutoff}
-	once := decide.Question{View: "function", Statement: "It is: bad"}
+	strictCutoff := 0.8
+	strict := decide.Question{Name: "decide/strict", Message: "look", Cutoff: &strictCutoff}
+	certainCutoff := 1.0
+	certain := decide.Question{Name: "decide/certain", Message: "stop", Cutoff: &certainCutoff}
+	adHoc := func(flags once) decide.Question {
+		src := source{sel: &selection{}, once: flags}
+		questions, err := src.questions("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return questions[0]
+	}
+	plain := adHoc(once{view: "function", statement: "It is: bad"})
 	about := func(q decide.Question) []decide.Case {
 		return []decide.Case{newCase(q, 1, "low"), newCase(q, 2, "at"), newCase(q, 3, "high")}
 	}
-	hinted := decide.Question{View: "function", Statement: "S", FalseWhen: "F"}
-	inDirs := about(hinted)
-	inDirs[0].Pos.File, inDirs[1].Pos.File, inDirs[2].Pos.File = "web/a.go", "web/cart/a.go", "log/a.go"
+	inDirs := func(q decide.Question) []decide.Case {
+		cases := about(q)
+		cases[0].Pos.File, cases[1].Pos.File, cases[2].Pos.File = "web/a.go", "web/cart/a.go", "log/a.go"
+		return cases
+	}
+	described := adHoc(once{view: "function", statement: "S", falseWhen: "F"})
 	scores := map[string]float64{"low": 0.3, "at": 0.696, "high": 0.9}
 	model := func(_ context.Context, q decide.Question, text string) (decide.Answer, error) {
 		p := scores[text]
@@ -66,18 +82,56 @@ decide/own: 3 places, cutoff 0.7
   0.70  a.go:2:1: at
   0.30  a.go:1:1: low
 ` + total, "", ""},
+		{"scores in several directories", model, []decide.Question{strict}, inDirs(strict), true, `log/a.go:3:1: hint: look (decide/strict)
+
+decide/strict: 3 places, cutoff 0.8
+  0.90  log/a.go:3:1: high
+  0.70  web/cart/a.go:2:1: at
+  0.30  web/a.go:1:1: low
+
+directory  matches  total
+log              1      1
+web              0      1
+web/cart         0      1
+
+model: gemini-decision-2
+requests: 3
+hints: 1
+input tokens: 1200
+cost: $0.0001` + price, "", ""},
+		{"hints in several directories", model, []decide.Question{certain, own, strict}, slices.Concat(inDirs(certain), inDirs(own), inDirs(strict)), false, `web/cart/a.go:2:1: hint: fix it (decide/own)
+log/a.go:3:1: hint: fix it (decide/own)
+log/a.go:3:1: hint: look (decide/strict)
+
+decide/own: 3 places, cutoff 0.7
+directory  matches  total
+log              1      1
+web              0      1
+web/cart         1      1
+
+decide/strict: 3 places, cutoff 0.8
+directory  matches  total
+log              1      1
+web              0      1
+web/cart         0      1
+
+model: gemini-decision-2
+requests: 9
+hints: 3
+input tokens: 3600
+cost: $0.0004` + price, "", ""},
 		{"two questions", model, []decide.Question{other, own}, []decide.Case{newCase(own, 1, "low"), newCase(other, 1, "low")}, false,
 			"a.go:1:1: hint: look (decide/other)\n\nmodel: gemini-decision-2\nrequests: 2\nhints: 1\ninput tokens: 800\ncost: under $0.0001" + price, "", ""},
 		{"nothing selected", model, []decide.Question{own}, nil, false, "model: gemini-decision-2\nrequests: 0\nhints: 0\ninput tokens: 0\ncost: $0.0000" + price, "", ""},
-		{"once", model, []decide.Question{once}, about(once), false,
+		{"once", model, []decide.Question{plain}, about(plain), false,
 			"0.90  a.go:3:1: high\n0.70  a.go:2:1: at\n\nmodel: gemini-decision-2\nrequests: 3\nscore 0.5 or more: 2\ninput tokens: 1200\ncost: $0.0001" + price + keep, "", ""},
-		{"once in several directories", model, []decide.Question{hinted}, inDirs, false, `0.90  log/a.go:3:1: high
+		{"once in several directories", model, []decide.Question{described}, inDirs(described), false, `0.90  log/a.go:3:1: high
 0.70  web/cart/a.go:2:1: at
 
-directory  marked  asked
-log             1      1
-web             0      1
-web/cart        1      1
+directory  matches  total
+log              1      1
+web              0      1
+web/cart         1      1
 
 model: gemini-decision-2
 requests: 3

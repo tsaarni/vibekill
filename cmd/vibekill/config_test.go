@@ -313,7 +313,7 @@ func TestLibrary(t *testing.T) {
 	if err != nil || len(files) == 0 {
 		t.Fatalf("got %d files, error %v", len(files), err)
 	}
-	readme, err := os.ReadFile("../../skill/questions/README.md")
+	guide, err := os.ReadFile("../../skill/decide.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -335,8 +335,8 @@ func TestLibrary(t *testing.T) {
 		if data, _ := os.ReadFile(name); !strings.HasPrefix(string(data), "# ") {
 			t.Errorf("%s: the first line is not a comment that says what the question reports", base)
 		}
-		if !strings.Contains(string(readme), "]("+base+")") {
-			t.Errorf("%s is not in skill/questions/README.md", base)
+		if !strings.Contains(string(guide), "](questions/"+base+")") {
+			t.Errorf("%s is not in skill/decide.md", base)
 		}
 	}
 }

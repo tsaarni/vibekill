@@ -34,7 +34,7 @@ type Question struct {
 	// false. Both are optional.
 	TrueWhen  string `yaml:"true-when"`
 	FalseWhen string `yaml:"false-when"`
-	// Cutoff is the lowest probability that gives a hint. nil gives no hints.
+	// Cutoff is the lowest probability of a match. nil matches nothing.
 	// Questions sets the default.
 	Cutoff *float64 `yaml:"cutoff"`
 	// Message is the text of the hint.

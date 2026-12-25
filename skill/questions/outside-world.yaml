@@ -1,0 +1,10 @@
+# A function that reads or writes files, starts another program or talks to the
+# network itself.
+questions:
+  decide/outside-world:
+    view: function
+    statement: The function reads or writes files, starts another program or talks to the network.
+    true-when: Its own body calls the standard library, a system call or a library for that.
+    false-when: It only calls another function of the project that does it, or works on data that was already read.
+    cutoff: 0.5
+    message: "function uses files, another program or the network"

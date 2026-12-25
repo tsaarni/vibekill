@@ -25,8 +25,8 @@ type Case struct {
 	Refused bool
 }
 
-// Hint reports whether the score is high enough for a hint.
-func (c Case) Hint() bool {
+// Matches reports whether the score reaches the cutoff of the question.
+func (c Case) Matches() bool {
 	return !c.Refused && c.Question.Cutoff != nil && c.Score >= *c.Question.Cutoff
 }
 

@@ -18,8 +18,8 @@ import (
 // provider is the provider of the model that decide asks.
 var provider = decide.Gemini
 
-// library is where questions are that a project can copy.
-const library = "https://github.com/tsaarni/vibekill/tree/main/skill/questions"
+// library is the page with the questions that a project can copy.
+const library = "https://github.com/tsaarni/vibekill/blob/main/skill/decide.md"
 
 func runDecide(fs *flag.FlagSet, args []string) (bool, error) {
 	var diff diffFlag
@@ -103,7 +103,8 @@ func (s *source) questions(root string) ([]decide.Question, error) {
 		if strings.HasSuffix(strings.TrimSpace(s.once.statement), "?") {
 			return nil, errors.New("-statement needs a statement that can be true or false and not a question, such as \"The function writes a file.\"")
 		}
-		q := decide.Question{View: s.once.view, Statement: s.once.statement, TrueWhen: s.once.trueWhen, FalseWhen: s.once.falseWhen}
+		cutoff := 0.5
+		q := decide.Question{View: s.once.view, Statement: s.once.statement, TrueWhen: s.once.trueWhen, FalseWhen: s.once.falseWhen, Cutoff: &cutoff}
 		return []decide.Question{q}, q.ValidateOnce()
 	}
 	cfg, err := load(s.config, root)

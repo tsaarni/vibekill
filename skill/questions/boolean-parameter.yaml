@@ -1,0 +1,7 @@
+# A function with a boolean parameter that switches it between two behaviours.
+questions:
+  decide/boolean-parameter:
+    view: function
+    statement: The function has a boolean parameter that switches it between two different behaviours.
+    cutoff: 0.5
+    message: "function has a boolean parameter that switches its behaviour"

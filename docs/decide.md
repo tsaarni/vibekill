@@ -17,7 +17,7 @@ A check can count the words of a comment, but it cannot tell whether the comment
    export GEMINI_API_KEY=...
    ```
 
-2. Download a question from the [question library](../skill/questions):
+2. Download a question from the [question library](../skill/decide.md#run-a-question):
 
    ```sh
    curl -O https://raw.githubusercontent.com/tsaarni/vibekill/main/skill/questions/unneeded-comment.yaml
@@ -46,6 +46,8 @@ hints: 1
 input tokens: 700
 cost: under $0.0001 ($0.10 per 1M input tokens, paid tier)
 ```
+
+If a question gives hints in a run over several directories, a table after the hints counts them [by directory](#ad-hoc-questions).
 
 To ask the questions of several files, repeat `-config`. To write questions on the command line, use `-config -`, which reads standard input:
 
@@ -86,13 +88,13 @@ The model gives each function a score from 0 to 1. A high score means that the s
 Then it counts them by directory. This shows where something happens in the project, and which directory differs from its neighbours:
 
 ```text
-directory       marked  asked
-src/cart             0     41
-src/orders           6     52
-src/orders/pdf       5      9
+directory       matches  total
+src/cart              0     41
+src/orders            6     52
+src/orders/pdf        5      9
 ```
 
-If the model misunderstands the statement, describe the code that it should and should not mark:
+If the model misunderstands the statement, describe the code that should and should not match:
 
 ```sh
 vibekill decide -view function -statement "The function talks to the network." \
