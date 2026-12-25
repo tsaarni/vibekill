@@ -13,6 +13,20 @@ import (
 	"github.com/tsaarni/vibekill/lang/golang"
 )
 
+// realDir returns dir in the form of repoRoot, which is absolute and has no
+// symbolic links.
+func realDir(t *testing.T, dir string) string {
+	t.Helper()
+	abs, err := filepath.Abs(dir)
+	if err == nil {
+		abs, err = filepath.EvalSymlinks(abs)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return abs
+}
+
 // loadYAML loads the config in text over the defaults.
 func loadYAML(t *testing.T, text string) (*config, error) {
 	t.Helper()
@@ -95,10 +109,7 @@ overrides:
   - paths: [net]
     checks: {comment/too-long: {level: hint, words: 20}}`, []string{"comment/too-long:hint", "error/ignored:hint"}},
 	}
-	dir, err := filepath.Abs("testdata/example")
-	if err != nil {
-		t.Fatal(err)
-	}
+	dir := realDir(t, "testdata/example")
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg, err := loadYAML(t, tt.yaml)
@@ -127,10 +138,7 @@ overrides:
 // TestSettingsForSomeFiles checks that settings for only some files of a
 // directory are an error, while whole directories can be left out.
 func TestSettingsForSomeFiles(t *testing.T) {
-	dir, err := filepath.Abs("testdata/example")
-	if err != nil {
-		t.Fatal(err)
-	}
+	dir := realDir(t, "testdata/example")
 	for _, tt := range []struct{ filter, want string }{
 		{"skip-paths: [web]", ""},
 		{"skip-paths: [net/addr.go]", "vibekill.yaml: line 3: the settings of a check cannot differ between the files of one directory, and this override selects only some files of net: "},

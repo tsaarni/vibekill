@@ -10,10 +10,7 @@ import (
 // TestStats checks the counts of each language, and that tests, generated files
 // and dismissed hints are left out.
 func TestStats(t *testing.T) {
-	root := t.TempDir()
-	if real, err := filepath.EvalSymlinks(root); err == nil {
-		root = real
-	}
+	root := realDir(t, t.TempDir())
 	for name, src := range map[string]string{
 		"a/a.go": `// Package a has two functions.
 package a

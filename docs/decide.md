@@ -17,7 +17,7 @@ A check can count the words of a comment, but it cannot tell whether the comment
    export GEMINI_API_KEY=...
    ```
 
-2. Download a question from the [question library](../skill/decide.md#run-a-question):
+2. Download a question from the [question library](../skill/decide.md#ready-questions):
 
    ```sh
    curl -O https://raw.githubusercontent.com/tsaarni/vibekill/main/skill/questions/unneeded-comment.yaml

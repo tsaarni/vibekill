@@ -86,10 +86,7 @@ func TestDismissals(t *testing.T) {
 // TestInRun checks that only the files of the run count, so that a run of a
 // part of the project keeps the dismissals of the rest.
 func TestInRun(t *testing.T) {
-	dir, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	dir := realDir(t, t.TempDir())
 	ts, err := selectLangs(allLangs(), "ts")
 	if err != nil {
 		t.Fatal(err)
