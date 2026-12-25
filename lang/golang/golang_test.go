@@ -210,10 +210,10 @@ func process(on bool) {
 		got = append(got, fmt.Sprintf("%d: %s (%s)", f.Pos.Line, f.Msg, f.Check))
 	}
 	want := []string{
-		"257: load looks like reload at " + filepath.Base(dir) + "/api.go:264 (0.86, both call ext.Check, ext.Close, ext.Open, ext.Parse): reuse it if it does the same (reuse/similar-func)",
-		"265: code in reload looks like load at " + filepath.Base(dir) + "/api.go:257 (1.00, both call ext.Check, ext.Close, ext.Open, ext.Parse): reuse it if it does the same (reuse/similar-func)",
+		"257: load looks like reload at " + dir + "/api.go:264 (0.86, both call ext.Check, ext.Close, ext.Open, ext.Parse): reuse it if it does the same (reuse/similar-func)",
+		"265: code in reload looks like load at " + dir + "/api.go:257 (1.00, both call ext.Check, ext.Close, ext.Open, ext.Parse): reuse it if it does the same (reuse/similar-func)",
 		"273: direct call to http.Error, which the repository calls through writeErr (5 against 1 direct): use writeErr unless this case differs (reuse/wrapper-bypass)",
-		"284: code in process looks like load at " + filepath.Base(dir) + "/api.go:257 (1.00, both call ext.Check, ext.Close, ext.Open, ext.Parse): reuse it if it does the same (reuse/similar-func)",
+		"284: code in process looks like load at " + dir + "/api.go:257 (1.00, both call ext.Check, ext.Close, ext.Open, ext.Parse): reuse it if it does the same (reuse/similar-func)",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

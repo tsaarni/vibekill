@@ -163,10 +163,10 @@ export class B {
 		}
 	}
 	want := []string{
-		"dock.ts:5: reuse/copied: isEditable is a copy of editable at b/timeline.ts:6: keep one and call it",
-		"dock.ts:9: reuse/copied: formatPayload nearly copies formatPayload at b/timeline.ts:10 (0.85): keep one, or name what differs",
-		"timeline.ts:6: reuse/copied: editable is a copy of isEditable at a/dock.ts:5: keep one and call it",
-		"timeline.ts:10: reuse/copied: formatPayload nearly copies formatPayload at a/dock.ts:9 (0.85): keep one, or name what differs",
+		"dock.ts:5: reuse/copied: isEditable is a copy of editable at " + dir + "/b/timeline.ts:6: keep one and call it",
+		"dock.ts:9: reuse/copied: formatPayload nearly copies formatPayload at " + dir + "/b/timeline.ts:10 (0.85): keep one, or name what differs",
+		"timeline.ts:6: reuse/copied: editable is a copy of isEditable at " + dir + "/a/dock.ts:5: keep one and call it",
+		"timeline.ts:10: reuse/copied: formatPayload nearly copies formatPayload at " + dir + "/a/dock.ts:9 (0.85): keep one, or name what differs",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

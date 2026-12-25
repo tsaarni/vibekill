@@ -65,7 +65,7 @@ func copiedFuncs(p *vibekill.Pass) []vibekill.Span {
 			y := fns[other]
 			whole = append(whole, fns[i].Span)
 			p.ReportAbout(fns[i].Span, ref(y), "%s is a copy of %s at %s:%d%s: keep one and call it",
-				fns[i].Name, y.Name, shortPath(y.Span.Start.File), y.Span.Start.Line, more)
+				fns[i].Name, y.Name, y.Span.Start.File, y.Span.Start.Line, more)
 		}
 	}
 
@@ -92,7 +92,7 @@ func copiedFuncs(p *vibekill.Pass) []vibekill.Span {
 			y := fns[best]
 			whole = append(whole, x.Span)
 			p.ReportAbout(x.Span, ref(y), "%s nearly copies %s at %s:%d (%.2f): keep one, or name what differs",
-				x.Name, y.Name, shortPath(y.Span.Start.File), y.Span.Start.Line, score)
+				x.Name, y.Name, y.Span.Start.File, y.Span.Start.Line, score)
 		}
 	}
 	return whole

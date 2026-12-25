@@ -7,7 +7,6 @@ import (
 	"cmp"
 	"maps"
 	"math"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -31,7 +30,7 @@ func similar(p *vibekill.Pass, ix *index) {
 			what = "code in " + what
 		}
 		p.ReportAbout(span, ref(y.ir), "%s looks like %s at %s:%d (%.2f, both call %s): reuse it if it does the same",
-			what, y.ir.Name, shortPath(y.ir.Span.Start.File), y.ir.Span.Start.Line, m.score, ix.shared(uses, y.uses, 4))
+			what, y.ir.Name, y.ir.Span.Start.File, y.ir.Span.Start.Line, m.score, ix.shared(uses, y.uses, 4))
 	}
 }
 
@@ -105,8 +104,4 @@ func (ix *index) shared(a, b map[string]bool, n int) string {
 
 func ref(fn *vibekill.Func) vibekill.Ref {
 	return vibekill.Ref{File: fn.Span.Start.File, Name: cmp.Or(fn.DeclName, fn.Name)}
-}
-
-func shortPath(p string) string {
-	return filepath.Join(filepath.Base(filepath.Dir(p)), filepath.Base(p))
 }

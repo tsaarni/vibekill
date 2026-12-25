@@ -95,7 +95,7 @@ func report(p *vibekill.Pass, whole []vibekill.Span, fn *vibekill.Func, fns []*v
 	}
 	p.ReportAbout(span, ref(other), "lines %d-%d of %s repeat lines %d-%d of %s at %s%s: move what they share into one function",
 		first.Line, last.Line, fn.Name, other.Code[r.otherFrom].Line, other.Code[r.otherTo-1].Line,
-		other.Name, shortPath(other.Span.Start.File), more)
+		other.Name, other.Span.Start.File, more)
 }
 
 func logic(code []vibekill.Token) bool {
