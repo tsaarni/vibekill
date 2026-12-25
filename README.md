@@ -2,7 +2,7 @@
 
 `vibekill` is a linter for code written by coding agents. It finds copied functions, comments that repeat the code, functions that have grown too large, and other problems.
 
-It supports Go, TypeScript, JavaScript, Java and Python.
+It supports Go, TypeScript, JavaScript, Java and Python. It also finds broken links in Markdown files.
 
 ## Quick start
 
@@ -67,7 +67,7 @@ checks:
 | `vibekill dismiss` | Hides a wrong hint. |
 | `vibekill deps` | Shows which directories import which. |
 | `vibekill explain` | Shows which imports your rules allow. |
-| `vibekill decide` | Asks a decision model questions about the code. |
+| `vibekill decide` | Asks a decision model questions about the code and the documentation. |
 | `vibekill config` | Prints the default configuration. |
 
 Run `vibekill <command> -h` to see the flags of a command.

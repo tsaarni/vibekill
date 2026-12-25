@@ -138,6 +138,27 @@ This check runs only with `-diff`.
 | `bypass/nolint` | hint | all code | A comment or annotation that turns off a linter, such as `//nolint`, `# noqa`, `eslint-disable`, `@ts-ignore` or `@SuppressWarnings`. |
 | `bypass/skip-test` | hint | all code | A skipped test, such as `t.Skip`, `it.skip`, `@Disabled` or `@pytest.mark.skip`. |
 
+## Documents
+
+| Check | Level | Reads | Reports |
+|---|---|---|---|
+| `doc/broken-link` | hint | Markdown | A link to a file or heading that does not exist. |
+
+**`doc/broken-link`**: this reads links and images in `.md` files, but not in `.mdx` files or HTML tags. Web addresses are not checked.
+
+- A path starts from the directory of the file, or from the root of the repository if it starts with `/`.
+- Upper and lower case in a path must be right, because they matter on GitHub, even if your computer ignores them.
+- A heading is named as on GitHub: `#exit-codes` for "Exit codes".
+- With `-diff`, it reports links on changed lines, and all links to a file that the change deleted or renamed. Without `-diff`, it also finds links to a heading that was renamed.
+
+If a website is made from the files, its links may not be file paths. Turn the check off there:
+
+```yaml
+overrides:
+  - paths: [site]
+    checks: {doc/broken-link: off}
+```
+
 ## Languages
 
 ### TypeScript and JavaScript
@@ -149,6 +170,10 @@ They are checked together as one language, including config files and scripts su
 - files with Flow types, which are skipped with a warning
 - scripts in HTML files
 - calls of `require` with a computed name
+
+### Markdown
+
+`.md` and `.mdx` files are read, also in directories with a name that starts with a dot, such as `.github`. The checks of code do not read them, and do not look at the code blocks in them. A file is left out if it starts with an HTML comment that says that it was generated.
 
 ### Python
 

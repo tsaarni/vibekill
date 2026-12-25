@@ -24,6 +24,7 @@ import (
 	"github.com/tsaarni/vibekill/check/api"
 	"github.com/tsaarni/vibekill/check/comments"
 	"github.com/tsaarni/vibekill/check/deps"
+	"github.com/tsaarni/vibekill/check/doc"
 	"github.com/tsaarni/vibekill/check/patterns"
 	"github.com/tsaarni/vibekill/check/reuse"
 	"github.com/tsaarni/vibekill/check/size"
@@ -342,7 +343,7 @@ func (c *config) dirChecks(lang vibekill.Language, files []string) ([]vibekill.C
 }
 
 func allChecks(cfg *config) []vibekill.Check {
-	return slices.Concat(comments.Checks(cfg.Checks.Comments), patterns.Checks(cfg.Checks.Patterns), reuse.Checks(cfg.Checks.Reuse), api.Checks(), deps.Checks(deps.Rules(cfg.Checks.Deps.Imports), cfg.root), size.Checks(cfg.Checks.Size))
+	return slices.Concat(comments.Checks(cfg.Checks.Comments), patterns.Checks(cfg.Checks.Patterns), reuse.Checks(cfg.Checks.Reuse), api.Checks(), deps.Checks(deps.Rules(cfg.Checks.Deps.Imports), cfg.root), size.Checks(cfg.Checks.Size), doc.Checks(cfg.root))
 }
 
 func runConfig(fs *flag.FlagSet, args []string) (bool, error) {

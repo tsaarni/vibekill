@@ -107,6 +107,7 @@ class Oak(Door):
     def GetKey(self): return self.key
 def newOak(): return {"key": "a"}
 `,
+		"a.md": "[key](gone.md)\n",
 	} {
 		file := filepath.Join(t.TempDir(), name)
 		if err := os.WriteFile(file, []byte(src), 0o644); err != nil {
@@ -125,7 +126,7 @@ def newOak(): return {"key": "a"}
 				want = append(want, c.Name)
 			}
 			// The check now runs on any language, and so shows what it records.
-			c.Needs = vibekill.Code
+			c.Needs = langs[0].Caps().Provides[0]
 			checks = append(checks, c)
 		}
 		r, err := vibekill.Run([]string{file}, langs, checks, nil)

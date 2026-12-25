@@ -35,6 +35,8 @@ const (
 	RecoveredPanics
 	// Sections are the File.Sections of a document.
 	Sections
+	// Links are the File.Links and File.Anchors of a document.
+	Links
 )
 
 // Capabilities describes language conventions that shared checks adapt to.

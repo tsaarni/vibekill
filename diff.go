@@ -18,6 +18,7 @@ import (
 type Changed struct {
 	lines    map[string]map[int]bool
 	newFiles map[string]bool
+	removed  []string
 	dirs     map[string]bool
 	paths    map[string]string
 	root     string
@@ -100,6 +101,15 @@ func ChangedFrom(commit string) (*Changed, error) {
 	if err := sc.Err(); err != nil {
 		return nil, fmt.Errorf("git diff: %w", err)
 	}
+	removed, err := git.Run("diff", "--name-only", "--no-renames", "--diff-filter=D", "-z", c.base)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range strings.Split(string(removed), "\x00") {
+		if name != "" {
+			c.removed = append(c.removed, filepath.Join(root, name))
+		}
+	}
 	untracked, err := git.Run("ls-files", "--others", "--exclude-standard", "--full-name", "-z", root)
 	if err != nil {
 		return nil, err
@@ -128,6 +138,15 @@ func (c *Changed) Touches(s Span) bool {
 		}
 	}
 	return false
+}
+
+// Removed reports whether the change deleted or renamed the file at path, or a
+// file in the directory at path.
+func (c *Changed) Removed(path string) bool {
+	path = c.abs(path)
+	return slices.ContainsFunc(c.removed, func(file string) bool {
+		return file == path || strings.HasPrefix(file, path+string(filepath.Separator))
+	})
 }
 
 func (c *Changed) abs(path string) string {

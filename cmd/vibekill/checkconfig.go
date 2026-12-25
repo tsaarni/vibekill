@@ -114,6 +114,7 @@ func (c checkConfig) validateLangs(langs []vibekill.Language, section *yaml.Node
 		for _, l := range langs {
 			names = append(names, l.Name())
 		}
+		// "all code" becomes "only code".
 		return fmt.Errorf("line %d: %s does not check %s, only %s", section.Content[i].Line, check.Name, list(names, "or"), strings.TrimPrefix(reads(check), "all "))
 	}
 	return nil

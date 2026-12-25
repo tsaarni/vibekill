@@ -43,10 +43,7 @@ func report(w io.Writer, r *vibekill.Result, checks []vibekill.Check, level leve
 		fmt.Fprintln(w, n)
 	}
 
-	checked := fmt.Sprintf("Checked %d %s, not counting tests", r.Funcs, plural(r.Funcs, "function"))
-	if since != "" {
-		checked = fmt.Sprintf("Checked %d %s changed since %s, not counting tests", r.Funcs, plural(r.Funcs, "function"), since)
-	}
+	checked := summary(r, since)
 	if len(counts) == 0 {
 		fmt.Fprintln(w, checked+": no findings.")
 		return true
@@ -74,6 +71,22 @@ func report(w io.Writer, r *vibekill.Result, checks []vibekill.Check, level leve
 		fmt.Fprintf(w, "\n%s\n", prompt)
 	}
 	return len(errs) == 0
+}
+
+func summary(r *vibekill.Result, since string) string {
+	changed := ""
+	if since != "" {
+		changed = " changed since " + since
+	}
+	funcs := fmt.Sprintf("%d %s", r.Funcs, plural(r.Funcs, "function"))
+	docs := fmt.Sprintf("%d %s", r.Docs, plural(r.Docs, "document"))
+	switch {
+	case r.Docs == 0:
+		return "Checked " + funcs + changed + ", not counting tests"
+	case r.Funcs == 0:
+		return "Checked " + docs + changed
+	}
+	return "Checked " + funcs + " and " + docs + changed + ", not counting tests"
 }
 
 func printFinding(w io.Writer, level string, f vibekill.Finding) {

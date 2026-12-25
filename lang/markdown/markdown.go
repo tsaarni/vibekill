@@ -1,6 +1,6 @@
 // Package markdown adapts Markdown and MDX files to vibekill's normalized IR
-// using pure-Go Tree-sitter. It records the sections of a file and no code, not
-// even that of code blocks.
+// using pure-Go Tree-sitter. It records the sections and links of a file and no code,
+// not even that of code blocks.
 package markdown
 
 import (
@@ -60,11 +60,11 @@ func (Language) SkipDir(name string) bool {
 // Caps returns Markdown's capabilities. Files in hidden directories are read,
 // because instructions for coding agents are often there.
 func (Language) Caps() vibekill.Capabilities {
-	return vibekill.Capabilities{Provides: []vibekill.Fact{vibekill.Sections}, HiddenDirs: true}
+	return vibekill.Capabilities{Provides: []vibekill.Fact{vibekill.Sections, vibekill.Links}, HiddenDirs: true}
 }
 
-// Parse reads the sections of a file. A heading in a list or a quote starts no
-// section.
+// Parse reads the sections of a file, and in .md files the links. A heading in a
+// list or a quote starts no section.
 func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (*vibekill.File, error) {
 	// Any text is valid Markdown. The grammar can fail on a part of it, such as a
 	// tag in a list, but the tree still has the rest.
@@ -75,9 +75,14 @@ func (Language) Parse(filePath string, src []byte, ctx *vibekill.ParseContext) (
 	defer tree.Release()
 	root := tree.RootNode()
 	f := &vibekill.File{Path: filePath, Span: treesitter.Span(filePath, root)}
-	p := &parser{path: filePath, src: src, f: f}
+	p := &parser{path: filePath, src: src, f: f, inline: treesitter.Parser(ctx, "markdown.inline", inlineLang)}
 	p.blocks(root)
 	p.closeSection()
+	// Links in MDX are often addresses of a website, and some of its headings are
+	// not found.
+	if filepath.Ext(filePath) == ".md" {
+		p.linksAndAnchors(root)
+	}
 	for _, s := range f.Sections {
 		f.Decls = append(f.Decls, vibekill.DeclSpan{Name: s.Title, Span: s.Span})
 	}
@@ -88,6 +93,7 @@ type parser struct {
 	path     string
 	src      []byte
 	f        *vibekill.File
+	inline   *gotreesitter.Parser
 	section  *vibekill.Section
 	headings []heading
 }

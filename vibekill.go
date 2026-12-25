@@ -107,7 +107,8 @@ func (p *Pass) BaseFiles() []*File {
 }
 
 // Report is how a check reports a problem in the code at s. When only a change
-// is checked, problems outside the changed lines are dropped later.
+// is checked, problems outside the changed lines are dropped later, except those
+// about a file that the change removed.
 func (p *Pass) Report(s Span, format string, args ...any) {
 	p.ReportAbout(s, Ref{}, format, args...)
 }
@@ -168,25 +169,29 @@ func (p *Pass) run(checks []Check, repo bool) []Finding {
 }
 
 // Result holds the findings of Run, sorted by position, the count of
-// non-test functions checked, and the files skipped as unparsable. A finding
+// non-test functions and of documents checked, and the files skipped as unparsable. A finding
 // that a Repo check makes in the run of each language, such as one about its
 // settings, is in Findings once.
 type Result struct {
 	Findings []Finding
 	Funcs    int
+	Docs     int
 	// Skipped holds the errors of files that did not parse, such as files with
 	// newer syntax than the grammar knows.
 	Skipped []error
 
 	funcs []Span
+	docs  []Span
 }
 
 func (r *Result) filter(changed *Changed) {
 	r.Findings = slices.DeleteFunc(r.Findings, func(f Finding) bool {
-		return !changed.Touches(Span{f.Pos, f.End})
+		return !changed.Touches(Span{f.Pos, f.End}) && (f.About.File == "" || !changed.Removed(f.About.File))
 	})
 	r.funcs = slices.DeleteFunc(r.funcs, func(s Span) bool { return !changed.Touches(s) })
 	r.Funcs = len(r.funcs)
+	r.docs = slices.DeleteFunc(r.docs, func(s Span) bool { return !changed.Touches(s) })
+	r.Docs = len(r.docs)
 }
 
 // Run walks each root and runs checks on every directory with files matching
@@ -255,6 +260,10 @@ func RunFor(roots []string, langs []Language, checks []Check, dirChecks func(Lan
 				}
 				file.src = src
 				p.Files = append(p.Files, file)
+				if !Provides(lang, Code) {
+					r.docs = append(r.docs, file.Span)
+					r.Docs = len(r.docs)
+				}
 				if !file.Test {
 					for _, fn := range file.Funcs {
 						r.funcs = append(r.funcs, fn.Span)

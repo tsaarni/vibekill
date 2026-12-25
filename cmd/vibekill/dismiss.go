@@ -183,7 +183,11 @@ func key(f vibekill.Finding, root string) string {
 	if f.About.File != "" {
 		about = relPath(f.About.File, root) + ":" + about
 	}
-	return strings.Join([]string{f.Check, relPath(f.Pos.File, root), f.Decl, about}, "\t")
+	fields := []string{f.Check, relPath(f.Pos.File, root), f.Decl, about}
+	for i := range fields {
+		fields[i] = strings.NewReplacer("\t", " ", "\n", " ", "\r", " ").Replace(fields[i])
+	}
+	return strings.Join(fields, "\t")
 }
 
 // keyFields is the number of tab-separated fields in a key.

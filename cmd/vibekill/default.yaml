@@ -124,6 +124,9 @@ checks:
     level: hint
     complexity: 40               # cyclomatic, without nested functions; a switch counts once
 
+  # Documents.
+  doc/broken-link: hint          # only Markdown
+
   # New exported names that no other package uses. Only with -diff.
   api/new: hint
 

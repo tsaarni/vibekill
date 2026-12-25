@@ -303,6 +303,21 @@ type Section struct {
 	HasBody bool
 }
 
+// Link is a link of a document to a file, or to a place in one. Links to other
+// addresses, such as web pages, are not recorded.
+type Link struct {
+	// Path is the target without the anchor. It is relative to the directory of
+	// the document, or to the root of the repository if it starts with a slash.
+	// It is empty for a link to the document itself.
+	Path string
+	// Anchor is the place in the target, such as a heading, in lower case. It is
+	// empty if the link names none.
+	Anchor string
+	// Empty tells that the link has no target at all.
+	Empty bool
+	Span  Span
+}
+
 // File is a parsed source file with normalized facts shared across checks.
 type File struct {
 	Path        string
@@ -320,9 +335,13 @@ type File struct {
 	Types       []*Type
 	Tests       []Test
 	Sections    []Section
-	Idents      map[string]int
-	LocalKeys   []string
-	Idioms      []Idiom
+	Links       []Link
+	// Anchors holds the places in a document that a link can name, in lower case.
+	// It is nil if they are not known.
+	Anchors   map[string]bool
+	Idents    map[string]int
+	LocalKeys []string
+	Idioms    []Idiom
 
 	src []byte
 }
