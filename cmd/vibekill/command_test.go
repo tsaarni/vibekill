@@ -63,6 +63,7 @@ func TestCommands(t *testing.T) {
 		{"check -diff nope", `path "nope" matches no file or directory; to compare with a revision, write -diff=nope`},
 		{"decide -dry-run -config q.yaml nope", `path "nope" matches no file or directory`},
 		{"deps nope", `path "nope" matches no file or directory`},
+		{"stats -only x", "-only: x is unknown or turned off; vibekill config -checks lists the checks"},
 		{"config", "yes"},
 		{"config -checks", "yes"},
 	} {

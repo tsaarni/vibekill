@@ -12,17 +12,10 @@ import (
 )
 
 func report(w io.Writer, r *vibekill.Result, checks []vibekill.Check, level levels, hints bool, since string, notes []string, prompt string) bool {
-	counts := map[string]int{}
-	set := map[string][]string{}
 	var errs, hinted []vibekill.Finding
 	for _, f := range r.Findings {
-		counts[f.Check]++
-		lv := level(f.Check, f.Pos.File)
-		if !slices.Contains(set[f.Check], lv) {
-			set[f.Check] = append(set[f.Check], lv)
-		}
 		switch {
-		case lv == "error":
+		case level(f.Check, f.Pos.File) == "error":
 			errs = append(errs, f)
 		case hints:
 			hinted = append(hinted, f)
@@ -44,7 +37,7 @@ func report(w io.Writer, r *vibekill.Result, checks []vibekill.Check, level leve
 	}
 
 	checked := summary(r, since)
-	if len(counts) == 0 {
+	if len(r.Findings) == 0 {
 		fmt.Fprintln(w, checked+": no findings.")
 		return true
 	}
@@ -52,25 +45,50 @@ func report(w io.Writer, r *vibekill.Result, checks []vibekill.Check, level leve
 	fmt.Fprintf(w, "  %-28s %8s  %s\n", "check", "findings", "setting")
 	// width fits the widest setting, such as error/hint with overrides.
 	width := 5
-	for _, lv := range set {
-		slices.Sort(lv)
-		width = max(width, len(strings.Join(lv, "/")))
+	counts := countChecks(r.Findings, checks, level)
+	for _, c := range counts {
+		width = max(width, len(c.setting))
 	}
-	for _, c := range checks {
-		if counts[c.Name] == 0 {
-			continue
-		}
+	for _, c := range counts {
 		result := ""
-		if slices.Contains(set[c.Name], "error") {
+		if strings.HasPrefix(c.setting, "error") {
 			result = "  FAILED"
 		}
-		line := fmt.Sprintf("  %-28s %8d  %-*s%s", c.Name, counts[c.Name], width+2, strings.Join(set[c.Name], "/"), result)
+		line := fmt.Sprintf("  %-28s %8d  %-*s%s", c.check.Name, c.findings, width+2, c.setting, result)
 		fmt.Fprintln(w, strings.TrimRight(line, " "))
 	}
 	if prompt = strings.TrimSpace(prompt); prompt != "" && len(errs)+len(hinted) > 0 {
 		fmt.Fprintf(w, "\n%s\n", prompt)
 	}
 	return len(errs) == 0
+}
+
+// checkCount is the number of findings of a check. The setting is the level, or
+// several such as error/hint if overrides change it.
+type checkCount struct {
+	check    vibekill.Check
+	findings int
+	setting  string
+}
+
+func countChecks(findings []vibekill.Finding, checks []vibekill.Check, level levels) []checkCount {
+	var counts []checkCount
+	for _, c := range checks {
+		n := 0
+		var set []string
+		for _, f := range findings {
+			if f.Check == c.Name {
+				n++
+				set = append(set, level(f.Check, f.Pos.File))
+			}
+		}
+		if n > 0 {
+			slices.Sort(set)
+			counts = append(counts, checkCount{c, n, strings.Join(slices.Compact(set), "/")})
+		}
+	}
+	slices.SortStableFunc(counts, func(a, b checkCount) int { return b.findings - a.findings })
+	return counts
 }
 
 func summary(r *vibekill.Result, since string) string {

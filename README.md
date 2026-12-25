@@ -65,6 +65,7 @@ checks:
 |---|---|
 | `vibekill check` | Finds problems in the code. |
 | `vibekill dismiss` | Hides a wrong hint. |
+| `vibekill stats` | Counts lines, functions and the findings of each check. |
 | `vibekill deps` | Shows which directories import which. |
 | `vibekill explain` | Shows which imports your rules allow. |
 | `vibekill decide` | Asks a decision model questions about the code and the documentation. |

@@ -24,6 +24,8 @@ var commands = []command{
 		"Checks the code in each dir and its subdirectories, by default the current one.\nThe exit code is 1 if a check set to error finds something.", runCheck},
 	{"decide", "[flags] [dir...]", "ask a decision model about the code",
 		"Asks a decision model questions about the code in each dir and its subdirectories, by\ndefault the current one. The questions are about the meaning of the code, such as whether\na comment only repeats it. The code is sent to Google, with the API key in GEMINI_API_KEY.\nThe answers are printed as hints, so the exit code is 0 with or without them.", runDecide},
+	{"stats", "[flags] [dir...]", "count lines, functions and findings",
+		"Counts the code in each dir and its subdirectories, by default the current one, and the\nfindings of each check, hints included. Lines are the lines of code, without tests, comments\nand blank lines. The rate is the findings per 1000 lines of the languages that\nthe check reads. The exit code is 0 also with findings.", runStats},
 	{"deps", "[flags] [dir]", "show which directories import which",
 		"Shows the dependencies between all directories of the repository. With dir, shows what\nthe files in it and its subdirectories import, and which directories import them.\nThe directory can be in another repository, and the root of a repository shows all of it.\nImports of test files are left out.", runDeps},
 	{"explain", "[flags] <dir> [<imported dir>]", "show which imports the rules allow",
