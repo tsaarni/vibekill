@@ -98,7 +98,7 @@ func TestEmptyArgs(t *testing.T) {
 		return vibekill.Call{CalleeKey: key, Span: span("a.syn", line), Args: args, EmptyArgs: empty}
 	}
 	file := &vibekill.File{
-		LocalKeys: []string{"m.record", ".Session.New"},
+		LocalKeys: []string{"m.record", ".new"},
 		Funcs: []*vibekill.Func{{Name: "f", Calls: []vibekill.Call{
 			// This call is reported.
 			call("m.record", 1, 6, 2),
@@ -107,7 +107,9 @@ func TestEmptyArgs(t *testing.T) {
 			// This call has a short parameter list.
 			call("m.record", 3, 4, 2),
 			// This callee is not in the repository.
-			call("lib.Cookie.new", 4, 8, 3),
+			call("lib.fetch", 4, 8, 3),
+			// This call of a method is reported by its name.
+			call(".new", 5, 6, 3),
 		}}},
 	}
 	r, err := vibekill.Run([]string{dir}, []vibekill.Language{synthLang{files: map[string]*vibekill.File{"a.syn": file}}}, patterns.Checks(patterns.Default()), nil)
@@ -120,7 +122,10 @@ func TestEmptyArgs(t *testing.T) {
 			got = append(got, f.Msg)
 		}
 	}
-	want := []string{"record gets 2 of 6 arguments empty: put the optional ones in one parameter, or split it"}
+	want := []string{
+		"record gets 2 of 6 arguments empty: put the optional ones in one parameter, or split it",
+		"new gets 3 of 6 arguments empty: put the optional ones in one parameter, or split it",
+	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}

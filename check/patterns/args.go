@@ -35,6 +35,5 @@ func (c EmptyArgsConfig) emptyArgs(p *vibekill.Pass) {
 }
 
 func calleeName(key string) string {
-	key = strings.TrimSuffix(key, ".new")
 	return key[strings.LastIndex(key, ".")+1:]
 }

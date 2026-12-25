@@ -21,6 +21,17 @@ settings:
 
 # What vibekill decide asks about this repository.
 questions:
+  # The rules of a language belong in its adapter under lang. The model sees only
+  # functions, so it cannot find such rules in a table outside them. Read a new
+  # table by hand.
+  decide/language-leak:
+    view: function
+    skip-paths: [lang, cmd, internal]
+    statement: The function contains knowledge about the syntax, keywords, naming rules or tools of a particular programming language that it analyzes.
+    true-when: The body names comment markers, quotes, keywords, special function names, file name patterns, compiler or linter directives, documentation tags or a language by name, and the result depends on them.
+    false-when: The function works only with fields of a language-neutral model, such as names, spans, tokens and flags, or with plain text, paths, numbers or git. That the function itself is written in Go does not count. It also does not count if a comment, a description or a message only names a language or shows its code as an example, while the code treats all languages the same.
+    cutoff: 0.6
+    message: "function knows the rules of one language: move them to its adapter"
   decide/unclear-comment:
     view: comment
     statement: A programmer who has never seen this project would have to read other code before they understand this comment.
