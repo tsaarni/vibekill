@@ -67,8 +67,9 @@ type Capabilities struct {
 	GenericPackages map[string]bool
 }
 
-// ParseContext caches per-run discovery data such as the roots of modules
-// across files of a language.
+// ParseContext keeps what Parse can use again for the next file of a language,
+// such as the parser and the roots of modules. A run parses several files at the
+// same time, each with its own ParseContext.
 type ParseContext struct {
 	Data map[string]any
 }

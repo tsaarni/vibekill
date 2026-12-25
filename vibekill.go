@@ -10,8 +10,10 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/tsaarni/vibekill/internal/git"
 )
@@ -234,30 +236,28 @@ func RunFor(roots []string, langs []Language, checks []Check, dirChecks func(Lan
 		if !slices.ContainsFunc(checks, func(c Check) bool { return Provides(lang, c.Needs) }) {
 			continue
 		}
-		ctx := &ParseContext{Data: map[string]any{}}
 		var base *baseFiles
 		if changed != nil {
-			base = &baseFiles{lang: lang, ctx: ctx, changed: changed, now: map[string][]*File{}, loaded: map[string][]*File{}}
+			base = &baseFiles{lang: lang, ctx: &ParseContext{}, changed: changed, now: map[string][]*File{}, loaded: map[string][]*File{}}
 		}
 		repo := &Pass{Lang: lang, Idents: map[string]int{}, Changed: changed, base: base}
+		for dir, paths := range dirs {
+			dirs[dir] = slices.Sorted(slices.Values(dropCompiled(lang, paths)))
+		}
+		files, err := parseAll(lang, slices.Concat(slices.Collect(maps.Values(dirs))...))
+		if err != nil {
+			return nil, err
+		}
 		for _, dir := range slices.Sorted(maps.Keys(dirs)) {
-			paths := dropCompiled(lang, dirs[dir])
-			slices.Sort(paths)
 			p := &Pass{Lang: lang, Idents: map[string]int{}, Changed: changed, base: base}
-			for _, path := range paths {
-				src, err := os.ReadFile(path)
-				if err != nil {
-					return nil, err
+			for _, path := range dirs[dir] {
+				file, skipped := files[path].file, files[path].skipped
+				if skipped != nil {
+					r.Skipped = append(r.Skipped, skipped)
 				}
-				if lang.Generated(src) {
+				if file == nil {
 					continue
 				}
-				file, err := lang.Parse(path, src, ctx)
-				if err != nil {
-					r.Skipped = append(r.Skipped, err)
-					continue
-				}
-				file.src = src
 				p.Files = append(p.Files, file)
 				if !Provides(lang, Code) {
 					r.docs = append(r.docs, file.Span)
@@ -311,6 +311,56 @@ func RunFor(roots []string, langs []Language, checks []Check, dirChecks func(Lan
 		return a.Pos == b.Pos && a.Check == b.Check && a.Msg == b.Msg && a.About == b.About
 	})
 	return r, nil
+}
+
+// parsed is a file that was read. Without file and skipped, it is a generated
+// file.
+type parsed struct {
+	file    *File
+	skipped error
+}
+
+func parseAll(lang Language, paths []string) (map[string]parsed, error) {
+	// Parsing takes most of the time of a run, so it uses all processors.
+	next := make(chan string)
+	results := map[string]parsed{}
+	var failed error
+	var mu sync.Mutex
+	var workers sync.WaitGroup
+	for range min(runtime.GOMAXPROCS(0), len(paths)) {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			// A parser reads one file at a time, so each worker has its own.
+			ctx := &ParseContext{}
+			for path := range next {
+				p, err := parseFile(lang, path, ctx)
+				mu.Lock()
+				results[path] = p
+				failed = cmp.Or(failed, err)
+				mu.Unlock()
+			}
+		}()
+	}
+	for _, path := range paths {
+		next <- path
+	}
+	close(next)
+	workers.Wait()
+	return results, failed
+}
+
+func parseFile(lang Language, path string, ctx *ParseContext) (parsed, error) {
+	src, err := os.ReadFile(path)
+	if err != nil || lang.Generated(src) {
+		return parsed{}, err
+	}
+	file, err := lang.Parse(path, src, ctx)
+	if err != nil {
+		return parsed{skipped: err}, nil
+	}
+	file.src = src
+	return parsed{file: file}, nil
 }
 
 type link struct {
