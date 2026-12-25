@@ -24,3 +24,4 @@ These rules cover code comments, dismissal reasons, commit messages, the README 
 - Write each comment as a full sentence with a subject and a verb, such as "The reuse/copied check reports functions that copy another one."
 - Write doc comments from the caller's view. Say what it is for, its side effects, failure modes and defaults, and what an empty or zero value means.
 - Write commit messages as a short title with no description.
+- Keep `docs/decide.md` under 5000 bytes (`wc -c`). It is a reference for coding agents: write only what an agent needs to ask questions correctly and at low cost. To add something, shorten or remove something else.
