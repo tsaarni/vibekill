@@ -1,6 +1,6 @@
 # vibekill decide
 
-Needs `GEMINI_API_KEY`. Use it to choose what to read in code that is too large to read. Use `grep` or another `vibekill` command if they can find the answer.
+Needs an API key. `-dry-run` prints the model and its server, and an error names the variable if the key is missing. Use it to choose what to read in code that is too large to read. Use `grep` or another `vibekill` command if they can find the answer.
 
 ```sh
 vibekill decide -config <directory of this skill>/questions/errors.yaml -only errors-hidden-failure -dry-run src
@@ -19,6 +19,8 @@ vibekill decide -view function -statement "The function decides whether a custom
 - [docs.yaml](questions/docs.yaml): comments and documentation to improve
 - [errors.yaml](questions/errors.yaml): problems that the program does not report
 - [security.yaml](questions/security.yaml): code to read in a security review
+
+The thresholds are set for Gemini Decision 2, the default model. With another model, check the scores with `-v` and choose them again.
 
 ## Matches
 

@@ -5,7 +5,7 @@ checks:
   dependency/rule:
     imports:
       .:
-        cmd/vibekill: [., check, decide, lang, internal]
+        cmd/vibekill: [., check, decision, lang, internal]
         # Each language can be added or removed alone. What they share is in
         # lang/internal/treesitter.
         lang/*: [., lang/internal/treesitter]
@@ -14,7 +14,7 @@ checks:
         check/*: [.]
         check/deps: [..., internal/git, internal/paths]
         # The questions are independent of the checks.
-        decide: [., internal/paths]
+        decision: [., internal/paths]
         .: [internal/git]
         internal/git: []
         internal/paths: []
@@ -24,7 +24,7 @@ questions:
   # The rules of a language belong in its adapter under lang. The first question
   # cannot see a table outside the functions. The second one finds some of these
   # tables, so still have a look at a new table.
-  decide/language-leak:
+  decision/language-leak:
     view: function
     skip-paths: [lang, cmd, internal]
     statement: The function contains knowledge about the syntax, keywords, naming rules or tools of a particular programming language that it analyzes.
@@ -32,7 +32,7 @@ questions:
     false-when: The function works only with fields of a language-neutral model, such as names, spans, tokens and flags, or with plain text, paths, numbers or git. That the function itself is written in Go does not count. It also does not count if a comment, a description or a message only names a language or shows its code as an example, while the code treats all languages the same.
     threshold: 0.6
     message: "function knows the rules of one language: move them to its adapter"
-  decide/language-leak-in-file:
+  decision/language-leak-in-file:
     view: file
     skip-paths: [lang, cmd, internal]
     statement: At least one function, variable or constant in the file contains knowledge about the syntax, keywords, naming rules or tools of a particular programming language that it analyzes.
@@ -40,14 +40,14 @@ questions:
     false-when: The file works only with fields of a language-neutral model, such as names, spans, tokens and flags, or with plain text, paths, numbers or git. That it is itself written in Go does not count. It also does not count if a comment, a description or a message only names a language or shows its code as an example, while the code treats all languages the same.
     threshold: 0.5
     message: "file knows the rules of one language: move them to its adapter"
-  decide/unclear-comment:
+  decision/unclear-comment:
     view: comment
     statement: A programmer who has never seen this project would have to read other code before they understand this comment.
     true-when: The comment uses a word that has a special meaning in this project, or names another function, type or parameter, and does not say what it is. Or it says what the function does step by step or what data it returns, but a newcomer cannot tell why the program needs it.
     false-when: Every word is ordinary English or a term that programmers know from outside this project, and a newcomer can tell what the function is good for.
     threshold: 0.6
     message: "comment is hard to follow for a reader who is new to the project: say briefly, in plain words, what the function is for"
-  decide/weak-test:
+  decision/weak-test:
     view: test
     statement: The test would still pass if the behaviour that its name claims were broken.
     true-when: The test checks nothing, checks only its own mock or input, or checks something else than its name claims.

@@ -5,11 +5,11 @@ description: "Explore how a codebase works, find what to refactor and suggest ho
 
 # vibekill
 
-Run the commands at the root of the repository. Give the settings for one run on standard input with `-config -`. With `-config`, `.vibekill.yaml` is not read. To keep the project's settings too, use `-config .vibekill.yaml -config -`.
+Run the commands at the root of the repository. Give the settings for one run on standard input with `-config -`. With `-config`, `.vibekill.yaml` is not read, except for the models of `vibekill decide`. To keep the project's settings too, use `-config .vibekill.yaml -config -`.
 
 ## Ask a model
 
-`vibekill decide` asks a model about the code. It sends the code to Google and costs money, so ask the user before the first run in a repository.
+`vibekill decide` asks a model about the code. It sends the code to Google, or to the server of the `default-model` in `.vibekill.yaml`, and costs money, so ask the user before the first run in a repository.
 
 Read [decide.md](decide.md) before you use it. It answers questions such as:
 
@@ -119,7 +119,7 @@ A level is the current order of the code, not a problem.
 
 ## Write import rules
 
-`vibekill config` shows the syntax.
+The syntax is described in the [guide](https://github.com/tsaarni/vibekill/blob/main/docs/import-rules.md#rule-syntax).
 
 - Write rules from the intended design. A rule copied from today's graph protects nothing.
 - Give each directory only the imports it needs, and a permission as far in as possible.

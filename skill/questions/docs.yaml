@@ -1,12 +1,12 @@
 # Questions that help to improve comments and documentation.
 questions:
-  decide/docs-limitation:
+  decision/docs-limitation:
     view: section
     statement: At least one sentence in the section says that something is not supported, does not work or has a limit.
     threshold: 0.75
     message: "section states a limitation"
 
-  decide/docs-unneeded-comment:
+  decision/docs-unneeded-comment:
     view: comment
     exported: false
     statement: The function would be just as easy to understand and to call without the comment.

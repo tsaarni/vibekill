@@ -1,4 +1,4 @@
-package decide_test
+package decision_test
 
 import (
 	"fmt"
@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/tsaarni/vibekill"
-	"github.com/tsaarni/vibekill/decide"
+	"github.com/tsaarni/vibekill/decision"
 	"github.com/tsaarni/vibekill/internal/paths"
 	"github.com/tsaarni/vibekill/lang/golang"
 	"github.com/tsaarni/vibekill/lang/java"
@@ -95,21 +95,21 @@ func Testify() {}
 	yes, no := true, false
 	for _, tt := range []struct {
 		name string
-		q    decide.Question
+		q    decision.Question
 		want []string
 	}{
-		{"comments", decide.Question{View: "comment"}, []string{"a.go:3 Open", "a.go:6 shut", "b.ts:1 one", "b.ts:4 Site.drop", "d.py:2 ring"}},
-		{"exported", decide.Question{View: "comment", Exported: &yes}, []string{"a.go:3 Open", "d.py:2 ring"}},
-		{"not exported", decide.Question{View: "function", Exported: &no, Filter: paths.Filter{SkipPaths: []paths.Pattern{{Text: "lib"}}}}, []string{"Users.java:3 Users.list", "a.go:7 shut", "a.go:11 plain", "b.ts:2 one", "b.ts:2 two", "b.ts:5 Site.drop", `routes.js:2 app.get("/x")`, "routes.js:5 make", "user.ts:4 User.save"}},
-		{"exported functions", decide.Question{View: "function", Exported: &yes, Filter: paths.Filter{SkipPaths: []paths.Pattern{{Text: "lib"}}}}, []string{"a.go:4 Open", "d.py:1 ring", "routes.js:3 all", "view.py:3 View.get", "view.py:6 View.put"}},
-		{"paths", decide.Question{View: "function", Filter: paths.Filter{Paths: []paths.Pattern{{Text: "lib"}}}}, []string{"f.go:3 top", "e.go:3 deep"}},
-		{"skipped paths", decide.Question{View: "function", Filter: paths.Filter{Paths: []paths.Pattern{{Text: "lib"}}, SkipPaths: []paths.Pattern{{Text: "**/e.go"}}}}, []string{"f.go:3 top"}},
-		{"tests", decide.Question{View: "test"}, []string{"CTest.java:2 CTest.adds", "a_test.go:7 TestOpen", "a_test.go:10 TestShut", "b.test.ts:3 adds", "b.test.ts:4 each %d", "test_d.py:1 test_ring"}},
-		{"files", decide.Question{View: "file"}, []string{"Users.java:1 Users.java", "a.go:1 a.go", "b.ts:1 b.ts", "d.py:1 d.py", "f.go:1 f.go", "e.go:1 e.go", "routes.js:1 routes.js", "user.ts:1 user.ts", "view.py:1 view.py"}},
-		{"sections", decide.Question{View: "section"}, []string{"skill.mdx:1 Skill", "use.md:1 use.md", "use.md:5 Install"}},
+		{"comments", decision.Question{View: "comment"}, []string{"a.go:3 Open", "a.go:6 shut", "b.ts:1 one", "b.ts:4 Site.drop", "d.py:2 ring"}},
+		{"exported", decision.Question{View: "comment", Exported: &yes}, []string{"a.go:3 Open", "d.py:2 ring"}},
+		{"not exported", decision.Question{View: "function", Exported: &no, Filter: paths.Filter{SkipPaths: []paths.Pattern{{Text: "lib"}}}}, []string{"Users.java:3 Users.list", "a.go:7 shut", "a.go:11 plain", "b.ts:2 one", "b.ts:2 two", "b.ts:5 Site.drop", `routes.js:2 app.get("/x")`, "routes.js:5 make", "user.ts:4 User.save"}},
+		{"exported functions", decision.Question{View: "function", Exported: &yes, Filter: paths.Filter{SkipPaths: []paths.Pattern{{Text: "lib"}}}}, []string{"a.go:4 Open", "d.py:1 ring", "routes.js:3 all", "view.py:3 View.get", "view.py:6 View.put"}},
+		{"paths", decision.Question{View: "function", Filter: paths.Filter{Paths: []paths.Pattern{{Text: "lib"}}}}, []string{"f.go:3 top", "e.go:3 deep"}},
+		{"skipped paths", decision.Question{View: "function", Filter: paths.Filter{Paths: []paths.Pattern{{Text: "lib"}}, SkipPaths: []paths.Pattern{{Text: "**/e.go"}}}}, []string{"f.go:3 top"}},
+		{"tests", decision.Question{View: "test"}, []string{"CTest.java:2 CTest.adds", "a_test.go:7 TestOpen", "a_test.go:10 TestShut", "b.test.ts:3 adds", "b.test.ts:4 each %d", "test_d.py:1 test_ring"}},
+		{"files", decision.Question{View: "file"}, []string{"Users.java:1 Users.java", "a.go:1 a.go", "b.ts:1 b.ts", "d.py:1 d.py", "f.go:1 f.go", "e.go:1 e.go", "routes.js:1 routes.js", "user.ts:1 user.ts", "view.py:1 view.py"}},
+		{"sections", decision.Question{View: "section"}, []string{"skill.mdx:1 Skill", "use.md:1 use.md", "use.md:5 Install"}},
 	} {
 		langs := []vibekill.Language{markdown.New(), golang.New(), java.New(), python.New(), typescript.New()}
-		cases, _, err := decide.Cases([]string{dir}, langs, []decide.Question{tt.q}, inRepo, nil)
+		cases, _, err := decision.Cases([]string{dir}, langs, []decision.Question{tt.q}, inRepo, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -140,13 +140,13 @@ func Testify() {}
 	}
 
 	// A request holds all questions about the same code, also of different views.
-	questions := []decide.Question{{Name: "c", View: "comment"}, {Name: "f", View: "function"}, {Name: "private", View: "function", Exported: &no}}
-	cases, _, err := decide.Cases([]string{filepath.Join(dir, "a.go")}, []vibekill.Language{golang.New()}, questions, inRepo, nil)
+	questions := []decision.Question{{Name: "c", View: "comment"}, {Name: "f", View: "function"}, {Name: "private", View: "function", Exported: &no}}
+	cases, _, err := decision.Cases([]string{filepath.Join(dir, "a.go")}, []vibekill.Language{golang.New()}, questions, inRepo, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var got []string
-	for _, r := range decide.Requests(cases) {
+	for _, r := range decision.Requests(cases) {
 		asked := r[0].Name + ":"
 		for _, c := range r {
 			asked += " " + c.Question.Name

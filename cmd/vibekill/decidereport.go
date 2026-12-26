@@ -16,21 +16,33 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/tsaarni/vibekill"
-	"github.com/tsaarni/vibekill/decide"
+	"github.com/tsaarni/vibekill/decision"
 )
 
-func ask(w, warnings io.Writer, m decide.Model, questions []decide.Question, cases []decide.Case, verbose bool) error {
-	requests := decide.Requests(cases)
-	usage, err := decide.Ask(context.Background(), m, requests)
-	if errors.Is(err, decide.ErrRateLimit) {
+func ask(w, warnings io.Writer, model decision.Model, asker decision.AskFunc, questions []decision.Question, cases []decision.Case, verbose bool) error {
+	requests := decision.Requests(cases)
+	usage, err := decision.Ask(context.Background(), asker, requests)
+	if errors.Is(err, decision.ErrRateLimit) {
 		return fmt.Errorf("%w; ask about less code with -diff, or try again later", err)
 	}
 	if err != nil {
 		return err
 	}
+	refused := 0
 	for _, r := range requests {
-		if r[0].Refused {
+		var names []string
+		for _, c := range r {
+			if c.Refused {
+				names = append(names, c.Question.Name)
+			}
+		}
+		refused += len(names)
+		switch len(names) {
+		case 0:
+		case len(r):
 			fmt.Fprintf(warnings, "warning: %s: the model refused to answer about %s\n", r[0].Pos, r[0].Name)
+		default:
+			fmt.Fprintf(warnings, "warning: %s: the model refused to answer %s about %s\n", r[0].Pos, strings.Join(names, ", "), r[0].Name)
 		}
 	}
 	once := questions[0].Name == ""
@@ -49,28 +61,37 @@ func ask(w, warnings io.Writer, m decide.Model, questions []decide.Question, cas
 	if found > 0 || verbose {
 		fmt.Fprintln(w)
 	}
-	fmt.Fprintf(w, "model: %s\nrequests: %d\n", provider.ModelName, len(requests))
-	if usage.Refused > 0 {
-		fmt.Fprintf(w, "requests refused: %d\n", usage.Refused)
+	fmt.Fprintf(w, "model: %s\nrequests: %d\n", model, len(requests))
+	if refused > 0 {
+		fmt.Fprintf(w, "answers refused: %d\n", refused)
 	}
-	fmt.Fprintf(w, "%s: %d\ninput tokens: %d\ncost: %s\n", label, found, usage.Tokens, cost(usage.Tokens))
+	fmt.Fprintf(w, "%s: %d\ninput tokens: %d\ncost: %s\n", label, found, usage.Tokens, cost(model, usage))
 	if once {
 		return printToKeep(w, questions[0])
 	}
 	return nil
 }
 
-func cost(tokens int) string {
-	dollars := float64(tokens) * provider.Price / 1e6
+func cost(model decision.Model, usage decision.Usage) string {
+	var dollars float64
+	var source string
+	switch {
+	case usage.Cost != nil:
+		dollars, source = *usage.Cost, "reported by "+model.Host()
+	case model.Price != nil:
+		dollars, source = float64(usage.Tokens)**model.Price/1e6, fmt.Sprintf("$%.3f per 1M input tokens", *model.Price)
+	default:
+		return "unknown, because the model has no price in the config"
+	}
 	amount := fmt.Sprintf("$%.4f", dollars)
-	if tokens > 0 && dollars < 0.0001 {
+	if dollars > 0 && dollars < 0.0001 {
 		amount = "under $0.0001"
 	}
-	return fmt.Sprintf("%s ($%.2f per 1M input tokens, paid tier)", amount, provider.Price)
+	return fmt.Sprintf("%s (%s)", amount, source)
 }
 
-func printHints(w io.Writer, cases []decide.Case) int {
-	var hints []decide.Case
+func printHints(w io.Writer, cases []decision.Case) int {
+	var hints []decision.Case
 	matches := map[vibekill.Span]int{}
 	for _, c := range cases {
 		if c.Matches() {
@@ -79,7 +100,7 @@ func printHints(w io.Writer, cases []decide.Case) int {
 		}
 	}
 	// The code that matches the most questions is the most interesting to read.
-	slices.SortStableFunc(hints, func(a, b decide.Case) int {
+	slices.SortStableFunc(hints, func(a, b decision.Case) int {
 		return cmp.Compare(matches[b.Span], matches[a.Span])
 	})
 	for _, c := range hints {
@@ -88,7 +109,7 @@ func printHints(w io.Writer, cases []decide.Case) int {
 	return len(hints)
 }
 
-func printQuestions(w io.Writer, questions []decide.Question, cases []decide.Case, verbose bool) {
+func printQuestions(w io.Writer, questions []decision.Question, cases []decision.Case, verbose bool) {
 	for _, q := range questions {
 		of := byScore(casesOf(q, cases))
 		table := byDirectory(of)
@@ -110,7 +131,7 @@ func printQuestions(w io.Writer, questions []decide.Question, cases []decide.Cas
 	}
 }
 
-func printRanked(w io.Writer, cases []decide.Case, verbose bool) int {
+func printRanked(w io.Writer, cases []decision.Case, verbose bool) int {
 	found := 0
 	for _, c := range byScore(cases) {
 		if c.Matches() {
@@ -123,7 +144,7 @@ func printRanked(w io.Writer, cases []decide.Case, verbose bool) int {
 	return found
 }
 
-func byDirectory(cases []decide.Case) [][]string {
+func byDirectory(cases []decision.Case) [][]string {
 	// Without matches or with only one directory, the counts say nothing new.
 	matches, total := map[string]int{}, map[string]int{}
 	for _, c := range cases {
@@ -143,8 +164,8 @@ func byDirectory(cases []decide.Case) [][]string {
 	return rows
 }
 
-func byScore(cases []decide.Case) []decide.Case {
-	return slices.SortedStableFunc(slices.Values(cases), func(a, b decide.Case) int {
+func byScore(cases []decision.Case) []decision.Case {
+	return slices.SortedStableFunc(slices.Values(cases), func(a, b decision.Case) int {
 		if a.Refused != b.Refused {
 			if a.Refused {
 				return 1
@@ -155,14 +176,14 @@ func byScore(cases []decide.Case) []decide.Case {
 	})
 }
 
-func score(c decide.Case) string {
+func score(c decision.Case) string {
 	if c.Refused {
 		return "none"
 	}
 	return fmt.Sprintf("%.2f", c.Score)
 }
 
-func printToKeep(w io.Writer, q decide.Question) error {
+func printToKeep(w io.Writer, q decision.Question) error {
 	fmt.Fprint(w, "\nTo keep the question, add a name, a message and a threshold:\n\n")
 	enc := yaml.NewEncoder(w)
 	enc.SetIndent(2)
@@ -171,13 +192,13 @@ func printToKeep(w io.Writer, q decide.Question) error {
 		TrueWhen        string `yaml:"true-when,omitempty"`
 		FalseWhen       string `yaml:"false-when,omitempty"`
 	}
-	if err := enc.Encode(map[string]map[string]fields{"questions": {"decide/NAME": {q.View, q.Statement, q.TrueWhen, q.FalseWhen}}}); err != nil {
+	if err := enc.Encode(map[string]map[string]fields{"questions": {"decision/NAME": {q.View, q.Statement, q.TrueWhen, q.FalseWhen}}}); err != nil {
 		return err
 	}
 	return enc.Close()
 }
 
-func printRequests(w io.Writer, questions []decide.Question, cases []decide.Case, verbose bool) {
+func printRequests(w io.Writer, model decision.Model, questions []decision.Question, cases []decision.Case, verbose bool) {
 	for _, q := range questions {
 		n := len(casesOf(q, cases))
 		fmt.Fprintf(w, "%s: %d %s\n", cmp.Or(q.Name, "question"), n, plural(n, "place"))
@@ -192,7 +213,7 @@ func printRequests(w io.Writer, questions []decide.Question, cases []decide.Case
 			fmt.Fprintln(w)
 		}
 	}
-	requests := decide.Requests(cases)
+	requests := decision.Requests(cases)
 	if verbose {
 		for _, r := range requests {
 			about := r[0].Name
@@ -208,12 +229,12 @@ func printRequests(w io.Writer, questions []decide.Question, cases []decide.Case
 	} else {
 		fmt.Fprintln(w)
 	}
-	tokens := provider.Estimate(requests)
-	fmt.Fprintf(w, "model: %s\nrequests: %d (not sent)\ninput tokens: %d (estimate)\ncost: %s\n", provider.ModelName, len(requests), tokens, cost(tokens))
+	tokens := model.Estimate(requests)
+	fmt.Fprintf(w, "model: %s\nrequests: %d (not sent)\ninput tokens: %d (estimate)\ncost: %s\n", model, len(requests), tokens, cost(model, decision.Usage{Tokens: tokens}))
 }
 
-func casesOf(q decide.Question, cases []decide.Case) []decide.Case {
-	var out []decide.Case
+func casesOf(q decision.Question, cases []decision.Case) []decision.Case {
+	var out []decision.Case
 	for _, c := range cases {
 		if c.Question.Name == q.Name {
 			out = append(out, c)

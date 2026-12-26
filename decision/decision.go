@@ -1,6 +1,6 @@
-// Package decide asks a decision model questions about code that need its
+// Package decision asks a decision model questions about code that need its
 // meaning, such as whether a comment only repeats the function below it.
-package decide
+package decision
 
 import (
 	"cmp"
@@ -55,22 +55,24 @@ func Requests(cases []Case) []Request {
 
 // Usage is what a run of Ask took.
 type Usage struct {
-	// Refused is the number of requests that the model did not answer.
-	Refused int
-	// Tokens is the number of input tokens that the provider counted.
+	// Tokens is the number of input tokens that the server counted.
 	Tokens int
+	// Cost is the price in US dollars, or nil if the server did not say it for
+	// every request.
+	Cost *float64
 }
 
 // parallel is the number of requests that Ask sends at the same time.
 const parallel = 8
 
-// Ask sends the requests to the model m, and stores the answers in their cases.
+// Ask sends the requests with the function ask, and stores the answers in their cases.
 // If the model refuses a request, the others are still sent. After any other
 // failure it stops and returns an error, and some answers are missing.
-func Ask(ctx context.Context, m Model, requests []Request) (Usage, error) {
+func Ask(ctx context.Context, ask AskFunc, requests []Request) (Usage, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	var usage Usage
+	cost, costs := 0.0, 0
 	next := make(chan Request)
 	var mu sync.Mutex
 	var wg sync.WaitGroup
@@ -83,7 +85,7 @@ func Ask(ctx context.Context, m Model, requests []Request) (Usage, error) {
 				for _, c := range r {
 					questions = append(questions, c.Question)
 				}
-				a, err := m(ctx, questions, r[0].Text)
+				a, err := ask(ctx, questions, r[0].Text)
 				refused := errors.Is(err, ErrRefused)
 				if err != nil && !refused {
 					if errors.As(err, new(textError)) {
@@ -94,15 +96,16 @@ func Ask(ctx context.Context, m Model, requests []Request) (Usage, error) {
 					continue
 				}
 				for i, c := range r {
-					c.Refused = refused
-					if !refused {
-						c.Score = math.Round(a.Probabilities[i]*100) / 100
+					c.Refused = refused || a.Verdicts[i].Refused
+					if !c.Refused {
+						c.Score = math.Round(a.Verdicts[i].Probability*100) / 100
 					}
 				}
 				mu.Lock()
 				usage.Tokens += a.Tokens
-				if refused {
-					usage.Refused++
+				if a.Cost != nil {
+					cost += *a.Cost
+					costs++
 				}
 				mu.Unlock()
 			}
@@ -116,6 +119,9 @@ func Ask(ctx context.Context, m Model, requests []Request) (Usage, error) {
 	}
 	close(next)
 	wg.Wait()
+	if costs > 0 && costs == len(requests) {
+		usage.Cost = &cost
+	}
 	return usage, context.Cause(ctx)
 }
 

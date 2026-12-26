@@ -1,6 +1,6 @@
 // This file defines the views, which select the code that a question is about.
 
-package decide
+package decision
 
 import (
 	"path/filepath"

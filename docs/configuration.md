@@ -2,7 +2,7 @@
 
 The configuration is read from `.vibekill.yaml` at the root of the repository. Only the changes from the defaults are needed in the file.
 
-- `vibekill config` prints the default configuration with comments.
+- `vibekill config` prints the default configuration.
 - `vibekill config -checks` lists the checks with their levels in the current project and the languages they support.
 
 ## Checks
@@ -73,6 +73,47 @@ Here, `web` and all `testdata` directories are selected, except `web/legacy` and
 - A path without `*` must exist. Otherwise an error is reported.
 
 The same syntax is used in [import rules](import-rules.md#rule-syntax), but `**` is not supported there.
+
+## Decision models
+
+The model of [`vibekill decide`](decide.md) is chosen with `default-model`:
+
+```yaml
+default-model: openrouter-jev
+```
+
+| Model | Server | API key |
+|---|---|---|
+| `gemini` (default) | [Google](https://aistudio.google.com/docs/decisions-api) | `GEMINI_API_KEY` |
+| `jev` | [TypeSafe](https://docs.typesafe.ai/models.md) | `TYPESAFE_API_KEY` |
+| `openrouter-jev` | [OpenRouter](https://openrouter.ai/docs/guides/community/typesafe-sdk) | `OPENROUTER_API_KEY` |
+
+Another model can be used for one run with `vibekill decide -model jev`.
+
+Models are added or replaced under `models`:
+
+```yaml
+models:
+  jev:                                            # replaces the whole built-in entry
+    url: https://api.typesafe.ai/v1/systemone
+    id: jev-latest
+    price: 0.042
+  local:
+    url: http://localhost:11434/v1/systemone
+    id: nimble
+```
+
+| Field | Meaning |
+|---|---|
+| `url` | The address that the questions and the code are sent to. |
+| `id` | The name of the model on the server. |
+| `api` | The API of the server: `gemini` or `systemone`, the System One API of TypeSafe. Optional. By default, it is `gemini` for the server of Google and `systemone` for all others. |
+| `price` | The price of a million input tokens in US dollars, for the printed cost. Optional. |
+
+- [Other models of OpenRouter](https://openrouter.ai/api/v1/models?output_modalities=decisions) can be used with the `url` of `openrouter-jev` and their own `id`.
+- The API key is chosen by the server in `url`. Servers that are not in the first table get no key.
+- The thresholds of the questions are chosen for one model. If the model is changed, they should be checked with `vibekill decide -v`.
+- With `-config`, the models of `.vibekill.yaml` are still used, but the given files can override them.
 
 ## Agent prompt
 

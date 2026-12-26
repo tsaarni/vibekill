@@ -270,7 +270,7 @@ func TestCheckNames(t *testing.T) {
 // TestQuestions checks how the questions section is read, and that the checks
 // accept a config file with it.
 func TestQuestions(t *testing.T) {
-	const own = "\n  decide/own:\n    view: comment\n    statement: S\n    message: M\n"
+	const own = "\n  decision/own:\n    view: comment\n    statement: S\n    message: M\n"
 	tests := []struct {
 		name string
 		yaml string
@@ -280,16 +280,16 @@ func TestQuestions(t *testing.T) {
 	}{
 		{"none", "", ""},
 		{"empty", "questions:", ""},
-		{"two", "questions:" + own + strings.Replace(own, "own", "a", 1)[1:], "decide/a 0.8 S, decide/own 0.8 S"},
-		{"threshold", "questions:" + own + "    threshold: 0", "decide/own 0 S"},
-		{"no prefix", "questions:" + strings.Replace(own, "decide/", "", 1), "own: the name of a question starts with decide/"},
-		{"unknown view", "questions:" + strings.Replace(own, "comment", "type", 1), `decide/own: unknown view "type": use comment, file, function, section, test`},
-		{"exported in a view without it", "questions:" + strings.Replace(own, "comment", "test", 1) + "    exported: true", "decide/own: the view test does not support the field exported"},
-		{"unknown field", "questions:" + own + "    langs: [go]", "line 6: field langs not found in type decide.Question"},
+		{"two", "questions:" + own + strings.Replace(own, "own", "a", 1)[1:], "decision/a 0.8 S, decision/own 0.8 S"},
+		{"threshold", "questions:" + own + "    threshold: 0", "decision/own 0 S"},
+		{"no prefix", "questions:" + strings.Replace(own, "decision/", "", 1), "own: the name of a question starts with decision/"},
+		{"unknown view", "questions:" + strings.Replace(own, "comment", "type", 1), `decision/own: unknown view "type": use comment, file, function, section, test`},
+		{"exported in a view without it", "questions:" + strings.Replace(own, "comment", "test", 1) + "    exported: true", "decision/own: the view test does not support the field exported"},
+		{"unknown field", "questions:" + own + "    langs: [go]", "line 6: field langs not found in type decision.Question"},
 		{"misspelled path", "questions:" + own + "    skip-paths: [\"**/no\", nett]", `line 6: path "nett" matches no file or directory`},
-		{"no statement", "questions:" + strings.Replace(own, "S", `""`, 1), "decide/own: a question needs a statement"},
-		{"no message", "questions:" + strings.Replace(own, "M", `""`, 1), "decide/own: a question needs a message"},
-		{"threshold over 1", "questions:" + own + "    threshold: 70", "decide/own: threshold 70 is not from 0 to 1"},
+		{"no statement", "questions:" + strings.Replace(own, "S", `""`, 1), "decision/own: a question needs a statement"},
+		{"no message", "questions:" + strings.Replace(own, "M", `""`, 1), "decision/own: a question needs a message"},
+		{"threshold over 1", "questions:" + own + "    threshold: 70", "decision/own: threshold 70 is not from 0 to 1"},
 	}
 	for _, tt := range tests {
 		cfg, err := loadYAML(t, tt.yaml)
@@ -341,7 +341,7 @@ func TestLibrary(t *testing.T) {
 			t.Errorf("%s is not in skill/decide.md", base)
 		}
 		for _, q := range questions {
-			short := strings.TrimPrefix(q.Name, "decide/")
+			short := strings.TrimPrefix(q.Name, "decision/")
 			if !strings.HasPrefix(short, strings.TrimSuffix(base, ".yaml")+"-") {
 				t.Errorf("%s: the name of %s does not start with the name of the file", base, q.Name)
 			}

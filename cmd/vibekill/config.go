@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	_ "embed"
 	"errors"
 	"flag"
@@ -28,7 +29,7 @@ import (
 	"github.com/tsaarni/vibekill/check/patterns"
 	"github.com/tsaarni/vibekill/check/reuse"
 	"github.com/tsaarni/vibekill/check/size"
-	"github.com/tsaarni/vibekill/decide"
+	"github.com/tsaarni/vibekill/decision"
 	"github.com/tsaarni/vibekill/internal/paths"
 )
 
@@ -36,11 +37,13 @@ import (
 var defaultConfig []byte
 
 type config struct {
-	Checks    checkConfig `yaml:"checks"`
-	Settings  yaml.Node   `yaml:"settings"`
-	Prompt    string      `yaml:"prompt"`
-	Overrides []override  `yaml:"overrides"`
-	Questions yaml.Node   `yaml:"questions"`
+	Checks       checkConfig `yaml:"checks"`
+	Settings     yaml.Node   `yaml:"settings"`
+	Prompt       string      `yaml:"prompt"`
+	Overrides    []override  `yaml:"overrides"`
+	Questions    yaml.Node   `yaml:"questions"`
+	DefaultModel string      `yaml:"default-model"`
+	Models       yaml.Node   `yaml:"models"`
 
 	overlays []overlayFile
 	root     string
@@ -186,17 +189,17 @@ func load(paths []string, root string) (*config, error) {
 	return cfg, nil
 }
 
-func (c *config) questions() ([]decide.Question, error) {
-	byName := map[string]decide.Question{}
+func (c *config) questions() ([]decision.Question, error) {
+	byName := map[string]decision.Question{}
 	for _, o := range c.overlays {
 		// Rest takes the other sections, which load has checked.
 		var file struct {
-			Questions map[string]decide.Question `yaml:"questions"`
-			Rest      map[string]yaml.Node       `yaml:",inline"`
+			Questions map[string]decision.Question `yaml:"questions"`
+			Rest      map[string]yaml.Node         `yaml:",inline"`
 		}
 		err := decodeOverlay(&file, o.data)
 		if err == nil {
-			_, err = decide.Questions(file.Questions)
+			_, err = decision.Questions(file.Questions)
 		}
 		for _, name := range slices.Sorted(maps.Keys(file.Questions)) {
 			if err == nil {
@@ -208,7 +211,39 @@ func (c *config) questions() ([]decide.Question, error) {
 		}
 		maps.Copy(byName, file.Questions)
 	}
-	return decide.Questions(byName)
+	return decision.Questions(byName)
+}
+
+func chooseModel(name string, overlays []overlayFile) (decision.Model, error) {
+	models := map[string]decision.Model{}
+	defaultName, setBy := "", "-model"
+	for _, o := range overlays {
+		// Rest takes the other sections, which load has checked.
+		var file struct {
+			DefaultModel string                    `yaml:"default-model"`
+			Models       map[string]decision.Model `yaml:"models"`
+			Rest         map[string]yaml.Node      `yaml:",inline"`
+		}
+		if err := decodeOverlay(&file, o.data); err != nil {
+			return decision.Model{}, fmt.Errorf("%s: %w", o.name, err)
+		}
+		for _, n := range slices.Sorted(maps.Keys(file.Models)) {
+			if err := file.Models[n].Validate(); err != nil {
+				return decision.Model{}, fmt.Errorf("%s: models: %s: %w", o.name, n, err)
+			}
+		}
+		maps.Copy(models, file.Models)
+		if name == "" && file.DefaultModel != "" {
+			defaultName, setBy = file.DefaultModel, o.name+": default-model"
+		}
+	}
+	name = cmp.Or(name, defaultName)
+	m, ok := models[name]
+	if !ok {
+		return m, fmt.Errorf("%s: unknown model %q: use %s, or add it under models in .vibekill.yaml", setBy, name, strings.Join(slices.Sorted(maps.Keys(models)), ", "))
+	}
+	m.Name = name
+	return m, nil
 }
 
 // importRules is the import rules in the order of the config file.

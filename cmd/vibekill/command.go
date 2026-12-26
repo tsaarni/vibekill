@@ -23,7 +23,7 @@ var commands = []command{
 	{"check", "[flags] [dir...]", "find problems",
 		"Checks the code in each dir and its subdirectories, by default the current one.\nThe exit code is 1 if a check set to error finds something.", runCheck},
 	{"decide", "[flags] [dir...]", "ask a decision model about the code",
-		"Asks a decision model questions about the code in each dir and its subdirectories, by\ndefault the current one. The questions are about the meaning of the code, such as whether\na comment only repeats it. The code is sent to Google, with the API key in GEMINI_API_KEY.\nThe answers are printed as hints, so the exit code is 0 with or without them.", runDecide},
+		"Asks a decision model questions about the code in each dir and its subdirectories, by\ndefault the current one. The questions are about the meaning of the code, such as whether\na comment only repeats it. The code is sent to the server of the model, by default\nto Google, with the API key in GEMINI_API_KEY. The keys for the other built-in models are\nin TYPESAFE_API_KEY and OPENROUTER_API_KEY. The answers are printed\nas hints, so the exit code is 0 with or without them.", runDecide},
 	{"stats", "[flags] [dir...]", "count lines, functions and findings",
 		"Counts the code in each dir and its subdirectories, by default the current one, and the\nfindings of each check, hints included. Lines are the lines of code, without tests, comments\nand blank lines. The rate is the findings per 1000 lines of the languages that\nthe check reads. The exit code is 0 also with findings.", runStats},
 	{"deps", "[flags] [dir]", "show which directories import which",
@@ -124,7 +124,7 @@ func (s selection) off(on []string) ([]string, error) {
 			}
 			found := false
 			for _, n := range on {
-				if n == name || n == "decide/"+name || strings.HasPrefix(n, name+"/") {
+				if n == name || n == "decision/"+name || strings.HasPrefix(n, name+"/") {
 					found = true
 					out = append(out, n)
 				}

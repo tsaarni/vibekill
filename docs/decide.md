@@ -4,18 +4,18 @@ This guide is a reference for coding agents. `vibekill decide` sends code and st
 
 ## Usage
 
-The API key is read from `GEMINI_API_KEY`. `-dry-run` needs no key, sends nothing and prints the estimated cost.
+The model is `default-model` in the [configuration](configuration.md#decision-models). The API key is read from `GEMINI_API_KEY`, or `OPENROUTER_API_KEY` or `TYPESAFE_API_KEY` for models on these servers. `-dry-run` needs no key, sends nothing and prints the estimated cost.
 
 All questions about the same code should be asked in one run. Each function, file, test or section is one request with all its questions, and the code is paid for once per request. A second run pays for the code again. Several questions can be given in a heredoc:
 
 ```sh
 vibekill decide -config - -dry-run src <<'EOF'
 questions:
-  decide/hidden-write:
+  decision/hidden-write:
     view: function
     statement: The function changes a value that its name says it only reads.
     message: rename the function or remove the change
-  decide/mixed-tasks:
+  decision/mixed-tasks:
     view: function
     statement: The function does two or more unrelated tasks.
     message: split the function
@@ -33,6 +33,7 @@ vibekill decide -view function -statement "The function talks to the network." \
 | Flag | Effect |
 |---|---|
 | `-config file` | Reads questions from a file instead of `.vibekill.yaml`. Can be repeated. `-` is standard input. |
+| `-model openrouter-jev` | Asks another model. |
 | `-only`, `-skip` | Select or exclude questions by name, separated by commas. |
 | `-diff`, `-diff=main` | Asks only about code changed since the last commit, or in the branch. |
 | `-v` | Lists all scores. With `-dry-run`, prints the code that would be sent. |
@@ -55,7 +56,7 @@ The exit code is 0 with or without hints, and 2 if the key is missing or a reque
 | `exported` | `true` selects only exported functions, `false` only the others. Only for `comment` and `function`. |
 | `paths`, `skip-paths` | Files and directories to include or exclude, [as in overrides](configuration.md#paths). |
 
-The threshold is chosen from the scores printed with `-v`. The other questions in a request can change a score slightly, so the usual set of questions should be asked together.
+The threshold is chosen from the scores printed with `-v`. It fits only one model, so it must be chosen again if the model is changed. The other questions in a request can change a score slightly, so the usual set of questions should be asked together.
 
 ## Views
 

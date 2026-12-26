@@ -1,20 +1,7 @@
-# These are the defaults of vibekill. To change them, create .vibekill.yaml at the
-# root of your repository and write only what should be different. For example:
-#
-#   checks:
-#     pattern/getter: off                         # only the level
-#     size/too-big: {file-lines: 1000}            # only a setting
-#     comment/too-long: {level: hint, words: 40}  # both
-#
-# The levels are:
-#   error   a finding fails the build
-#   hint    a finding is shown with -v or -diff, and does not fail the build
-#   off     the check does not run
-#
-# A check reads all programming languages if there is no note such as "only Go".
+# The defaults of vibekill. Write only your changes in .vibekill.yaml.
+# Guide: https://github.com/tsaarni/vibekill/blob/main/docs/configuration.md
 
-# The text after the findings, for the coding agent that reads them. An empty
-# prompt prints nothing.
+# Printed after the findings, for the coding agent.
 prompt: |
   How to act on these findings:
   - Errors: fix them.
@@ -25,129 +12,105 @@ prompt: |
       vibekill dismiss path/file.go:42:reuse/similar-func -reason "..."
   vibekill check -v checks the whole tree, hints included.
 
+# Levels: error fails the build, hint is shown with -v or -diff, off does not run.
 checks:
-  # Comments that are missing, wrong, too long or add nothing.
+  # Comments
   comment/missing-on-package: error  # only Go
   comment/missing-on-file: hint
-  comment/missing:               # a function needs a comment if it reaches one of these:
+  comment/missing:               # for functions that reach one of these limits
     level: hint
-    complexity: 20               #   cyclomatic complexity
-    lines: 80                    #   lines
-    exported-lines: 8            #   lines, if it is exported
+    complexity: 20               # cyclomatic
+    lines: 80
+    exported-lines: 8            # if exported
   comment/not-allowed:
     level: error
-    unexported: []               # [func, field] bans comments on functions and fields that are not exported
+    unexported: []               # func, field
   comment/wrong-name: hint
-  comment/too-long:              # comments inside functions, if a file has several long ones
+  comment/too-long:              # inside functions
     level: error
-    words: 25                    # a comment with more words is long
-  comment/too-many:              # comment lines inside functions
+    words: 25
+  comment/too-many:              # inside functions
     level: hint
-    func: 0.25                   # a function may have 1 for every 4 code lines,
-    free-lines: 2                #   and always 2; set both to 0 to allow none
-    file: 0.10                   # all functions of a file may have 1 for every 10 code lines,
-    file-min-lines: 40           #   which is checked from 40 code lines
-  comment/adds-nothing: error    # repeats the code, or only divides it, such as // -----
+    func: 0.25                   # comment lines per code line in a function
+    free-lines: 2                # always allowed
+    file: 0.10                   # the same for all functions of a file
+    file-min-lines: 40           # code lines from which file is checked
+  comment/adds-nothing: error
 
-  # Patterns that make code harder to read.
+  # Code patterns
   pattern/getter: hint           # only Go
   pattern/pass-through: hint
-  pattern/single-use-func: off   # a named helper usually reads better than its body inlined
+  pattern/single-use-func: off
   pattern/one-impl-interface: hint  # only Go, TypeScript and Java
   pattern/empty-type-methods: hint
   pattern/literal-constructor: hint  # only Go
   pattern/util-package: hint
-  pattern/param-clump:           # functions that take the same parameter types
+  pattern/param-clump:
     level: hint
-    params: 4                    # at least 4 types in common
-    funcs: 5                     # in at least 5 functions
-  pattern/empty-args:            # calls with many nil, null or undefined arguments
+    params: 4                    # types in common
+    funcs: 5                     # functions that share them
+  pattern/empty-args:
     level: hint
-    empty: 2                     # at least 2 of them
-    args: 5                      # among at least 5 arguments
-  pattern/long-condition:        # conditions of if, loops and case
+    empty: 2                     # nil, null or undefined arguments
+    args: 5                      # of at least this many
+  pattern/long-condition:
     level: hint
-    terms: 4                     # more terms than this, joined with && or ||
+    terms: 4                     # joined with && or ||
 
-  # Errors that are hidden, or reported badly.
+  # Error handling
   error/log-and-return: hint
   error/failed-to: hint
   error/ignored: hint
   error/recover: hint            # only Go
 
-  # Silenced linters and skipped tests.
+  # Suppressed linters and tests
   bypass/nolint: hint
   bypass/skip-test: hint
 
-  # Repeated code, compared across all files that are checked.
-  reuse/copied:                  # functions, and lines in them, even with other names
+  # Code duplication
+  reuse/copied:
     level: hint
-    tokens: 60                   # lines count from 60 tokens; 0 finds only whole functions
-    lines: 5                     #   in at least 5 lines
+    tokens: 60                   # 0 finds only whole functions
+    lines: 5
   reuse/similar-func: hint
   reuse/wrapper-bypass: hint
 
-  # Imports between directories. Imports in test files do not count.
-  dependency/cycle: hint         # with -diff, only cycles that are new or have grown
-  dependency/unlisted-dir: hint  # directories that the import rules do not mention
-  dependency/rule: error         # imports that the import rules do not allow
-  #
-  # The last two do nothing until you write import rules. A directory may import
-  # only what its line lists:
-  #
-  # dependency/rule:
-  #   imports:
-  #     src:                        # the directories below are in src
-  #       pages: [cart, tools]
-  #       cart: [tools]
-  #       tools: []                 # may import nothing
-  #     src/cart:
-  #       view: [..., prices]       # what cart may import, and prices
-  #       prices: []
-  #
-  #   features/*: [ui]   each directory in features may import ui, but not another feature
-  #   /src/log           a path from the root of the repository, and not from the section
-  #   .                  the files directly in the section, without its subdirectories
-  #   /.                 the files directly in the root of the repository
+  # Dependencies: https://github.com/tsaarni/vibekill/blob/main/docs/import-rules.md
+  dependency/cycle: hint
+  dependency/unlisted-dir: hint
+  dependency/rule: error
 
-  # Size. With -diff, only what grew in the change.
-  size/too-big:                  # 0 turns off one limit
+  # Code size
+  size/too-big:                  # 0 turns a limit off
     level: hint
     file-lines: 800
     type-methods: 40             # structs and classes
-    func-complexity: 40          # cyclomatic, without nested functions; a switch counts once
+    func-complexity: 40          # cyclomatic
 
-  # Documents.
+  # Documents
   doc/broken-link: hint          # only Markdown
 
-  # New exported names that no other package uses. Only with -diff.
+  # Public API, with -diff
   api/new: hint
 
-# Overrides change the checks for some files. If several match a file, the last
-# one wins.
-#
-# overrides:
-#   - paths: ["**/testdata", examples]   # files or directories, from the root of the repository
-#     skip-paths: [examples/shop]        # except these
-#     langs: [go]                        # and only Go; one of the three is enough
-#     checks:
-#       comment/missing: off
-#       comment/too-long: {words: 40}
+# Models of vibekill decide.
+default-model: gemini
+models:
+  # Optional field in each model:
+  #   api: systemone or gemini, by default chosen by the host in url
+  gemini:
+    url: https://generativelanguage.googleapis.com/v1beta/decisions
+    id: gemini-decision-2
+    price: 0.10    # dollars per 1M input tokens
+  jev:
+    url: https://api.typesafe.ai/v1/systemone
+    id: jev-1.16.0
+    price: 0.042
+  openrouter-jev:
+    url: https://openrouter.ai/api/v1/systemone
+    id: typesafe/jev-1.16
+    price: 0.042
 
-# Questions for vibekill decide, which asks a decision model about the code. There
-# are none by default. You can copy some from
-# https://github.com/tsaarni/vibekill/blob/main/skill/decide.md
-#
-# questions:
-#   decide/full-sentences:
-#     view: comment                      # what to ask about: comment, function, file, test or section
-#     statement: The comment has a sentence without a verb.   # true if the code has the problem
-#     message: write the comment as a full sentence           # the text of the hint
-#
-#     # These are optional:
-#     threshold: 0.8                     # the lowest probability that gives a hint
-#     true-when: ...                     # what code with the problem looks like
-#     false-when: ...                    # what code without the problem looks like
-#     exported: false                    # only functions that are not exported
-#     paths: [web]                       # only these files or directories
-#     skip-paths: ["**/generated"]       # except these
+# Not set by default:
+# overrides:       # other levels or settings for some files
+# questions:       # for vibekill decide: https://github.com/tsaarni/vibekill/blob/main/docs/decide.md

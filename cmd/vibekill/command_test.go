@@ -15,12 +15,14 @@ func TestCommands(t *testing.T) {
 	dir := t.TempDir()
 	for name, text := range map[string]string{
 		".vibekill.yaml": "checks:\n  dependency/rule:\n    imports:\n      .:\n        web: [log]\n        log: []\n",
-		"r.yaml":         "questions:\n  decide/r:\n    view: function\n    statement: S\n    message: M\n",
-		"bad.yaml":       "questions:\n  decide/b:\n    view: function\n    statement: S\n",
+		"r.yaml":         "questions:\n  decision/r:\n    view: function\n    statement: S\n    message: M\n",
+		"bad.yaml":       "questions:\n  decision/b:\n    view: function\n    statement: S\n",
 		"web/web.ts":     "import { log } from '../log/log';\nexport const web = log;\n",
 		"log/log.ts":     "export const log = 1;\n",
-		"stdin.yaml":     "checks:\n  dependency/rule:\n    imports:\n      .:\n        web: []\nquestions:\n  decide/s:\n    view: function\n    statement: S\n",
-		"q.yaml":         "questions:\n  decide/q:\n    view: function\n    statement: S\n    message: M\n",
+		"stdin.yaml":     "checks:\n  dependency/rule:\n    imports:\n      .:\n        web: []\nquestions:\n  decision/s:\n    view: function\n    statement: S\n",
+		"model.yaml":     "default-model: x\n",
+		"entry.yaml":     "models:\n  m: {url: 'https://example.com'}\n",
+		"q.yaml":         "questions:\n  decision/q:\n    view: function\n    statement: S\n    message: M\n",
 	} {
 		path := filepath.Join(dir, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -38,7 +40,8 @@ func TestCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.Chdir(old)
-	t.Setenv(provider.KeyVar, "")
+	t.Setenv("GEMINI_API_KEY", "")
+	t.Setenv("OPENROUTER_API_KEY", "")
 	oldStdin := os.Stdin
 	defer func() { os.Stdin = oldStdin }()
 	for _, tt := range []struct{ args, want string }{
@@ -53,12 +56,16 @@ func TestCommands(t *testing.T) {
 		{"check -only dependency/rule", "yes"},
 		{"check -only x", "-only: x is unknown or turned off; vibekill config -checks lists the checks"},
 		{"decide", "yes"}, // The project has no questions.
-		{"decide -config q.yaml", "decide needs an API key for Gemini: set GEMINI_API_KEY"},
+		{"decide -config q.yaml", "decide needs an API key for generativelanguage.googleapis.com: set GEMINI_API_KEY"},
+		{"decide -model openrouter-jev -view function -statement S", "decide needs an API key for openrouter.ai: set OPENROUTER_API_KEY"},
+		{"decide -dry-run -model x -config q.yaml", `-model: unknown model "x": use gemini, jev, openrouter-jev, or add it under models in .vibekill.yaml`},
+		{"decide -dry-run -config model.yaml", `model.yaml: default-model: unknown model "x": use gemini, jev, openrouter-jev, or add it under models in .vibekill.yaml`},
+		{"decide -dry-run -config entry.yaml", "entry.yaml: models: m: a model needs url and id"},
 		{"decide -dry-run -config q.yaml", "yes"},
-		{"decide -dry-run -config q.yaml -skip x", "-skip: x is unknown or turned off; the questions are decide/q"},
+		{"decide -dry-run -config q.yaml -skip x", "-skip: x is unknown or turned off; the questions are decision/q"},
 		{"decide -dry-run -config q.yaml -config r.yaml -only q,r", "yes"},
-		{"decide -dry-run -config q.yaml -config bad.yaml", "bad.yaml: decide/b: a question needs a message"},
-		{"decide -dry-run -config q.yaml -config -", "standard input: decide/s: a question needs a message"},
+		{"decide -dry-run -config q.yaml -config bad.yaml", "bad.yaml: decision/b: a question needs a message"},
+		{"decide -dry-run -config q.yaml -config -", "standard input: decision/s: a question needs a message"},
 		{"decide -dry-run -config - -config -", "-config - can be given only once, because standard input can be read only once"},
 		{"decide -dry-run -view function -statement S", "yes"},
 		{"decide -dry-run -view type -statement S", `unknown view "type": use comment, file, function, section, test`},
@@ -102,17 +109,17 @@ func TestSelection(t *testing.T) {
 		want string
 	}{
 		{selection{}, ""},
-		{selection{only: "a/x"}, "a/y decide/z"},
+		{selection{only: "a/x"}, "a/y decision/z"},
 		{selection{only: "z, a/x"}, "a/y"},
-		{selection{skip: "decide/z,a/y"}, "a/y decide/z"},
-		{selection{only: "a/x,a/y", skip: "a/y"}, "a/y decide/z"},
-		{selection{only: "a"}, "decide/z"},
-		{selection{only: "a", skip: "a/y"}, "a/y decide/z"},
+		{selection{skip: "decision/z,a/y"}, "a/y decision/z"},
+		{selection{only: "a/x,a/y", skip: "a/y"}, "a/y decision/z"},
+		{selection{only: "a"}, "decision/z"},
+		{selection{only: "a", skip: "a/y"}, "a/y decision/z"},
 		{selection{only: "x"}, "-only: x is unknown or turned off"},
 		{selection{skip: "a/q"}, "-skip: a/q is unknown or turned off"},
 	}
 	for _, tt := range tests {
-		off, err := tt.sel.off([]string{"a/x", "a/y", "decide/z"})
+		off, err := tt.sel.off([]string{"a/x", "a/y", "decision/z"})
 		got := strings.Join(off, " ")
 		if err != nil {
 			got = err.Error()

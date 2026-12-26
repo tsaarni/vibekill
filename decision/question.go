@@ -1,6 +1,6 @@
 // This file defines the questions.
 
-package decide
+package decision
 
 import (
 	"errors"
@@ -18,7 +18,7 @@ const defaultThreshold = 0.8
 // Question is a statement about a piece of code. The model returns the
 // probability that it is true.
 type Question struct {
-	// Name is printed with each hint, such as decide/weak-test. It is empty for
+	// Name is printed with each hint, such as decision/weak-test. It is empty for
 	// a question that is asked once.
 	Name string `yaml:"-"`
 	// View is the name of the view that selects the code.
@@ -66,9 +66,9 @@ func Questions(file map[string]Question) ([]Question, error) {
 func (q Question) ValidateOnce() error { return q.validateStatement() }
 
 func (q Question) validate() error {
-	rule, ok := strings.CutPrefix(q.Name, "decide/")
+	rule, ok := strings.CutPrefix(q.Name, "decision/")
 	if !ok || rule == "" {
-		return errors.New("the name of a question starts with decide/")
+		return errors.New("the name of a question starts with decision/")
 	}
 	if err := q.validateStatement(); err != nil {
 		return err

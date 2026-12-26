@@ -1,6 +1,6 @@
 # Questions that show which part of the project does what.
 questions:
-  decide/architecture-io-activity:
+  decision/architecture-io-activity:
     view: function
     statement: The function reads or writes files, starts another program or talks to the network.
     true-when: Its own body calls the standard library, a system call or a library for that.

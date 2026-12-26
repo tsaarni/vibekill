@@ -1,6 +1,6 @@
 # Questions that find the code to read in a security review.
 questions:
-  decide/security-entry-point:
+  decision/security-entry-point:
     view: function
     statement: The function receives a request or a message from a client or another system.
     true-when: The body reads a request, a message, an upload, a header, a cookie or a connection, or an annotation or a decorator binds the parameters of the function to a request.
@@ -8,7 +8,7 @@ questions:
     threshold: 0.6
     message: "data from outside enters here"
 
-  decide/security-authentication:
+  decision/security-authentication:
     view: function
     statement: The function establishes, checks or ends the identity of a user or another system.
     true-when: The body verifies a password, a token, a signature or a certificate, or creates, renews or deletes a session or a login.
@@ -16,7 +16,7 @@ questions:
     threshold: 0.6
     message: "function checks or changes who the caller is"
 
-  decide/security-access-rule:
+  decision/security-access-rule:
     view: function
     statement: The function decides whether a request, a user or a resource is allowed.
     true-when: The body compares an identity, an owner, a role, a permission or a policy, and the result is to allow or to reject.
@@ -24,7 +24,7 @@ questions:
     threshold: 0.7
     message: "function decides what is allowed"
 
-  decide/security-allow-by-default:
+  decision/security-allow-by-default:
     view: function
     statement: The function allows something or skips a check when information that it needs for the decision is missing or an error occurs.
     true-when: An empty value, a missing entry, an unknown type or an error leads to the same result as a successful check.
@@ -32,7 +32,7 @@ questions:
     threshold: 0.6
     message: "function allows it when information is missing or an error occurs"
 
-  decide/security-weaker-protection:
+  decision/security-weaker-protection:
     view: function
     statement: The function turns off, skips or loosens a security protection because of a setting, a flag or a special case.
     true-when: One branch of the body leaves out a check, encryption, a limit or a restriction that the other branch applies.
@@ -40,7 +40,7 @@ questions:
     threshold: 0.65
     message: "function can weaken a protection"
 
-  decide/security-trusted-claim:
+  decision/security-trusted-claim:
     view: function
     statement: The function uses what a request says about its sender to decide who the sender is or what is allowed.
     true-when: The body reads an address, a host, a user, a role or an origin from a header, a parameter or the body of a request, and a decision depends on it.
@@ -48,7 +48,7 @@ questions:
     threshold: 0.6
     message: "decision depends on what the sender says about itself"
 
-  decide/security-admin-action:
+  decision/security-admin-action:
     view: function
     statement: The function changes an account, a role, a permission, a credential or a security setting, or stops or resets the whole system.
     true-when: Its own body creates, changes, removes or saves one of these, or starts the shutdown, the reset or the restore.
@@ -56,7 +56,7 @@ questions:
     threshold: 0.7
     message: "function changes access or stops the system: check who can call it"
 
-  decide/security-attempt-limit:
+  decision/security-attempt-limit:
     view: function
     statement: The function limits how often or how fast somebody can try or use something.
     true-when: The body counts attempts or requests, checks a rate or a quota, makes the caller wait, locks an account, or checks that a code is used only once.
@@ -64,7 +64,7 @@ questions:
     threshold: 0.7
     message: "function limits attempts or requests"
 
-  decide/security-check-then-change:
+  decision/security-check-then-change:
     view: function
     statement: The function reads a shared or stored value, decides something with it, and then changes it in a separate step.
     true-when: The body checks a counter, a balance, a status or whether an entry exists, and later writes that value or entry, and no lock, transaction or atomic operation in the body covers both steps.
@@ -72,7 +72,7 @@ questions:
     threshold: 0.7
     message: "another call can change the value between the check and the change"
 
-  decide/security-input-check:
+  decision/security-input-check:
     view: function
     statement: The function rejects or changes a text because of the characters or the form that it has.
     true-when: The body escapes, removes or replaces characters, brings a path, a name or an address into a standard form, or compares the text with a pattern, a prefix or a list of allowed values.
@@ -80,7 +80,7 @@ questions:
     threshold: 0.7
     message: "function filters text: look for values that pass and are still harmful"
 
-  decide/security-custom-parser:
+  decision/security-custom-parser:
     view: function
     statement: The function itself takes apart text or bytes in some format or protocol.
     true-when: The body finds the parts with offsets, lengths, separators, a loop over characters or a regular expression.
@@ -88,7 +88,7 @@ questions:
     threshold: 0.8
     message: "function parses a format by hand"
 
-  decide/security-built-command:
+  decision/security-built-command:
     view: function
     statement: The function puts a value into a text that another program interprets, such as a query, a shell command or a page.
     true-when: The body joins or formats a variable into SQL, a command line, HTML, a search filter, a template or code.
@@ -96,7 +96,7 @@ questions:
     threshold: 0.7
     message: "function builds a command, a query or a page from a value"
 
-  decide/security-unlimited-input:
+  decision/security-unlimited-input:
     view: function
     statement: The function receives a request, a message, an upload or a response from another system and sets no limit on its size.
     true-when: The body itself collects the data into memory from a network connection or a request, and nothing in it sets or checks a maximum.
@@ -104,7 +104,7 @@ questions:
     threshold: 0.7
     message: "no size limit on input"
 
-  decide/security-costly-work:
+  decision/security-costly-work:
     view: function
     statement: The function does as much work as a value in its input demands, and sets no maximum.
     true-when: The body unpacks compressed data, runs a pattern that it gets as input, or repeats a loop, allocates memory or starts tasks as often as a number in the input says.
@@ -112,7 +112,7 @@ questions:
     threshold: 0.7
     message: "small input can cause a lot of work"
 
-  decide/security-file-path:
+  decision/security-file-path:
     view: function
     statement: The function opens, writes or deletes a file on the disk at a path that is not fixed in the function.
     true-when: The path or a part of it is a parameter, a field, or a value that the body reads, such as a name in an archive or a request.
@@ -120,7 +120,7 @@ questions:
     threshold: 0.65
     message: "function uses a file at a variable path: check who can choose it"
 
-  decide/security-outgoing-address:
+  decision/security-outgoing-address:
     view: function
     statement: The function connects or redirects to a server whose address is not fixed in the function.
     true-when: The body opens a connection, sends a request or answers with a redirect, and the host or the whole address is a parameter, a field, or a value that the body reads.
@@ -128,7 +128,7 @@ questions:
     threshold: 0.65
     message: "function connects to a variable address: check who can choose it"
 
-  decide/security-cryptography:
+  decision/security-cryptography:
     view: function
     statement: The function chooses how data is encrypted, signed, verified or hashed for security, or creates a key, a nonce or another random secret.
     true-when: The body chooses the algorithm, the mode, the key, the nonce, the number of rounds or the source of random values, or compares a signature or a hash.
@@ -136,7 +136,7 @@ questions:
     threshold: 0.7
     message: "function makes a choice about cryptography"
 
-  decide/security-secret-handling:
+  decision/security-secret-handling:
     view: function
     statement: The function handles the value of a secret, such as a password, a token, a private key or a session identifier.
     true-when: The body reads, creates, compares, stores, sends or removes the secret value itself.
@@ -144,7 +144,7 @@ questions:
     threshold: 0.75
     message: "function handles the value of a secret"
 
-  decide/security-secret-output:
+  decision/security-secret-output:
     view: function
     statement: The function writes a password, a token, a key or data about a person to a log, an error message or the console.
     true-when: A variable or a field that holds the secret or the personal data is a part of the text that the body writes.
